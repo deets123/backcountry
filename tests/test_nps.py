@@ -263,3 +263,42 @@ def test_a_known_park_with_nothing_cached_after_a_failure_is_unreachable_not_pen
 
     block, pending = assemble([], park, [])
     assert pending is False and block[0]["text"].startswith("Couldn't reach the National Park Service; last tried")
+
+
+def test_a_rate_limit_on_the_parks_list_pauses_the_parks_list_too(tmp_path):
+    """Codex finding on #12: after a 429 on the parks list, attach() retried it after a minute and every refused
+    request reset the pause. While blocked, parks() returns the cache (or nothing) and attach() does not fetch."""
+    now = [1_000.0]
+    fetch = FakeFetch({}, fail={"/parks?": urllib.error.HTTPError("u", 429, "Too Many", {}, None)})
+    c = _client(tmp_path, fetch, lambda: now[0])
+    loaded = type("L", (), {"region": _region("Zion National Park", {"name": "Zion National Park", "osm": None}), "park_code": None,
+                            "park_mapped": False})()
+    c.attach(loaded)
+    n = len(fetch.calls)
+    now[0] += nps.PARKS_RETRY_S + 1
+    park = c.park_of(loaded)  # would re-attach after a transient failure; not while the key is over budget
+    c.attach(loaded)
+    assert len(fetch.calls) == n and park["pending"] is False and "429" in park["error"]
+    now[0] += nps.RATE_LIMIT_WAIT_S
+    c.attach(loaded)
+    assert len(fetch.calls) > n
+
+
+def test_the_shared_rate_limit_error_does_not_reach_areas_without_a_park(tmp_path):
+    """Codex finding on #12: Dolly Sods (mapped to no park) must keep 'No official notice feed', not 'Couldn't reach'."""
+    now = [1_000.0]
+    fetch = FakeFetch({"/parks?": (FIX / "parks_small.json").read_bytes()},
+                      fail={"/alerts?": urllib.error.HTTPError("u", 429, "Too Many", {}, None)})
+    c = _client(tmp_path, fetch, lambda: now[0])
+    zion = type("L", (), {"region": _region("Zion National Park", {"name": "Zion National Park", "osm": None}), "park_code": None,
+                          "park_mapped": False})()
+    c.attach(zion)  # maps, then the alerts 429 blocks the key
+    assert c.blocked
+    sods = type("L", (), {"region": load_region("dolly_sods"), "park_code": None, "park_mapped": False})()
+    c.attach(sods)
+    park = c.park_of(sods)
+    assert park["code"] is None and park["pending"] is False and park["error"] is None
+    from backcountry.notices import assemble
+
+    block, _ = assemble([], park, [])
+    assert block[0]["text"] == "No official notice feed for this area."

@@ -258,3 +258,18 @@ def test_assemble_says_when_the_park_service_could_not_be_reached():
     assert [n["kind"] for n in block] == ["info", "unknown"]
     assert block[0]["text"].startswith("Couldn't reach the National Park Service; last tried 2026-11-27 10:04.")
     assert "unknown" in block[0]["text"].lower() and "No official notice feed" not in block[0]["text"]
+
+
+def test_same_named_sections_with_different_rules_are_not_merged():
+    """Codex finding on #11: two sections of one trail tagged dog=yes and dog=no are two statements, not one."""
+    edges = [_edge("Rim Trail", 1000.0, dog="yes"), _edge("Rim Trail", 1000.0, dog="no", opening_hours="sunrise-sunset"),
+             _edge("Rim Trail", 500.0, note="Closed indefinitely due to rockfall."), _edge("Rim Trail", 500.0, note="Bridge out; closed.")]
+    out = N.osm_route_notices(edges, "2026-10-26")
+    dogs = sorted(n["text"] for n in out if n["text"].startswith("Dogs:"))
+    assert dogs == ["Dogs: no, on 0.6 mi (Rim Trail).", "Dogs: yes, on 0.6 mi (Rim Trail)."]
+    assert sum(1 for n in out if n["kind"] == "closure") == 2
+    assert any("opening hours sunrise-sunset" in n["text"] for n in out)
+    permit_edges = [_edge("Spur", 700.0, permit=True, access="permit", reservation="required"),
+                    _edge("Spur", 300.0, permit=True, access="permit", reservation="no")]
+    texts = [n["text"] for n in N.osm_route_notices(permit_edges, "2026-10-26") if n["kind"] == "permit"]
+    assert len(texts) == 1 and "0.6 mi" in texts[0] and "Reservation required" in texts[0] and "Reservation: no" in texts[0]

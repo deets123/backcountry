@@ -1064,7 +1064,12 @@ NPS checks are the ones marked *pending* below.
   list in the request thread on an area's first open; a 429 on the parks list made an area "no official feed" for
   good instead of pending-and-retried; and (2026-12-01, branch `nps-backoff`) a 429 on a park's data was retried every
   minute against the key's shared 30-an-hour budget, and a park with a known code but nothing cached showed "pending"
-  after a failure instead of "Couldn't reach the National Park Service". A 429 now pauses all fetching for 15 minutes.
+  after a failure instead of "Couldn't reach the National Park Service". A 429 now pauses all fetching for 15 minutes,
+  the parks list included. Codex's review of #11 and #12 added three fixes: a dogs rule on a trail no longer excuses a
+  camping or fire claim about it (the chat gate checks the activity too); sections of one trail with different tags
+  are separate statements (dog=yes and dog=no stretches, two closure notes); and the shared rate-limit error never
+  reaches areas with no NPS unit. Also found: the server read `BACKCOUNTRY_NPS_API_KEY` from the environment only,
+  not from `.env` as the README said; `Settings.default()` now reads `.env` like the chat does (environment wins).
 - The four live NPS checks (Old Rag's ticket alert and record, the Lava Point closure on the West Rim start, the Angels
   Landing alert) still wait for a real key: with `DEMO_KEY` the parks list alone used up the allowance the server
   gets before the per-park calls answered 429.
