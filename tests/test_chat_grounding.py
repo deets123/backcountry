@@ -140,3 +140,16 @@ def test_claims_that_contradict_or_stretch_a_notice_are_withheld():
                   "Angels Landing Trail permits were waived this year."):
         ok, reasons = check_reply(reply, NOTICE_FACTS)
         assert not ok, reply
+
+
+def test_a_rule_restatement_must_be_about_the_same_activity():
+    """Codex finding on #11: a dogs rule on a trail must not excuse camping or fire claims about that trail."""
+    facts = ("Route: 5.70 mi.\n"
+             "Notice (rule, trail: West Rim Trail): Dogs: yes, on 2.3 mi (West Rim Trail). [OpenStreetMap, 2026-10-26]\n"
+             "Notice (rule, trail: Angels Landing Trail): Dogs: no, on 0.9 mi (Angels Landing Trail). [OpenStreetMap, 2026-10-26]\n"
+             "Trail names in this region: West Rim Trail; Angels Landing Trail")
+    assert check_reply("Dogs are allowed on West Rim Trail.", facts)[0]
+    assert check_reply("Dogs are not allowed on Angels Landing Trail.", facts)[0]
+    for reply in ("Camping is allowed on West Rim Trail.", "Fires are allowed on West Rim Trail.", "Everything is allowed on West Rim Trail.",
+                  "It is allowed on West Rim Trail.", "Dogs are allowed on Angels Landing Trail."):
+        assert not check_reply(reply, facts)[0], reply

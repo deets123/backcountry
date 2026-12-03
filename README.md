@@ -237,7 +237,8 @@ Operator setup: a free key from https://www.nps.gov/subjects/developer/get-start
 `BACKCOUNTRY_NPS_API_KEY` (`DEMO_KEY` works for a first try, 30 requests an hour). Without it the server runs and
 every trip says park notices aren't set up. Each park's data is cached under `data/nps/` (alerts refresh after
 6 hours, hike records and the park entry after 7 days, the parks list after 30 days), fetched when an area is loaded,
-never in a plan's path; a failed refresh keeps the cache and says when it was last checked. `uv run backcountry
+never in a plan's path; a failed refresh keeps the cache and says when it was last checked, and a "too many requests"
+answer pauses all fetching for 15 minutes (the budget belongs to the key, not to one park). `uv run backcountry
 notices --region <id> [--refresh]` prints what the server would show.
 
 ## Development

@@ -28,7 +28,8 @@ HOST = "https://developer.nps.gov/api/v1"
 PARK_CODE = re.compile(r"^[a-z0-9]{2,8}$")
 ALERTS_TTL_S, THINGS_TTL_S, PARKS_TTL_S = 6 * 3600, 7 * 86400, 30 * 86400
 MAX_BYTES, TIMEOUT_S, PAGE = 5_000_000, 10, 50
-PARKS_RETRY_S = 60  # after a failed parks-list fetch, the next loaded area or request tries again this much later
+PARKS_RETRY_S = 60  # after a failed fetch, the next loaded area or request tries again this much later
+RATE_LIMIT_WAIT_S = 15 * 60  # after a 429 nothing is fetched for any park: the key's budget is shared (DEMO_KEY: 30 an hour)
 PIECES = {"alerts": ALERTS_TTL_S, "things": THINGS_TTL_S, "park": THINGS_TTL_S}
 
 log = logging.getLogger("backcountry.nps")
@@ -82,6 +83,8 @@ class NpsClient:
         self._parks_failed_at = float("-inf")
         self._parks_error: str | None = None
         self._failed: dict[str, tuple[float, str]] = {}  # park code -> (when, why) of the last failed refresh, until one succeeds
+        self._blocked_until = float("-inf")  # after a 429: no fetch at all until then
+        self._blocked_error: str | None = None
 
     @property
     def configured(self) -> bool:
@@ -162,6 +165,18 @@ class NpsClient:
         text = re.sub(r"\?\S*", "", str(e) or e.__class__.__name__)  # no query strings in error text
         return text.replace(self.key, "…") if self.key else text
 
+    def _note_failure(self, e: Exception) -> str:
+        """Remember a failed fetch; a 429 blocks every fetch for RATE_LIMIT_WAIT_S (the budget is the key's, not a park's)."""
+        text = self._safe(e)
+        if isinstance(e, urllib.error.HTTPError) and e.code == 429:
+            self._blocked_until = self.clock() + RATE_LIMIT_WAIT_S
+            self._blocked_error = text
+        return text
+
+    @property
+    def blocked(self) -> bool:
+        return self.clock() < self._blocked_until
+
     # --- what callers use ----------------------------------------------------------------------------------
 
     def _assemble(self, code: str, docs: dict, stale: bool, error: str | None) -> dict | None:
@@ -185,6 +200,8 @@ class NpsClient:
         """A refresh would fetch something: a piece is missing or past its TTL, and the last attempt didn't fail within
         PARKS_RETRY_S (always False when not configured)."""
         code = self._check(code)
+        if self.blocked:
+            return False
         failed = self._failed.get(code)
         if failed is not None and self.clock() - failed[0] <= PARKS_RETRY_S:
             return False
@@ -201,12 +218,16 @@ class NpsClient:
         for name, ttl in PIECES.items():
             if self._age(docs[name]) <= ttl:
                 continue
+            if self.blocked:  # a 429 a moment ago: don't spend another request on this piece
+                stale = True
+                errors.append(f"{name}: {self._blocked_error}")
+                continue
             try:
                 log.debug("refreshing %s for %s", name, code)
                 docs[name] = self._write(self._path(code, name), self._fetchers(code)[name]())
             except Exception as e:  # noqa: BLE001 - any failure keeps the cache and is reported
                 stale = True
-                errors.append(f"{name}: {self._safe(e)}")
+                errors.append(f"{name}: {self._note_failure(e)}")
                 log.warning("park %s: %s could not be refreshed (%s)", code, name, self._safe(e))
         if errors:
             self._failed[code] = (self.clock(), "; ".join(errors))
@@ -257,17 +278,19 @@ class NpsClient:
         doc = self._read_parks(path)
         if doc is not None and (not refresh or not self.configured or self._age(doc) <= PARKS_TTL_S):
             return doc["data"]
-        if not self.configured or not refresh:
+        if not self.configured or not refresh or self.blocked:  # over budget: the list waits like everything else
             return doc["data"] if doc else []
         with self._parks_fetch:  # one fetch at a time; a second caller finds the fresh file
             doc = self._read_parks(path)
             if doc is not None and self._age(doc) <= PARKS_TTL_S:
                 return doc["data"]
+            if self.blocked:
+                return doc["data"] if doc else []
             try:
                 units = [{k: p.get(k) for k in self.PARK_FIELDS} for p in self._pages("parks", {})]
                 return self._write(path, units)["data"]
             except Exception as e:  # noqa: BLE001
-                self._parks_error = self._safe(e)
+                self._parks_error = self._note_failure(e)
                 log.warning("the parks list could not be refreshed (%s)", self._parks_error)
                 return doc["data"] if doc else []
 
@@ -316,14 +339,15 @@ class NpsClient:
             if self.parks(refresh=False):
                 loaded.park_code, loaded.park_mapped = self.park_for(loaded.region, refresh=False), True
             elif self.configured:
-                if self.clock() - self._parks_failed_at > PARKS_RETRY_S:
+                if self.clock() - self._parks_failed_at > PARKS_RETRY_S and not self.blocked:
                     self.attach(loaded)  # the list never arrived (or failed a while ago): try again, in the background
                     if loaded.park_mapped:  # inline mode mapped it just now
                         return self.park_of(loaded)
-                if self._parks_error is not None and self.clock() - self._parks_failed_at <= PARKS_RETRY_S:
+                if self.blocked or (self._parks_error is not None and self.clock() - self._parks_failed_at <= PARKS_RETRY_S):
                     # the service refused or failed a moment ago: not pending, say so (notices.assemble quotes it)
-                    return {"code": None, "configured": True, "data": None, "pending": False, "error": self._parks_error,
-                            "tried_at": _iso(self._parks_failed_at)}
+                    return {"code": None, "configured": True, "data": None, "pending": False,
+                            "error": self._blocked_error if self.blocked else self._parks_error,
+                            "tried_at": _iso(self._parks_failed_at if self._parks_failed_at > float("-inf") else self.clock())}
                 return {"code": None, "configured": True, "data": None, "pending": True}
             else:
                 loaded.park_code, loaded.park_mapped = None, True
@@ -331,7 +355,15 @@ class NpsClient:
         if code and self.configured and self.due(code):
             self.kick(code)
         data = self.cached(code) if code else None
-        return {"code": code, "configured": self.configured, "data": data, "pending": bool(code) and self.configured and data is None}
+        failed = self._failed.get(code) if code else None
+        # an area with no unit needs no request: the key's budget is not its problem
+        error = (data or {}).get("error") or (failed[1] if failed else None) or (self._blocked_error if code and self.blocked else None)
+        tried_at = _iso(failed[0]) if failed else (_iso(self._blocked_until - RATE_LIMIT_WAIT_S) if code and self.blocked else None)
+        if data is not None and error and not data.get("error"):
+            data = data | {"stale": True, "error": error}
+        # pending only while nothing has been tried yet; a failure says so (notices.assemble quotes it)
+        pending = bool(code) and self.configured and data is None and not error
+        return {"code": code, "configured": self.configured, "data": data, "pending": pending, "error": error, "tried_at": tried_at}
 
     def park_for(self, region, refresh: bool = True) -> str | None:
         """The NPS unit for an area: by name (the area's, its group members', the region's), else the unit whose point

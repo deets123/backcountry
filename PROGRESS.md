@@ -1056,12 +1056,23 @@ NPS checks are the ones marked *pending* below.
   the block is the unknown line until the NPS feed answers. *Pending:* the day-use ticket alert, the Old Rag Circuit
   record, the parking closure, the entrance fee, the pets rule (all present in the recorded responses and asserted
   by `tests/test_notices.py`).
-- **Dolly Sods**, 2 nights: 19.02 mi loop, no map-tag rules, the unknown line; with a key but no parks list the block
-  stays *pending* rather than claiming "no feed" (a server without a key says notices aren't set up).
-- **A drawn box inside Zion Canyon** opens as "Area near West Rim Trailhead South"; *pending:* its mapping to Zion.
-- Two bugs found and fixed by the runs, each with a failing test first: the notices endpoint downloaded the parks
-  list in the request thread on an area's first open; and a 429 on the parks list made an area "no official feed" for
-  good instead of pending-and-retried.
+- **Dolly Sods**, 2 nights: 19.02 mi loop, no map-tag rules, "No official notice feed for this area." once the parks
+  list is in (a server without a key says notices aren't set up).
+- **A drawn box inside Zion Canyon** opens as "Area near West Rim Trailhead South" and maps to Zion (verified 2026-12-01
+  with the parks list: Shenandoah and Zion map by name, the box by the containing area).
+- Bugs found and fixed by the runs, each with a failing test first: the notices endpoint downloaded the parks
+  list in the request thread on an area's first open; a 429 on the parks list made an area "no official feed" for
+  good instead of pending-and-retried; and (2026-12-01, branch `nps-backoff`) a 429 on a park's data was retried every
+  minute against the key's shared 30-an-hour budget, and a park with a known code but nothing cached showed "pending"
+  after a failure instead of "Couldn't reach the National Park Service". A 429 now pauses all fetching for 15 minutes,
+  the parks list included. Codex's review of #11 and #12 added three fixes: a dogs rule on a trail no longer excuses a
+  camping or fire claim about it (the chat gate checks the activity too); sections of one trail with different tags
+  are separate statements (dog=yes and dog=no stretches, two closure notes); and the shared rate-limit error never
+  reaches areas with no NPS unit. Also found: the server read `BACKCOUNTRY_NPS_API_KEY` from the environment only,
+  not from `.env` as the README said; `Settings.default()` now reads `.env` like the chat does (environment wins).
+- The four live NPS checks (Old Rag's ticket alert and record, the Lava Point closure on the West Rim start, the Angels
+  Landing alert) still wait for a real key: with `DEMO_KEY` the parks list alone used up the allowance the server
+  gets before the per-park calls answered 429.
 
 **The review** (one fresh reviewer over the whole branch; "with fixes"). Fixed, each with a failing test first:
 - The chat gate let "Watchman Trail is open" and "Dogs are allowed on West Rim Trail" through against notices saying

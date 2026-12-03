@@ -681,3 +681,18 @@ def test_startup_summary_reports_park_notices(env):
 
     app = create_app(env, web_dist=env.runs_dir / "no-web")
     assert status_summary(env, app.state.areas, app.state.nps)["nps"] == {"configured": False, "cache_kb": 0}
+
+
+def test_settings_read_the_env_file_like_the_chat_does(tmp_path, monkeypatch):
+    """The README says to put BACKCOUNTRY_NPS_API_KEY in .env; the server must read it from there, with the real
+    environment winning."""
+    from backcountry.api import store
+
+    (tmp_path / ".env").write_text("BACKCOUNTRY_NPS_API_KEY=from-file\nBACKCOUNTRY_PLAN_JOBS=3\n")
+    monkeypatch.setattr(store, "ENV_FILE", tmp_path / ".env")
+    monkeypatch.delenv("BACKCOUNTRY_NPS_API_KEY", raising=False)
+    monkeypatch.delenv("BACKCOUNTRY_PLAN_JOBS", raising=False)
+    s = Settings.default()
+    assert s.nps_key == "from-file" and s.plan_jobs == 3
+    monkeypatch.setenv("BACKCOUNTRY_NPS_API_KEY", "from-env")
+    assert Settings.default().nps_key == "from-env"
