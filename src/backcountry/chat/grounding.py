@@ -55,6 +55,18 @@ _RULE_NEG = re.compile(r"\b(prohibited|banned|not (allowed|permitted)|(is|are)n'
 _RULE_POS = re.compile(r"\b(allowed|permitted|welcome)\b", re.IGNORECASE)
 _NOTICE_NEG = re.compile(r":\s*no\b|\bprohibited\b|\bnot (allowed|permitted)\b|\bbanned\b", re.IGNORECASE)
 _NOTICE_POS = re.compile(r":\s*(yes|leashed)\b|\b(allowed|permitted)\b", re.IGNORECASE)
+# a rule is about one activity: a dogs rule never excuses a camping or fire claim ("it", "everything" name none)
+_ACTIVITY = re.compile(r"\b(dogs?|pets?|camping|camp|camp ?fires?|fires?|hunting|swimming|parking|bikes?|bicycles?|horses?|drones?)\b",
+                       re.IGNORECASE)
+
+
+def _activities(text: str) -> set[str]:
+    """Activity words, normalised: dogs are pets (the NPS says "Pets: prohibited", OSM tags dogs), camp is camping."""
+    out = set()
+    for m in _ACTIVITY.findall(text):
+        word = m.lower().replace(" ", "").rstrip("s")
+        out.add({"dog": "pet", "camp": "camping", "campfire": "fire", "bicycle": "bike"}.get(word, word))
+    return out
 
 
 def _subject_words(applies: str | None, text: str) -> set[str]:
@@ -84,7 +96,9 @@ def _restates_a_notice(clause: str, why: str, notices: list[tuple[str, str | Non
         elif why == "makes a permit claim":
             if _PERMIT_WORDS.search(clause) and not _WAIVED.search(clause) and not NEGATION.search(clause):
                 return True
-        else:  # a rule: the clause must carry the notice's own yes or no
+        else:  # a rule: the clause must be about the rule's activity and carry the notice's own yes or no
+            if not (_activities(clause) & _activities(text.split(":", 1)[0])):
+                continue
             notice_neg = bool(_NOTICE_NEG.search(text))
             notice_pos = bool(_NOTICE_POS.search(text)) and not notice_neg
             clause_neg = bool(_RULE_NEG.search(clause)) or (bool(NEGATION.search(clause)) and bool(_RULE_POS.search(clause)))

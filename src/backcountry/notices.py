@@ -168,51 +168,52 @@ def _tag_links(tags: dict) -> list[str]:
 
 def osm_route_notices(edges: list[dict], cut_date: str | None) -> list[dict]:
     """What the route's own ways say: permits per trail, dogs, hours and seasons, and closure notes on trails
-    (a road's "closed to private vehicles" is about cars, so roads are left out)."""
+    (a road's "closed to private vehicles" is about cars, so roads are left out). Sections of one trail that carry
+    different values are different statements: a dog=yes stretch and a dog=no stretch each get their own line."""
     by_name: dict[str, list[dict]] = {}
     for e in edges:
         by_name.setdefault(_trail(e.get("name")), []).append(e)
     out: list[dict] = []
-    dogs: dict[str, list[tuple[str, float]]] = {}
+    dogs: dict[str, dict[str, float]] = {}  # value -> trail -> metres
     for name, group in by_name.items():
-        tags = {}
-        for e in group:
-            tags = {**e.get("tags", {}), **tags}  # the first edge's values win
         ref = group[0].get("source")
-        permit_m = sum(e["length_m"] for e in group if e.get("permit"))
-        if permit_m > 0:
-            text = f"Permit to hike {name}, {_mi(permit_m)} of this trip."
-            if tags.get("reservation") == "required":
-                text += " Reservation required."
-            elif tags.get("reservation"):
-                text += f" Reservation: {tags['reservation']}."
-            if tags.get("fee") == "yes":
+        permit_edges = [e for e in group if e.get("permit")]
+        if permit_edges:
+            tags = [e.get("tags", {}) for e in permit_edges]
+            text = f"Permit to hike {name}, {_mi(sum(e['length_m'] for e in permit_edges))} of this trip."
+            for value in dict.fromkeys(t.get("reservation") for t in tags if t.get("reservation")):
+                text += " Reservation required." if value == "required" else f" Reservation: {value}."
+            if any(t.get("fee") == "yes" for t in tags):
                 text += " Fee."
-            if tags.get("permit"):
-                text += f" Permit: {tags['permit']}."
-            for k in ("note", "description"):
-                if tags.get(k):
-                    text += f' "{tags[k]}"'
-            out.append(notice("permit", text, applies_to=f"trail: {name}", matched=True, source=OSM, ref=ref, as_of=cut_date,
-                              links=_tag_links(tags)))
-        if tags.get("dog"):
-            dogs.setdefault(tags["dog"], []).append((name, sum(e["length_m"] for e in group)))
+            for value in dict.fromkeys(t.get("permit") for t in tags if t.get("permit")):
+                text += f" Permit: {value}."
+            for key in ("note", "description"):
+                for value in dict.fromkeys(t.get(key) for t in tags if t.get(key)):
+                    text += f' "{value}"'
+            links = [link for t in tags for link in _tag_links(t)]
+            out.append(notice("permit", text, applies_to=f"trail: {name}", matched=True, source=OSM, ref=permit_edges[0].get("source"),
+                              as_of=cut_date, links=links))
+        for e in group:
+            value = e.get("tags", {}).get("dog")
+            if value:
+                dogs.setdefault(value, {})[name] = dogs.get(value, {}).get(name, 0.0) + e["length_m"]
         for key, label in (("opening_hours", "opening hours"), ("seasonal", "seasonal")):
-            if tags.get(key):
-                out.append(notice("rule", f"{name}: {label} {tags[key]}.", applies_to=f"trail: {name}", matched=True, source=OSM,
+            for value in dict.fromkeys(e.get("tags", {}).get(key) for e in group if e.get("tags", {}).get(key)):
+                out.append(notice("rule", f"{name}: {label} {value}.", applies_to=f"trail: {name}", matched=True, source=OSM,
                                   ref=ref, as_of=cut_date))
-        if not all(e.get("is_road") for e in group):
-            for k in ("note", "description"):
-                if tags.get(k) and _CLOSED.search(tags[k]):
-                    extra = ", ".join(x for x in (tags.get("damage:type"), tags.get("damage:date")) if x)
-                    out.append(notice("closure", f'{name}: "{tags[k]}"' + (f" ({extra})" if extra else ""), applies_to=f"trail: {name}",
-                                      matched=True, source=OSM, ref=ref, as_of=cut_date))
-                    break
+        closed = dict.fromkeys((e.get("tags", {}).get(k), e.get("tags", {}).get("damage:type"), e.get("tags", {}).get("damage:date"))
+                               for e in group if not e.get("is_road")
+                               for k in ("note", "description") if e.get("tags", {}).get(k) and _CLOSED.search(e["tags"][k]))
+        for text, damage_type, damage_date in closed:
+            extra = ", ".join(x for x in (damage_type, damage_date) if x)
+            out.append(notice("closure", f'{name}: "{text}"' + (f" ({extra})" if extra else ""), applies_to=f"trail: {name}",
+                              matched=True, source=OSM, ref=ref, as_of=cut_date))
     for value, trails in dogs.items():
-        names = ", ".join(n for n, _ in trails)
-        out.append(notice("rule", f"Dogs: {value}, on {_mi(sum(m for _, m in trails))} ({names}).",
-                          applies_to=f"trail: {trails[0][0]}" if len(trails) == 1 else "route", matched=True, source=OSM,
-                          ref=by_name[trails[0][0]][0].get("source"), as_of=cut_date))
+        names = ", ".join(trails)
+        first = next(iter(trails))
+        out.append(notice("rule", f"Dogs: {value}, on {_mi(sum(trails.values()))} ({names}).",
+                          applies_to=f"trail: {first}" if len(trails) == 1 else "route", matched=True, source=OSM,
+                          ref=by_name[first][0].get("source"), as_of=cut_date))
     return out
 
 
@@ -399,6 +400,8 @@ def assemble(osm: list[dict], park: dict | None, items: list[tuple[str, str]]) -
         block.append(notice("info", NOT_SET_UP, applies_to="park"))
     elif code is None and not pending and not unreachable:
         block.append(notice("info", NO_FEED, applies_to="park"))
+    seen: set[tuple] = set()
+    block = [n for n in block if not ((n["kind"], n["text"]) in seen or seen.add((n["kind"], n["text"])))]  # same words once
     block.sort(key=_order)
     block.append(notice("unknown", UNKNOWN_LINE))
     return block, pending

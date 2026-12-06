@@ -13,8 +13,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backcountry import ingest
+from backcountry.chat.models import read_env
 from backcountry.graph import build_graph, qa_summary
 from backcountry.region import AREAS_DIR, REGIONS_DIR, REPO_ROOT, load_region, region_path
+
+ENV_FILE = REPO_ROOT / ".env"  # git-ignored; the same file the chat reads (the real environment wins)
 
 
 class NotFound(KeyError):
@@ -39,9 +42,15 @@ class Settings:
 
     @classmethod
     def default(cls) -> "Settings":
+        """Settings from the environment and the repo's .env (environment wins), the way the chat reads its model."""
         from backcountry import usdata
 
-        env = {k: os.environ.get(f"BACKCOUNTRY_AREA_{k.upper()}") for k in ("max_queue", "per_hour", "disk_gb", "min_free_gb")}
+        file_env = read_env(ENV_FILE)
+
+        def get(key: str) -> str | None:
+            return os.environ.get(key) or file_env.get(key) or None
+
+        env = {k: get(f"BACKCOUNTRY_AREA_{k.upper()}") for k in ("max_queue", "per_hour", "disk_gb", "min_free_gb")}
         try:
             limits = {k: (float(v) if k in ("disk_gb", "min_free_gb") else int(v)) for k, v in env.items() if v}
         except ValueError as e:
@@ -49,9 +58,9 @@ class Settings:
             raise SystemExit(f"BACKCOUNTRY_AREA_{bad.upper()} must be a number; got {env[bad]!r}") from e
         return cls(raw_dir=ingest.RAW_DIR, runs_dir=REPO_ROOT / "data" / "runs", regions_dir=REGIONS_DIR,
                    areas_dir=AREAS_DIR, osm_dir=usdata.OSM_DIR, area_limits=limits or None,
-                   prepared_gb=float(os.environ.get("BACKCOUNTRY_PREPARED_GB") or 8.0),
-                   plan_jobs=int(os.environ.get("BACKCOUNTRY_PLAN_JOBS") or 2),
-                   nps_key=os.environ.get("BACKCOUNTRY_NPS_API_KEY") or None, nps_dir=REPO_ROOT / "data" / "nps")
+                   prepared_gb=float(get("BACKCOUNTRY_PREPARED_GB") or 8.0),
+                   plan_jobs=int(get("BACKCOUNTRY_PLAN_JOBS") or 2),
+                   nps_key=get("BACKCOUNTRY_NPS_API_KEY"), nps_dir=REPO_ROOT / "data" / "nps")
 
     @property
     def areas(self) -> Path:

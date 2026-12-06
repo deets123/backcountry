@@ -1039,51 +1039,37 @@ reference tracks unchanged); web 227 unit, 12 end-to-end (the trip shows Before 
 unknown line on the keyless test server). The NPS tests run on trimmed recordings of the real Shenandoah and Zion
 responses (`tests/fixtures/nps/`); no key anywhere in them.
 
-**Acceptance (real data, this laptop, 2026-11-27)**. The map-data half and the plumbing are verified live; the NPS
-half is verified on the recorded responses only, because the public `DEMO_KEY` had spent its daily allowance on the
-recordings and two earlier runs (every call answered 429 for the rest of the day). Re-run with a real key: the four
-NPS checks are the ones marked *pending* below.
-- **Angels Landing** day hike from the Grotto: 4.68 mi out and back; "Permit to hike Angels Landing Trail, 0.9 mi of this
-  trip. Reservation required. Fee." with the trail's own description quoted (OpenStreetMap, 2026-10-26) and "Dogs: no,
-  on 4.6 mi". With "Avoid trails that need a permit": no trip, "Angels Landing can't be reached from this start on the
-  mapped trails (trails that need a permit are avoided)." *Pending:* the NPS permit alert alongside it.
-- **West Rim** one way, Lava Point to the Grotto, day hike: 15.32 mi, no walking permit, "Dogs: no, on 14.8 mi". With
-  1 night and "Camps only at known campsites": camp 1 at Campsite 5, "Camp 1 near Campsite 5 (OpenStreetMap): permit,
-  no reservation." Without that switch the planner put the camp between sites (mile 7.7; the nearest site 480 m away
-  along the trail, past the 500 m rule) and no camp notice appeared; the route's camp sites all carry `access=permit`.
-  *Pending:* the Lava Point road closure attached to the start.
-- **Old Rag** day hike from the Saddle Trail lot: 7.42 mi loop; OSM has no permit tag there (as found in the design), so
-  the block is the unknown line until the NPS feed answers. *Pending:* the day-use ticket alert, the Old Rag Circuit
-  record, the parking closure, the entrance fee, the pets rule (all present in the recorded responses and asserted
-  by `tests/test_notices.py`).
-- **Dolly Sods**, 2 nights: 19.02 mi loop, no map-tag rules, the unknown line; with a key but no parks list the block
-  stays *pending* rather than claiming "no feed" (a server without a key says notices aren't set up).
-- **A drawn box inside Zion Canyon** opens as "Area near West Rim Trailhead South"; *pending:* its mapping to Zion.
-- Two bugs found and fixed by the runs, each with a failing test first: the notices endpoint downloaded the parks
-  list in the request thread on an area's first open; and a 429 on the parks list made an area "no official feed" for
-  good instead of pending-and-retried.
-
-**The review** (one fresh reviewer over the whole branch; "with fixes"). Fixed, each with a failing test first:
-- The chat gate let "Watchman Trail is open" and "Dogs are allowed on West Rim Trail" through against notices saying
-  the opposite (any shared two-word run with a notice's text counted as a restatement). A claim now has to name the
-  notice's subject and keep its polarity: closed stays closed, a permit stays required, a rule keeps its yes or no;
-  "permits are optional/waived" can never be restated.
-- The word-run matcher treated direction words as generic, so "South Kaibab Trail closed" attached to the North
-  Kaibab Trail and "East Rim Trail closed" to the West Rim Trail. A shared run must now carry every non-generic word of
-  the item's name; the spec is amended.
-- A failed refresh of a park's data was invisible (the old alerts showed with no "couldn't refresh" line) and was
-  retried on every request; now the cache says stale with the reason and the next try waits a minute.
-- When the parks list itself can't be fetched (bad key, rate limit) every area stayed "Checking park notices…" for
-  good, and saved trips stored the pending flag; now the block says "Couldn't reach the National Park Service; last
-  tried hh:mm. Park notices: unknown.", the phone clears pending when its poll gives up, and the offline copy never
-  says checking.
-- On a keyed server the plan screen showed "Park notices: 0 closures, 1 more" for areas without an NPS unit; it now
-  shows nothing there (the trip's block says there is no feed).
-- The NPS client no longer follows redirects, so a redirect off developer.nps.gov could never carry the key elsewhere.
-Deferred minors: a park's first refresh can flash "couldn't refresh" for a moment while its pieces land; a park code
-from NPS data isn't validated before it names a cache folder; the CLI says "no feed" rather than "list not cached" when
-a key is set but nothing is cached; a "Review changes" re-plan loses destination matching for notices; the park-notices
-sheet collapses when the form re-renders.
+**Acceptance (real data, this laptop)**. The map-data half ran on 2026-11-27; the NPS half ran on 2026-12-05 with a real
+key (the public `DEMO_KEY` had spent its allowance on the recordings). Every check passed:
+- **Old Rag** day hike from the Saddle Trail lot (7.42 mi loop): "Ticket Required to Hike Old Rag: March 1 - November 30 …"
+  attached to the destination (NPS alert, 2024-01-17, with the link); the "Old Rag Circuit" and "Old Rag Summit via Berry
+  Hollow" records ("You must purchase a $1 Old Rag day-use ticket …"); the Old Rag Trailhead parking-lot alert; the
+  entrance fee ($30 private vehicle); "Pets: Pets are prohibited on the Ridge, Saddle, and Ridge Access trails …";
+  park-wide: the Naked Creek backcountry closure and a storm-conditions caution. OSM has no permit tag there; the NPS
+  feed is what catches the ticket, as the design predicted.
+- **Angels Landing** day hike from the Grotto (5.73 mi out and back): the OSM permit ("Permit to hike Angels Landing
+  Trail, 0.9 mi of this trip. Reservation required. Fee." with the trail's own description and the recreation.gov
+  link), the NPS "Angels Landing Pilot Permit Program" alert, the "Angels Landing" record ("Permits are required …";
+  the $6 lottery fee), "Dogs: no, on 4.5 mi", pets rules from the records. With "Avoid trails that need a permit": no
+  trip, "Angels Landing can't be reached from this start on the mapped trails (trails that need a permit are avoided)."
+- **West Rim** one way, Lava Point to the Grotto, day hike (15.32 mi): no walking permit; "Road to Lava Point and West
+  Rim Trailhead closed" (seasonal) attached to the route; "Dogs: no, on 14.7 mi". With 1 night and "Camps only at known
+  campsites": camp 1 at Campsite 5, "Camp 1 near Campsite 5 (OpenStreetMap): permit, no reservation." Without that
+  switch the planner put the camp between sites (480 m from the nearest along the trail, past the 500 m rule) and no
+  camp notice appeared; the route's camp sites all carry `access=permit`.
+- **Dolly Sods**, 2 nights: 19.02 mi loop, no map-tag rules, "No official notice feed for this area."
+- **A drawn box inside Zion Canyon** opens as "Area near West Rim Trailhead South" and maps to Zion (Shenandoah and Zion
+  map by name, the box by its containing area).
+- Bugs found and fixed by the runs, each with a failing test first: the notices endpoint downloaded the parks
+  list in the request thread on an area's first open; a 429 on the parks list made an area "no official feed" for
+  good instead of pending-and-retried; (branch `nps-backoff`) a 429 on a park's data was retried every minute against
+  the key's shared 30-an-hour budget, a park with a known code but nothing cached showed "pending" after a failure, and
+  two hike records quoting the same pets rule gave two identical lines. A 429 now pauses all fetching for 15 minutes,
+  the parks list included. Codex's reviews of #11 and #12 added: a dogs rule on a trail no longer excuses a camping or
+  fire claim about it (the chat gate checks the activity too, and a pets rule covers dogs); sections of one trail with
+  different tags are separate statements; the shared rate-limit error never reaches areas with no NPS unit, nor a park
+  whose cache is complete and in date. Also found: the server read `BACKCOUNTRY_NPS_API_KEY` from the environment only,
+  not from `.env` as the README said; `Settings.default()` now reads `.env` like the chat does (environment wins).
 
 **Known gaps and next steps**
 - The NPS feed covers national parks and other NPS units only; Forest Service and state lands get the map-tag items and
