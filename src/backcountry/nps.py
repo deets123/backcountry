@@ -196,6 +196,10 @@ class NpsClient:
         failed = self._failed.get(code)
         return self._assemble(code, docs, failed is not None, failed[1] if failed else None)
 
+    def _stale_pieces(self, code: str) -> bool:
+        """A piece is missing or past its TTL (whether or not a fetch may run right now)."""
+        return any(self._age(self._read(self._path(code, name))) > ttl for name, ttl in PIECES.items())
+
     def due(self, code: str) -> bool:
         """A refresh would fetch something: a piece is missing or past its TTL, and the last attempt didn't fail within
         PARKS_RETRY_S (always False when not configured)."""
@@ -356,9 +360,11 @@ class NpsClient:
             self.kick(code)
         data = self.cached(code) if code else None
         failed = self._failed.get(code) if code else None
-        # an area with no unit needs no request: the key's budget is not its problem
-        error = (data or {}).get("error") or (failed[1] if failed else None) or (self._blocked_error if code and self.blocked else None)
-        tried_at = _iso(failed[0]) if failed else (_iso(self._blocked_until - RATE_LIMIT_WAIT_S) if code and self.blocked else None)
+        # the shared rate-limit block only matters where it stops a fetch this park actually needs: an area with no
+        # unit needs none, and a complete, in-date cache needs none either
+        held = bool(code) and self.blocked and (data is None or self._stale_pieces(code))
+        error = (data or {}).get("error") or (failed[1] if failed else None) or (self._blocked_error if held else None)
+        tried_at = _iso(failed[0]) if failed else (_iso(self._blocked_until - RATE_LIMIT_WAIT_S) if held else None)
         if data is not None and error and not data.get("error"):
             data = data | {"stale": True, "error": error}
         # pending only while nothing has been tried yet; a failure says so (notices.assemble quotes it)

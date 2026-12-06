@@ -294,7 +294,10 @@ def test_generate_accepts_avoid_permit(tmp_path, monkeypatch, grid):
 
 
 def test_notices_command_without_a_key_prints_the_no_feed_line(tmp_path, monkeypatch, grid):
+    from backcountry.api import store
+
     monkeypatch.delenv("BACKCOUNTRY_NPS_API_KEY", raising=False)
+    monkeypatch.setattr(store, "ENV_FILE", tmp_path / "no.env")  # the developer's own .env must not reach the test
     _cache(tmp_path, monkeypatch, grid.doc())
     result = runner.invoke(app, ["notices", "--region", "dolly_sods"])
     assert result.exit_code == 0, result.output

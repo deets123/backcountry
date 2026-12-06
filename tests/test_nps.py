@@ -302,3 +302,26 @@ def test_the_shared_rate_limit_error_does_not_reach_areas_without_a_park(tmp_pat
 
     block, _ = assemble([], park, [])
     assert block[0]["text"] == "No official notice feed for this area."
+
+
+def test_a_rate_limit_elsewhere_does_not_mark_fresh_park_data_stale(tmp_path):
+    """Codex finding on #12: a 429 on one park must not make another park's complete, in-date cache say
+    'couldn't refresh'; the shared block only matters where a fetch is actually due."""
+    now = [1_000.0]
+    c = _client(tmp_path, FakeFetch(_pages()), lambda: now[0])
+    c.refresh("shen")  # complete and fresh
+    shen = type("L", (), {"region": _region("Shenandoah National Park", {"name": "Shenandoah National Park", "osm": None}),
+                          "park_code": "shen", "park_mapped": True})()
+    c.fetch = FakeFetch({"/parks?": (FIX / "parks_small.json").read_bytes()},
+                        fail={"parkCode=zion": urllib.error.HTTPError("u", 429, "Too Many", {}, None)})
+    zion = type("L", (), {"region": _region("Zion National Park", {"name": "Zion National Park", "osm": None}), "park_code": None,
+                          "park_mapped": False})()
+    c.attach(zion)
+    assert c.blocked and c.park_of(zion)["error"]
+    park = c.park_of(shen)
+    assert park["error"] is None and park["data"]["stale"] is False and park["data"]["error"] is None
+    now[0] += nps.ALERTS_TTL_S + 1  # shen's alerts are due; the first block has lapsed, so provoke another 429
+    c.kick("zion")
+    assert c.blocked
+    park = c.park_of(shen)  # now the block does stop a fetch this park needs: say so, keep the old alerts
+    assert park["data"]["stale"] is True and "429" in park["error"] and park["data"]["alerts"]

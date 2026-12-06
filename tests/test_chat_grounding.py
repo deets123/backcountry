@@ -153,3 +153,14 @@ def test_a_rule_restatement_must_be_about_the_same_activity():
     for reply in ("Camping is allowed on West Rim Trail.", "Fires are allowed on West Rim Trail.", "Everything is allowed on West Rim Trail.",
                   "It is allowed on West Rim Trail.", "Dogs are allowed on Angels Landing Trail."):
         assert not check_reply(reply, facts)[0], reply
+
+
+def test_a_pets_rule_covers_a_dogs_claim():
+    """Codex finding on #12: the NPS says 'Pets: prohibited…'; a reply about dogs restates it (dogs are pets)."""
+    facts = ("Route: 5.70 mi.\n"
+             "Notice (rule, trail: Stony Man Trail): Pets: Pets are prohibited on the Stony Man Trail. (Stony Man) [National Park Service, 2026-11-26]\n"
+             "Trail names in this region: Stony Man Trail")
+    assert check_reply("Dogs are prohibited on Stony Man Trail.", facts)[0]
+    assert check_reply("Pets are banned on Stony Man Trail.", facts)[0]
+    assert not check_reply("Dogs are allowed on Stony Man Trail.", facts)[0]
+    assert not check_reply("Fires are prohibited on Stony Man Trail.", facts)[0]

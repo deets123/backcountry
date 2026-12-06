@@ -400,6 +400,8 @@ def assemble(osm: list[dict], park: dict | None, items: list[tuple[str, str]]) -
         block.append(notice("info", NOT_SET_UP, applies_to="park"))
     elif code is None and not pending and not unreachable:
         block.append(notice("info", NO_FEED, applies_to="park"))
+    seen: set[tuple] = set()
+    block = [n for n in block if not ((n["kind"], n["text"]) in seen or seen.add((n["kind"], n["text"])))]  # same words once
     block.sort(key=_order)
     block.append(notice("unknown", UNKNOWN_LINE))
     return block, pending

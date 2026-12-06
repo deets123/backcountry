@@ -273,3 +273,12 @@ def test_same_named_sections_with_different_rules_are_not_merged():
                     _edge("Spur", 300.0, permit=True, access="permit", reservation="no")]
     texts = [n["text"] for n in N.osm_route_notices(permit_edges, "2026-10-26") if n["kind"] == "permit"]
     assert len(texts) == 1 and "0.6 mi" in texts[0] and "Reservation required" in texts[0] and "Reservation: no" in texts[0]
+
+
+def test_identical_notices_from_different_records_appear_once():
+    """Two hike records that quote the same pets rule gave two identical lines on the Old Rag trip."""
+    a = N.notice("rule", "Pets: Pets are prohibited on the Ridge, Saddle, and Ridge Access trails. (Old Rag Circuit)", applies_to="destination: Old Rag Mountain",
+                 matched=True, source="National Park Service", ref="r1")
+    b = dict(a, source=dict(a["source"], ref="r2"))
+    block, _ = N.assemble([a, b], None, [])
+    assert sum(1 for n in block if n["text"] == a["text"]) == 1

@@ -61,7 +61,12 @@ _ACTIVITY = re.compile(r"\b(dogs?|pets?|camping|camp|camp ?fires?|fires?|hunting
 
 
 def _activities(text: str) -> set[str]:
-    return {m.lower().replace(" ", "").rstrip("s") for m in _ACTIVITY.findall(text)}
+    """Activity words, normalised: dogs are pets (the NPS says "Pets: prohibited", OSM tags dogs), camp is camping."""
+    out = set()
+    for m in _ACTIVITY.findall(text):
+        word = m.lower().replace(" ", "").rstrip("s")
+        out.add({"dog": "pet", "camp": "camping", "campfire": "fire", "bicycle": "bike"}.get(word, word))
+    return out
 
 
 def _subject_words(applies: str | None, text: str) -> set[str]:
