@@ -318,16 +318,18 @@ def test_densify_matches_shapely_point_by_point_and_is_vectorised():
     pts = np.cumsum(rng.uniform(-40, 40, size=(4000, 2)), axis=0)
     pts[100] = pts[99]  # a repeated vertex (zero-length segment) must not break it
     line = LineString(pts)
-    t0 = time.perf_counter()
-    d, sampled = densify(line)
-    took = time.perf_counter() - t0
+    took = float("inf")
+    for _ in range(3):  # best of three: a busy CI runner can stall any one run
+        t0 = time.perf_counter()
+        d, sampled = densify(line)
+        took = min(took, time.perf_counter() - t0)
     xs, ys = sampled[:, 0], sampled[:, 1]
     assert len(d) == len(xs) == math.ceil(line.length / 30.48) + 1
     for i in range(0, len(d), 97):
         p = line.interpolate(d[i])
         assert (xs[i], ys[i]) == pytest.approx((p.x, p.y), abs=1e-6)
     assert (xs[-1], ys[-1]) == pytest.approx(line.coords[-1][:2], abs=1e-6)
-    assert took < 0.05, took  # one numpy call, not a Python loop over shapely
+    assert took < 0.5, took  # one numpy call (about 5 ms here); a Python loop over shapely takes seconds
 
 
 def test_trails_get_elevation_everywhere_roads_only_near_the_area():
