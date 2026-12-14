@@ -138,3 +138,16 @@ def test_the_fake_and_test_filter_logs_what_it_drops(caplog):
     with caplog.at_level(logging.INFO, logger="backcountry.notices"):
         assert N.ridb_notices({"facilities": [f], "fetched_at": None}, [], {}) == []
     assert "Fake Day Use Lottery Permit" in caplog.text
+
+
+def test_the_park_name_is_always_searched_so_the_cache_settles(tmp_path):
+    """Codex on #14: with many group members the cap cut the park's name, so the cache stayed due forever."""
+    calls = []
+    c = ridb.RidbClient(tmp_path / "ridb", "k", fetch=_route_fetch({}, calls), clock=lambda: 1_000.0, thread=False)
+    many = _loaded("grp", "Group", BBox(10.0, -150.0, 10.1, -149.9))
+    many.region.area["members"] = [[f"relation/{i}", f"Member {i} Wilderness"] for i in range(12)]
+    c.attach(many, ("Zion National Park",))
+    assert any("Zion+National+Park" in u for u in calls)
+    n = len(calls)
+    c.rec_of(many, ("Zion National Park",))
+    assert len(calls) == n  # settled: no re-map on the next request

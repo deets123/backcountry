@@ -158,7 +158,8 @@ class RidbClient:
     @staticmethod
     def _names(loaded, extra_names) -> list[str]:
         area = getattr(loaded.region, "area", None) or {}
-        names = [area.get("name"), *[m[1] for m in area.get("members") or [] if len(m) > 1], loaded.region.name, *extra_names]
+        # the park's name comes right after the area's own: with many group members the search cap must never cut it
+        names = [area.get("name"), *extra_names, loaded.region.name, *[m[1] for m in area.get("members") or [] if len(m) > 1]]
         out, seen = [], set()
         for n in names:
             if n and _norm(n) and _norm(n) not in seen:
