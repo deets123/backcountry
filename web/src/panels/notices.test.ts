@@ -121,3 +121,23 @@ describe("Recreation.gov on the park line", () => {
     expect(parkLineHtml({ ...base, rec: { ...base.rec!, count: 0 } }, false)).toBe("");
   });
 });
+
+describe("review leftovers on the park line", () => {
+  const rg = (text: string): Notice => ({ kind: "permit", text, applies_to: "park", matched: false,
+    source: { name: "Recreation.gov", ref: "1", as_of: "2026-02-25", checked_at: "2026-12-13T10:00:00Z" }, links: [] });
+  const setup = (text: string): Notice => ({ kind: "info", text, applies_to: "park", matched: false, source: null, links: [] });
+  const recOnly: ParkNotices = { configured: false, park: null, pending: false, stale: false, error: null, checked_at: null,
+    notices: [setup("Park notices from the National Park Service aren't set up on this server."), rg("Enchantment Permit Area Daily Lottery (Recreation.gov).")],
+    rec: { configured: true, pending: false, error: null, checked_at: "2026-12-13T10:00:00Z", count: 1 } };
+  it("doesn't count a source's own setup line as a notice", () => {
+    expect(parkLineHtml(recOnly, false)).toContain("Park notices: 0 closures, 1 more · Recreation.gov");
+  });
+  it("says checking while only Recreation.gov is pending", () => {
+    expect(parkLineHtml({ ...recOnly, notices: [], pending: true, rec: { ...recOnly.rec!, pending: true, count: 0 } }, false)).toContain("Checking park notices…");
+  });
+  it("reflects a Recreation.gov failure when both sources answered", () => {
+    const both: ParkNotices = { ...recOnly, configured: true, park: { code: "zion", name: "Zion National Park" }, checked_at: "2026-12-13T10:00:00Z",
+      rec: { ...recOnly.rec!, error: "HTTP Error 503" } };
+    expect(parkLineHtml(both, false)).toContain("could not refresh");
+  });
+});

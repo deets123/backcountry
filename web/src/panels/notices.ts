@@ -61,12 +61,14 @@ export function parkLineHtml(p: ParkNotices | null, open: boolean): string {
   if (!p) return "";
   const nps = p.configured && p.park !== null;  // an NPS unit answered for this area
   const rec = !!p.rec?.configured && p.rec.count > 0;  // Recreation.gov lists permits or tickets here
-  if (!nps && !rec) return p.pending && p.configured ? `<p class="status" id="park-notices-line">Checking park notices…</p>` : "";
-  if (p.pending) return `<p class="status" id="park-notices-line">Checking park notices…</p>`;
-  const closures = p.notices.filter((n) => n.kind === "closure").length;
-  const others = p.notices.length - closures;
+  const checking = p.pending && (p.configured || !!p.rec?.configured);
+  if (checking) return `<p class="status" id="park-notices-line">Checking park notices…</p>`;
+  if (!nps && !rec) return "";
+  const listed = p.notices.filter((n) => n.source !== null);  // a source's own "not set up" line isn't a notice
+  const closures = listed.filter((n) => n.kind === "closure").length;
+  const others = listed.length - closures;
   const when = hhmm(nps ? p.checked_at : p.rec?.checked_at ?? null);
-  const failed = nps ? p.error || p.stale : !!p.rec?.error;
+  const failed = (nps && (!!p.error || p.stale)) || (rec && !!p.rec?.error);
   const checked = failed ? `could not refresh; last checked ${when || "earlier"}` : `checked ${when}`;
   const sources = nps && rec ? "National Park Service and Recreation.gov" : nps ? "National Park Service" : "Recreation.gov";
   const summary = `Park notices: ${closures} closure${closures === 1 ? "" : "s"}, ${others} more · ${sources}, ${checked}`;

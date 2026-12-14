@@ -123,7 +123,7 @@ export function renderPlan(s: State): string {
 <h1>Plan a trip</h1>
 ${s.saved.length ? `<button class="link" id="to-saved">Saved trips (${s.saved.length})</button>` : ""}
 ${renderSearch(s)}
-${parkLineHtml(s.parkNotices, false)}
+${parkLineHtml(s.parkNotices, s.parkNoticesOpen)}
 <div id="th-box">${renderStarts(s)}</div>
 <p class="note">Tap a TH badge or a grey start dot on the map, pick from the list, or tap anywhere on a trail to start there (snapped within 650 ft).</p>
 <label><input type="checkbox" name="dayHike"${f.dayHike ? " checked" : ""}> Day hike</label>
@@ -186,6 +186,8 @@ export function bindPlan(root: HTMLElement, store: Store, actions: PlanActions):
   const latest = () => { if (store.get().form !== seen) form = seen = store.get().form; return form; };
   let open: number | null = null;
   const edit = (f: FormState, redraw = false) => { form = f; actions.editForm(f, redraw); seen = store.get().form; };
+  const sheet = root.querySelector<HTMLDetailsElement>("#park-notices");
+  sheet?.addEventListener("toggle", () => { if (store.get().parkNoticesOpen !== sheet.open) store.set({ parkNoticesOpen: sheet.open }); });
   const perDay = () => root.querySelector<HTMLElement>("#per-day");
   const editDay = (i: number, d: FormDay) => {
     latest();
