@@ -197,3 +197,32 @@ def test_a_rate_limit_pause_reports_unreachable_not_pending(tmp_path):
     c.attach(_loaded("first", "First Park"))
     rec = c.rec_of(_loaded("second", "Second Park"))  # never tried, but the pause holds it
     assert rec["pending"] is False and "429" in rec["error"]
+
+
+def test_a_remap_in_progress_keeps_the_area_pending(tmp_path):
+    """Codex on #13: while a name-enriched re-map runs, rec_of must say pending, or the phone stops polling."""
+    import threading
+
+    c = ridb.RidbClient(tmp_path / "ridb", "k", fetch=FakeFetch(_pages()), clock=time.time, thread=True)
+    box = _loaded("zion-box", "Zion box")
+    c.attach(box)
+    for _ in range(100):
+        if c.rec_of(box, kick=False)["data"] is not None:
+            break
+        time.sleep(0.02)
+    gate = threading.Event()
+    fast = FakeFetch(_pages())
+
+    def slow(url, headers):
+        gate.wait(5.0)
+        return fast(url, headers)
+    c.fetch = slow
+    rec = c.rec_of(box, ("Zion National Park",))
+    assert rec["pending"] is True and rec["data"] is not None  # the old listing shows meanwhile
+    gate.set()
+    for _ in range(200):
+        rec = c.rec_of(box, ("Zion National Park",))
+        if not rec["pending"]:
+            break
+        time.sleep(0.02)
+    assert rec["pending"] is False and "4675310" in _ids(rec["data"])

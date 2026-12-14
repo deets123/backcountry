@@ -16,7 +16,7 @@ from backcountry.difficulty import LEVEL_TARGETS, LEVELS, level_index, rate_stre
 from backcountry.elevation import densify
 from backcountry.features import FeatureIndex, along_route
 from backcountry.loops import Candidate, avoided_keys, search
-from backcountry.notices import assemble, camp_notices, closed_ways_near, osm_route_notices, route_items
+from backcountry.notices import assemble, camp_notices, closed_ways_near, osm_route_notices, route_items, route_links
 from backcountry.route import _LATLON, add_elevation, resolve_point
 from backcountry.scoring import M_PER_MI, Weights
 from backcountry.split import resolve_pins, split_route
@@ -469,7 +469,8 @@ def _attach_notices(cands, sites, cut: str | None, start_name, finish_name, dest
         camps = c.plan.camps if c.plan else []
         sites_near = [(cp.index, cp.nearby[0]["name"]) for cp in camps if cp.nearby and cp.nearby[0].get("name")]
         osm = osm_route_notices(c.route.edges, cut) + (camp_notices(camps, sites, cut) if camps else [])
-        c.notices, _ = assemble(osm, park, route_items(trails, start_name, finish_name, dest_name, sites_near))
+        c.notices, _ = assemble(osm, park, route_items(trails, start_name, finish_name, dest_name, sites_near),
+                                links=route_links(c.route.edges))
     return assemble([], park, [])[1]
 
 

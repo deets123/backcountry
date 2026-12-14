@@ -267,4 +267,6 @@ class RidbClient:
         if doc is None:
             return {"configured": True, "data": None, "pending": error is None, "error": error, "tried_at": tried_at}
         data = dict(doc["data"], fetched_at=doc["fetched_at"], stale=error is not None, error=error)
-        return {"configured": True, "data": data, "pending": False, "error": None, "tried_at": None}
+        with self._lock:
+            remapping = area_id in self._busy  # a refresh or a name-enriched re-map is under way: keep the phone asking
+        return {"configured": True, "data": data, "pending": remapping, "error": None, "tried_at": None}

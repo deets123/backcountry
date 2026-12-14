@@ -405,6 +405,17 @@ def recgov_ids(links) -> set[str]:
 _REC_SKIP = re.compile(r"commercial use|\bfake\b|\btest\b", re.IGNORECASE)  # outfitters' permits; test records left live
 
 
+def route_links(edges) -> dict[str, str]:
+    """Facility id -> trail name, from recreation.gov links in the route's own way tags (`operator`, `website`),
+    whether or not the way is tagged as needing a permit."""
+    out: dict[str, str] = {}
+    for e in edges:
+        tags = e.get("tags") or {}
+        for fid in recgov_ids([tags.get("operator"), tags.get("website")]):
+            out.setdefault(fid, _trail(e.get("name")))
+    return out
+
+
 def _rec_keep(f: dict) -> bool:
     return f.get("FacilityTypeDescription") in REC_TYPES and not _REC_SKIP.search(str(f.get("FacilityName") or ""))
 
@@ -478,7 +489,7 @@ def _rec_lines(rec: dict, items, linked) -> tuple[list[dict], bool]:
         when = str(data.get("fetched_at") or "")[:16].replace("T", " ")
         out.append(notice("info", f"Couldn't refresh {RECGOV}; last checked {when}.", applies_to="park", source=RECGOV,
                           checked_at=data.get("fetched_at")))
-    return out, False
+    return out, bool(rec.get("pending"))  # a re-map can be under way while the old listing shows
 
 
 def _order(n: dict) -> tuple:
@@ -486,7 +497,8 @@ def _order(n: dict) -> tuple:
     return (0 if head else 1, KIND_ORDER[n["kind"]], 0 if n["matched"] else 1)
 
 
-def assemble(osm: list[dict], park: dict | None, items: list[tuple[str, str]]) -> tuple[list[dict], bool]:
+def assemble(osm: list[dict], park: dict | None, items: list[tuple[str, str]], links: dict[str, str] | None = None
+             ) -> tuple[list[dict], bool]:
     """The "Before you go" block: route-matched closures and permits first, then the park's notices, the fee, rules,
     cautions and information, then the unknown line. `park` is {"code", "configured", "data"}; returns (block, pending):
     pending when the park is known and configured but its data hasn't arrived yet."""
@@ -511,8 +523,11 @@ def assemble(osm: list[dict], park: dict | None, items: list[tuple[str, str]]) -
     elif code is None and not pending and not unreachable:
         block.append(notice("info", NO_FEED, applies_to="park"))
     if park.get("rec") is not None:  # Recreation.gov, when the caller has it (older callers and saved data don't)
-        linked = {fid: n["applies_to"].split(": ", 1)[1] for n in osm if str(n.get("applies_to") or "").startswith("trail: ")
-                  for fid in recgov_ids(n.get("links"))}
+        linked = dict(links or {})  # the route's own way tags (route_links), then links on stored OSM notices
+        for n in osm:
+            if str(n.get("applies_to") or "").startswith("trail: "):
+                for fid in recgov_ids(n.get("links")):
+                    linked.setdefault(fid, n["applies_to"].split(": ", 1)[1])
         lines, rec_pending = _rec_lines(park["rec"], items, linked)
         block += lines
         pending = pending or rec_pending

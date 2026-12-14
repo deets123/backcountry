@@ -780,3 +780,18 @@ def test_settings_read_the_ridb_key_from_env_file(tmp_path, monkeypatch):
     monkeypatch.delenv("BACKCOUNTRY_RIDB_API_KEY", raising=False)
     s = Settings.default()
     assert s.ridb_key == "from-file" and s.ridb_dir.name == "ridb"
+
+
+def test_trail_links_reach_plans_and_saved_trip_refreshes(zion_env, grid):
+    row0 = next(e for e in grid.elements if e["type"] == "way" and e["id"] == 100)  # "Row 0", walked by the grid loops
+    row0["tags"] |= {"website": "https://www.recreation.gov/permits/4675310"}
+    (zion_env.raw_dir / "zion_box" / "overpass_20260101T000000Z.json").write_text(json.dumps(grid.doc()))
+    env = zion_env
+    env.ridb_key, env.ridb_dir = "r-key", env.nps_dir.parent / "ridb"
+    c = TestClient(create_app(env, web_dist=env.runs_dir / "no-web", nps_fetch=_fake_fetch(_nps_pages(), []), ridb_fetch=_ridb_fetch()))
+    run = c.post("/api/regions/zion_box/generate", json={"trailhead": str(grid.ids["g00"]), "total": "2-8", "type": "loop", "count": 10}).json()
+    i = next(k for k, cand in enumerate(run["candidates"], 1) if any(s["label"] == "Row 0" for s in cand["segments"]))
+    angels = lambda notices: next(n for n in notices if n["text"].startswith("Angels Landing (Recreation.gov)"))  # noqa: E731
+    assert angels(run["candidates"][i - 1]["notices"])["applies_to"] == "trail: Row 0"
+    r = c.get(f"/api/runs/{run['run_id']}/notices", params={"candidate": i}).json()
+    assert angels(r["notices"])["applies_to"] == "trail: Row 0"

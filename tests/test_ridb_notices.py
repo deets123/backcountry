@@ -121,3 +121,20 @@ def test_shared_prefixes_say_by_season_only_when_they_are_seasons():
 def test_first_sentence_survives_abbreviations():
     out = N.ridb_notices(_rec([_f("5", "Whitney Zone", "<p>Mt. Whitney permits are required for the U.S. Forest Service zone. Apply early.</p>")]), [], {})
     assert out[0]["text"] == "Whitney Zone (Recreation.gov): Mt. Whitney permits are required for the U.S. Forest Service zone."
+
+
+def test_assemble_keeps_rec_pending_with_cached_data():
+    block, pending = N.assemble([], _park(configured=True, data=_rec([]), pending=True), [])
+    assert pending is True
+
+
+def test_trail_links_attach_without_a_permit_notice():
+    """Codex on #13: a trail tagged website=recreation.gov/permits/<id> but not access=permit still links its facility."""
+    edges = [{"name": "Scout Trail", "tags": {"website": "https://www.recreation.gov/permits/4675310"}, "is_road": False,
+              "length_m": 500.0, "source": "osm:way/1", "permit": False}]
+    links = N.route_links(edges)
+    assert links == {"4675310": "Scout Trail"}
+    items = N.route_items(["Scout Trail"], "Grotto Trailhead", None, None, [])
+    block, _ = N.assemble([], _park(configured=True, data=_rec(_facilities("zion_facilities.json"))), items, links=links)
+    angels = next(n for n in block if n["text"].startswith("Angels Landing (Recreation.gov)"))
+    assert angels["matched"] and angels["applies_to"] == "trail: Scout Trail"

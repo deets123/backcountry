@@ -19,7 +19,7 @@ from backcountry.destination import resolve as resolve_destination
 from backcountry.difficulty import rate_saved, segments_terrain
 from backcountry.export import diff_markdown, edges_features
 from backcountry.ingest import OSM_ATTRIBUTION
-from backcountry.notices import assemble, payload_items
+from backcountry.notices import assemble, payload_items, route_links
 from backcountry.planning import GenerateRequest, RequestError, parse_range, plan_route, plan_trip, suggest_finishes
 from backcountry.scoring import M_PER_MI
 from backcountry.retrace import changes as trip_changes
@@ -347,7 +347,9 @@ def run_notices(run_id: str, request: Request, candidate: int = 1):
     loaded = _regions(request).get(run["region"])
     park = _park(request.app, loaded)
     osm = [n for n in c.get("notices") or [] if (n.get("source") or {}).get("name") == "OpenStreetMap"]
-    block, pending = assemble(osm, park, payload_items(run, c))
+    keys = set((c.get("route") or {}).get("keys") or [])  # the trip's own ways, when the area still has them
+    edges = [{"name": d.get("name"), "tags": d.get("tags") or {}} for *_, k, d in loaded.tg.graph.edges(keys=True, data=True) if k in keys]
+    block, pending = assemble(osm, park, payload_items(run, c), links=route_links(edges))
     return {"notices": block, "pending": pending, "checked_at": (park.get("data") or {}).get("fetched_at")}
 
 
