@@ -189,12 +189,20 @@ class NpsClient:
                 "fetched_at": min(d["fetched_at"] for d in present),
                 "stale": stale or any(d is None for d in docs.values()), "error": error}
 
+    def refreshing(self, code: str) -> bool:
+        with self._lock:
+            return code in self._busy
+
     def cached(self, code: str) -> dict | None:
-        """The park's cache as it is, or None when nothing is cached; after a failed refresh it says so (stale, error)."""
+        """The park's cache as it is, or None when nothing is cached; after a failed refresh it says so (stale, error).
+        Pieces still missing while a refresh runs are not "stale": they are on their way."""
         code = self._check(code)
         docs = {name: self._read(self._path(code, name)) for name in PIECES}
         failed = self._failed.get(code)
-        return self._assemble(code, docs, failed is not None, failed[1] if failed else None)
+        data = self._assemble(code, docs, failed is not None, failed[1] if failed else None)
+        if data is not None and failed is None and self.refreshing(code):
+            data["stale"] = False
+        return data
 
     def _stale_pieces(self, code: str) -> bool:
         """A piece is missing or past its TTL (whether or not a fetch may run right now)."""
@@ -367,15 +375,17 @@ class NpsClient:
         tried_at = _iso(failed[0]) if failed else (_iso(self._blocked_until - RATE_LIMIT_WAIT_S) if held else None)
         if data is not None and error and not data.get("error"):
             data = data | {"stale": True, "error": error}
-        # pending only while nothing has been tried yet; a failure says so (notices.assemble quotes it)
-        pending = bool(code) and self.configured and data is None and not error
+        # pending while nothing has been tried yet, or while a first refresh is still bringing pieces in; a failure says so
+        landing = bool(code) and self.refreshing(code) and any(self._read(self._path(code, n)) is None for n in PIECES)
+        pending = bool(code) and self.configured and ((data is None and not error) or (landing and not error))
         return {"code": code, "configured": self.configured, "data": data, "pending": pending, "error": error, "tried_at": tried_at}
 
     def park_for(self, region, refresh: bool = True) -> str | None:
         """The NPS unit for an area: by name (the area's, its group members', the region's), else the unit whose point
         lies in the area's outline (or the region's box), else the smallest protected area holding the area's centre
         that is itself a unit. None when there is no parks list or no match."""
-        parks = [p for p in self.parks(refresh=refresh) if p.get("parkCode") and p.get("fullName")]
+        parks = [p for p in self.parks(refresh=refresh)
+                 if isinstance(p.get("parkCode"), str) and PARK_CODE.match(p["parkCode"]) and p.get("fullName")]
         if not parks:
             return None
         by_name = {_norm(p["fullName"]): p["parkCode"] for p in parks}
@@ -417,6 +427,10 @@ class NpsClient:
             finally:
                 con.close()
         return None
+
+    def outline(self, region):
+        """The area's outline from the US index (or its box), for rules that ask whether a point is inside it."""
+        return self._shape(region, getattr(region, "area", None) or {})
 
     def _shape(self, region, area: dict):
         from shapely.geometry import box

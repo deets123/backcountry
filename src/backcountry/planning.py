@@ -475,8 +475,10 @@ def _attach_notices(cands, sites, cut: str | None, start_name, finish_name, dest
 
 
 def plan_route(region, raw, tg, req: "GenerateRequest", route, kind: str, stem_keys=(), dem="auto",
-               raw_dir=None, feature_index=None, names: dict | None = None, park: dict | None = None) -> PlanResult:
-    """Plan one given route (e.g. a saved trip followed on newer data) the way plan_trip plans a found loop."""
+               raw_dir=None, feature_index=None, names: dict | None = None, park: dict | None = None,
+               dest_name: str | None = None) -> PlanResult:
+    """Plan one given route (e.g. a saved trip followed on newer data) the way plan_trip plans a found loop.
+    `dest_name`: the saved trip's destination, so its notices still attach to it."""
     lengths = {e["key"]: e["length_m"] for e in route.edges}
     c = Candidate(kind=kind, start=route.nodes[0], keys=[e["key"] for e in route.edges], nodes=list(route.nodes),
                   stem_keys=[k for k in stem_keys if k in lengths], route=route, length_m=route.length_m,
@@ -498,7 +500,7 @@ def plan_route(region, raw, tg, req: "GenerateRequest", route, kind: str, stem_k
                             "name": display_name("", c.finish, str(c.finish), names)}
     start_name = display_name("", c.start, str(c.start), names)
     report["notices_pending"] = _attach_notices([c], steps.sites, _cut_date(raw), start_name,
-                                                (report.get("finish") or {}).get("name"), None, park)
+                                                (report.get("finish") or {}).get("name"), dest_name, park)
     return PlanResult(report=report, start={"node": c.start, "how": f"osm:node/{c.start}", "snap_m": 0.0, "name": start_name},
                       request=req)
 

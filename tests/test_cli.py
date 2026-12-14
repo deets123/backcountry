@@ -314,3 +314,17 @@ def test_notices_command_says_recreation_gov_is_not_set_up_without_a_key(tmp_pat
     _cache(tmp_path, monkeypatch, grid.doc())
     result = runner.invoke(app, ["notices", "--region", "dolly_sods"])
     assert result.exit_code == 0 and "Permit listings from Recreation.gov aren't set up on this server." in result.output
+
+
+def test_notices_command_says_the_parks_list_isnt_cached_yet(tmp_path, monkeypatch, grid):
+    from backcountry.api import store
+
+    monkeypatch.setenv("BACKCOUNTRY_NPS_API_KEY", "k")
+    monkeypatch.delenv("BACKCOUNTRY_RIDB_API_KEY", raising=False)
+    monkeypatch.setattr(store, "ENV_FILE", tmp_path / "no.env")
+    monkeypatch.setattr(store, "REPO_ROOT", tmp_path)  # an empty data/nps: no parks list cached
+    _cache(tmp_path, monkeypatch, grid.doc())
+    result = runner.invoke(app, ["notices", "--region", "dolly_sods"])
+    assert result.exit_code == 0, result.output
+    assert "No official notice feed for this area." not in result.output
+    assert "The parks list isn't cached yet; run with --refresh." in result.output

@@ -795,3 +795,11 @@ def test_trail_links_reach_plans_and_saved_trip_refreshes(zion_env, grid):
     assert angels(run["candidates"][i - 1]["notices"])["applies_to"] == "trail: Row 0"
     r = c.get(f"/api/runs/{run['run_id']}/notices", params={"candidate": i}).json()
     assert angels(r["notices"])["applies_to"] == "trail: Row 0"
+
+
+def test_run_notices_checked_at_covers_recreation_gov(zion_env, grid):
+    env = zion_env
+    env.nps_key, env.ridb_key, env.ridb_dir = None, "r-key", env.nps_dir.parent / "ridb"
+    c = TestClient(create_app(env, web_dist=env.runs_dir / "no-web", ridb_fetch=_ridb_fetch()))
+    run = c.post("/api/regions/zion_box/generate", json={"trailhead": str(grid.ids["g00"]), "total": "2-8", "type": "loop"}).json()
+    assert c.get(f"/api/runs/{run['run_id']}/notices", params={"candidate": 1}).json()["checked_at"]

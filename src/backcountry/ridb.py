@@ -29,6 +29,7 @@ HOST = "https://ridb.recreation.gov/api/v1"
 FACILITY_TTL_S, RETRY_S, RATE_LIMIT_WAIT_S = 7 * 86400, 60, 5 * 60
 MAX_NAMED_AREAS, MAX_PAGES, PAGE = 3, 10, 50
 MAX_LINKS = 10  # facilities fetched by id from OSM links, per area
+MAX_NAME_QUERIES = 5  # recreation-area name searches per area (group members can be many)
 MAX_RADIUS_MI, RADIUS_PAD_MI = 60.0, 5.0
 _AREA_ID = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}$")
 KEEP = ("FacilityID", "FacilityName", "FacilityTypeDescription", "FacilityDescription", "FacilityLatitude", "FacilityLongitude",
@@ -53,12 +54,22 @@ def _inside(f: dict, bbox) -> bool:
     return bbox.south <= lat <= bbox.north and bbox.west <= lon <= bbox.east
 
 
+def _inside_shape(f: dict, shape) -> bool:
+    from shapely.geometry import Point
+
+    try:
+        return shape.covers(Point(float(f["FacilityLongitude"]), float(f["FacilityLatitude"])))
+    except (TypeError, ValueError, KeyError):
+        return False
+
+
 class RidbClient:
     """Per-area cache of Recreation.gov permits and tickets under `cache_dir/area/`. `fetch(url, headers) -> bytes`
     and `clock` are swappable (tests); `thread=False` runs the mapping inline."""
 
-    def __init__(self, cache_dir, key: str | None, fetch=None, clock=time.time, thread: bool = True):
+    def __init__(self, cache_dir, key: str | None, fetch=None, clock=time.time, thread: bool = True, outline=None):
         self.cache_dir = Path(cache_dir) if cache_dir else None
+        self.outline = outline  # loaded -> shapely geometry (the area's outline) or None; the box when absent
         self.key = key or None
         self.fetch = fetch or default_fetch
         self.clock = clock
@@ -174,7 +185,7 @@ class RidbClient:
                 found[fid] = {k: f.get(k) for k in KEEP} | {"FacilityID": fid, "rule": rule}
 
         named = []
-        names = self._names(loaded, extra_names)
+        names = self._names(loaded, extra_names)[:MAX_NAME_QUERIES]
         for name in names:
             for r in (self._get("recareas", {"query": name, "limit": PAGE}).get("RECDATA") or []):
                 rid = str(r.get("RecAreaID"))
@@ -190,11 +201,19 @@ class RidbClient:
         b = loaded.region.bbox
         if b is not None:
             lat, lon = (b.south + b.north) / 2, (b.west + b.east) / 2
-            radius = min(MAX_RADIUS_MI, _miles(b.south, b.west, b.north, b.east) / 2 + RADIUS_PAD_MI)
+            wanted = _miles(b.south, b.west, b.north, b.east) / 2 + RADIUS_PAD_MI
+            truncated |= wanted > MAX_RADIUS_MI  # the corners of a big box are past the search circle: say so
+            radius = min(MAX_RADIUS_MI, wanted)
+            shape = None
+            if self.outline is not None:
+                try:
+                    shape = self.outline(loaded)
+                except Exception:  # noqa: BLE001 - no outline: the box decides
+                    shape = None
             items, more = self._pages("facilities", {"latitude": round(lat, 5), "longitude": round(lon, 5), "radius": round(radius, 1)})
             truncated |= more
             for f in items:
-                if _inside(f, b):
+                if _inside(f, b) and (shape is None or _inside_shape(f, shape)):
                     add(f, "place")
         unresolved = 0
         for fid in sorted(self._linked_ids(loaded) - set(found), key=int)[:MAX_LINKS]:
