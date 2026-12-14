@@ -236,12 +236,13 @@ class RidbClient:
         else:
             run()
 
-    def rec_of(self, loaded) -> dict:
+    def rec_of(self, loaded, extra_names=(), kick: bool = True) -> dict:
         """What notices.assemble needs, from the cache only: {"configured","data","pending","error","tried_at"}."""
         area_id = self._check(loaded.region.id)
         if not self.configured:
             return {"configured": False, "data": None, "pending": False, "error": None, "tried_at": None}
-        self.attach(loaded)  # kicks a background refresh when due; never waits for it
+        if kick:
+            self.attach(loaded, extra_names)  # kicks a background refresh when due; never waits for it
         doc = self._read(area_id)
         failed = self._failed.get(area_id)
         error = failed[1] if failed else None

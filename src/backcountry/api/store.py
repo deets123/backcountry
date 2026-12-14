@@ -39,6 +39,8 @@ class Settings:
     plan_jobs: int = 2             # plans running at once, for everyone (BACKCOUNTRY_PLAN_JOBS)
     nps_key: str | None = None     # National Park Service data service key (BACKCOUNTRY_NPS_API_KEY); None: notices off
     nps_dir: Path | None = None    # per-park cache of alerts, things to do and park entries (data/nps)
+    ridb_key: str | None = None    # Recreation.gov data service key (BACKCOUNTRY_RIDB_API_KEY); None: its listings off
+    ridb_dir: Path | None = None   # per-area cache of Recreation.gov permits and tickets (data/ridb)
 
     @classmethod
     def default(cls) -> "Settings":
@@ -60,7 +62,8 @@ class Settings:
                    areas_dir=AREAS_DIR, osm_dir=usdata.OSM_DIR, area_limits=limits or None,
                    prepared_gb=float(get("BACKCOUNTRY_PREPARED_GB") or 8.0),
                    plan_jobs=int(get("BACKCOUNTRY_PLAN_JOBS") or 2),
-                   nps_key=get("BACKCOUNTRY_NPS_API_KEY"), nps_dir=REPO_ROOT / "data" / "nps")
+                   nps_key=get("BACKCOUNTRY_NPS_API_KEY"), nps_dir=REPO_ROOT / "data" / "nps",
+                   ridb_key=get("BACKCOUNTRY_RIDB_API_KEY"), ridb_dir=REPO_ROOT / "data" / "ridb")
 
     @property
     def areas(self) -> Path:

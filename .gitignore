@@ -10,6 +10,8 @@ data/areas/*
 !data/areas/.gitkeep
 data/nps/*
 !data/nps/.gitkeep
+data/ridb/*
+!data/ridb/.gitkeep
 out/
 
 # Python / tooling

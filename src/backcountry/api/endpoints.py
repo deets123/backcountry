@@ -220,7 +220,7 @@ def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None
         result = plan_trip(loaded.region, loaded.raw, loaded.tg, req, dem=loaded.dem, raw_dir=app.state.settings.raw_dir,
                            on_snapshot=snapshot if on_snapshot else None, index=con,
                            feature_index=loaded.feature_index(app.state.settings.raw_dir), names=loaded.names(),
-                           park=app.state.nps.park_of(loaded), **search_kw)
+                           park=_park(app, loaded), **search_kw)
     if stop and stop():
         return {"run_id": "cancelled", "partial": True, "candidates": []}
     runs = app.state.runs
@@ -307,18 +307,35 @@ def get_run(run_id: str, request: Request):
 # --- park notices (permits, fees, closures, rules) ----------------------------------------------------
 
 
+def park_names(app, loaded) -> tuple:
+    """The NPS park's full name, when the area is mapped to one: Recreation.gov lists its permits under that name."""
+    code = getattr(loaded, "park_code", None)
+    name = app.state.nps.park_name(code) if code else None
+    return (name,) if name else ()
+
+
+def _park(app, loaded) -> dict:
+    """Everything notices.assemble needs for a loaded area: the NPS park's data, with Recreation.gov's as "rec"."""
+    return app.state.nps.park_of(loaded) | {"rec": app.state.ridb.rec_of(loaded, park_names(app, loaded))}
+
+
 @router.get("/regions/{region_id}/notices")
 def region_notices(region_id: str, request: Request):
     """The park's current notices, park-wide (the plan screen): closures, permits, the fee, cautions. Dated; from
     the cache the server holds, refreshed in the background."""
     loaded = _regions(request).get(region_id)
     nps = request.app.state.nps
-    park = nps.park_of(loaded)
+    park = _park(request.app, loaded)
     block, pending = assemble([], park, [])
     data = park.get("data") or {}
+    rec = park["rec"]
+    rec_data = rec.get("data") or {}
     return {"configured": park["configured"], "park": {"code": park["code"], "name": nps.park_name(park["code"])} if park["code"] else None,
             "pending": pending, "stale": bool(data.get("stale")) or bool(park.get("error")), "error": data.get("error") or park.get("error"),
             "checked_at": data.get("fetched_at") or park.get("tried_at"),
+            "rec": {"configured": rec["configured"], "pending": bool(rec.get("pending")), "error": rec.get("error") or rec_data.get("error"),
+                    "checked_at": rec_data.get("fetched_at") or rec.get("tried_at"),
+                    "count": sum(1 for n in block if (n.get("source") or {}).get("name") == "Recreation.gov" and n["kind"] != "info")},
             "notices": [n for n in block if n["kind"] != "unknown"]}
 
 
@@ -328,7 +345,7 @@ def run_notices(run_id: str, request: Request, candidate: int = 1):
     kept as planned; the park's are matched again to its trails, start, finish, destination and camps."""
     run, c = _candidate(request, run_id, candidate)
     loaded = _regions(request).get(run["region"])
-    park = request.app.state.nps.park_of(loaded)
+    park = _park(request.app, loaded)
     osm = [n for n in c.get("notices") or [] if (n.get("source") or {}).get("name") == "OpenStreetMap"]
     block, pending = assemble(osm, park, payload_items(run, c))
     return {"notices": block, "pending": pending, "checked_at": (park.get("data") or {}).get("fetched_at")}
@@ -390,7 +407,7 @@ def update_trip(run_id: str, request: Request, body: dict):
                             (c.get("route") or {}).get("stem_keys") or (), dem=loaded.dem,
                             raw_dir=request.app.state.settings.raw_dir,
                             feature_index=loaded.feature_index(request.app.state.settings.raw_dir), names=loaded.names(),
-                            park=request.app.state.nps.park_of(loaded))
+                            park=_park(request.app, loaded))
     result.start = run["start"]
     if (run.get("search") or {}).get("finish") and "finish" in result.report:  # keep how the finish was named
         result.report["finish"] = run["search"]["finish"] | {"node": result.report["finish"]["node"]}
