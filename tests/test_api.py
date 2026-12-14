@@ -696,3 +696,102 @@ def test_settings_read_the_env_file_like_the_chat_does(tmp_path, monkeypatch):
     assert s.nps_key == "from-file" and s.plan_jobs == 3
     monkeypatch.setenv("BACKCOUNTRY_NPS_API_KEY", "from-env")
     assert Settings.default().nps_key == "from-env"
+
+
+# --- Recreation.gov ----------------------------------------------------------------------------------------
+
+RIDB_FIX = Path(__file__).parent / "fixtures" / "ridb"
+
+
+def _ridb_fetch(calls=None):
+    pages = {"recareas?": (RIDB_FIX / "recareas_zion.json").read_bytes(),
+             "recareas/2994/facilities": (RIDB_FIX / "zion_facilities.json").read_bytes()}
+
+    def fetch(url, headers):
+        if calls is not None:
+            calls.append(url)
+        for k, v in pages.items():
+            if k in url:
+                return v
+        return b'{"RECDATA": [], "METADATA": {"RESULTS": {"TOTAL_COUNT": 0}}}'
+    return fetch
+
+
+def test_sources_report_independently(zion_env, grid):
+    env = zion_env
+    env.ridb_key, env.ridb_dir = None, env.nps_dir.parent / "ridb"
+    c = TestClient(create_app(env, web_dist=env.runs_dir / "no-web", nps_fetch=_fake_fetch(_nps_pages(), []), ridb_fetch=_ridb_fetch()))
+    texts = [n["text"] for n in c.get("/api/regions/zion_box/notices").json()["notices"]]
+    assert "Permit listings from Recreation.gov aren't set up on this server." in texts and any("Watchman" in t for t in texts)
+    env.nps_key, env.ridb_key = None, "r-key"
+    c = TestClient(create_app(env, web_dist=env.runs_dir / "no-web", ridb_fetch=_ridb_fetch()))
+    run = c.post("/api/regions/zion_box/generate", json={"trailhead": str(grid.ids["g00"]), "total": "2-8", "type": "loop"}).json()
+    texts = [n["text"] for n in run["candidates"][0]["notices"]]
+    assert "Park notices from the National Park Service aren't set up on this server." in texts
+    assert any(t.startswith("Angels Landing (Recreation.gov): permits by season") for t in texts)
+    assert not any("Recreation.gov aren't set up" in t for t in texts)
+
+
+def test_run_notices_include_recreation_gov(zion_env, grid):
+    env = zion_env
+    env.ridb_key, env.ridb_dir = "r-key", env.nps_dir.parent / "ridb"
+    c = TestClient(create_app(env, web_dist=env.runs_dir / "no-web", nps_fetch=_fake_fetch(_nps_pages(), []), ridb_fetch=_ridb_fetch()))
+    run = c.post("/api/regions/zion_box/generate", json={"trailhead": str(grid.ids["g00"]), "total": "2-8", "type": "loop"}).json()
+    path = env.runs_dir / f"{run['run_id']}.json"
+    doc = json.loads(path.read_text())
+    for cand in doc["candidates"]:
+        cand.pop("notices")  # as if saved before this piece
+    path.write_text(json.dumps(doc))
+    r = c.get(f"/api/runs/{run['run_id']}/notices", params={"candidate": 1}).json()
+    assert any(n["source"] and n["source"]["name"] == "Recreation.gov" for n in r["notices"])
+
+
+def test_region_notices_count_recreation_gov(zion_env):
+    env = zion_env
+    env.ridb_key, env.ridb_dir = "r-key", env.nps_dir.parent / "ridb"
+    c = TestClient(create_app(env, web_dist=env.runs_dir / "no-web", nps_fetch=_fake_fetch(_nps_pages(), []), ridb_fetch=_ridb_fetch()))
+    r = c.get("/api/regions/zion_box/notices").json()
+    assert r["rec"]["configured"] is True and r["rec"]["pending"] is False and r["rec"]["count"] >= 5 and r["rec"]["checked_at"]
+    assert "r-key" not in json.dumps(r)
+
+
+def test_plan_does_not_wait_for_ridb(zion_env, grid):
+    import threading
+
+    gate = threading.Event()
+
+    def slow(url, headers):
+        gate.wait(5.0)
+        return b'{"RECDATA": [], "METADATA": {"RESULTS": {"TOTAL_COUNT": 0}}}'
+    env = zion_env
+    env.area_thread, env.nps_key, env.ridb_key, env.ridb_dir = True, None, "r-key", env.nps_dir.parent / "ridb"
+    c = TestClient(create_app(env, web_dist=env.runs_dir / "no-web", ridb_fetch=slow))
+    t0 = time.perf_counter()
+    r = c.post("/api/regions/zion_box/generate", json={"trailhead": str(grid.ids["g00"]), "total": "2-8", "type": "loop"})
+    assert r.status_code == 200 and time.perf_counter() - t0 < 4.0 and r.json()["search"]["notices_pending"] is True
+    gate.set()
+
+
+def test_settings_read_the_ridb_key_from_env_file(tmp_path, monkeypatch):
+    from backcountry.api import store
+
+    (tmp_path / ".env").write_text("BACKCOUNTRY_RIDB_API_KEY=from-file\n")
+    monkeypatch.setattr(store, "ENV_FILE", tmp_path / ".env")
+    monkeypatch.delenv("BACKCOUNTRY_RIDB_API_KEY", raising=False)
+    s = Settings.default()
+    assert s.ridb_key == "from-file" and s.ridb_dir.name == "ridb"
+
+
+def test_trail_links_reach_plans_and_saved_trip_refreshes(zion_env, grid):
+    row0 = next(e for e in grid.elements if e["type"] == "way" and e["id"] == 100)  # "Row 0", walked by the grid loops
+    row0["tags"] |= {"website": "https://www.recreation.gov/permits/4675310"}
+    (zion_env.raw_dir / "zion_box" / "overpass_20260101T000000Z.json").write_text(json.dumps(grid.doc()))
+    env = zion_env
+    env.ridb_key, env.ridb_dir = "r-key", env.nps_dir.parent / "ridb"
+    c = TestClient(create_app(env, web_dist=env.runs_dir / "no-web", nps_fetch=_fake_fetch(_nps_pages(), []), ridb_fetch=_ridb_fetch()))
+    run = c.post("/api/regions/zion_box/generate", json={"trailhead": str(grid.ids["g00"]), "total": "2-8", "type": "loop", "count": 10}).json()
+    i = next(k for k, cand in enumerate(run["candidates"], 1) if any(s["label"] == "Row 0" for s in cand["segments"]))
+    angels = lambda notices: next(n for n in notices if n["text"].startswith("Angels Landing (Recreation.gov)"))  # noqa: E731
+    assert angels(run["candidates"][i - 1]["notices"])["applies_to"] == "trail: Row 0"
+    r = c.get(f"/api/runs/{run['run_id']}/notices", params={"candidate": i}).json()
+    assert angels(r["notices"])["applies_to"] == "trail: Row 0"

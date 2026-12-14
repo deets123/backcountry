@@ -13,11 +13,12 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from backcountry.api.area_worker import AreaWorker, Busy, NoIndex, NoRoom
-from backcountry.api.endpoints import router
+from backcountry.api.endpoints import park_names, router
 from backcountry.api.plan_jobs import PlanJobs
 from backcountry.api.store import NotFound, RegionStore, RunStore, Settings
 from backcountry.chat.models import ChatModel, ModelBadOutput, ModelTimeout, ModelUnavailable, model_from_env
 from backcountry.nps import NpsClient
+from backcountry.ridb import RidbClient
 from backcountry.planning import RequestError
 from backcountry.region import REPO_ROOT
 
@@ -27,9 +28,9 @@ CHAT_SLOTS = 2
 
 
 def create_app(settings: Settings | None = None, web_dist: Path | None = None, chat_model: ChatModel | None = None,
-               dem_fetch=None, nps_fetch=None) -> FastAPI:
+               dem_fetch=None, nps_fetch=None, ridb_fetch=None) -> FastAPI:
     """The API, plus the built web app at / when web/dist exists (so a phone gets both from one address).
-    `dem_fetch` and `nps_fetch` replace the USGS and National Park Service downloads (tests)."""
+    `dem_fetch`, `nps_fetch` and `ridb_fetch` replace the USGS, National Park Service and Recreation.gov downloads (tests)."""
     settings = settings or Settings.default()
     app = FastAPI(title="Backcountry route engine", version="0.2")
     app.state.settings = settings
@@ -41,7 +42,13 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     # park notices: each loaded area is mapped to its NPS unit and refreshed in the background, never in a plan's path
     app.state.nps = NpsClient(settings.nps_dir, settings.nps_key, fetch=nps_fetch, index_opener=app.state.areas.index,
                               thread=settings.area_thread)
-    app.state.regions.on_loaded = app.state.nps.attach
+    app.state.ridb = RidbClient(settings.ridb_dir, settings.ridb_key, fetch=ridb_fetch, thread=settings.area_thread)
+
+    def on_loaded(loaded):
+        app.state.nps.attach(loaded)  # maps the park first (inline in tests), so Recreation.gov can use its name too
+        app.state.ridb.attach(loaded, park_names(app, loaded))
+
+    app.state.regions.on_loaded = on_loaded
     cached: list = [chat_model]
 
     def get_chat_model() -> ChatModel:

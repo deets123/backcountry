@@ -1,0 +1,220 @@
+{
+ "RECDATA": [
+  {
+   "FacilityID": "10138237",
+   "FacilityName": "Lava Point Campground",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\n<p>Lava Point is a primitive campground, typically open May through September, as weather allows. Situated at 7890 feet (2405 m) above sea level, it is off the Kolob Terrace Road, 25 miles (40 km) or 45 minutes north of the town of Virgin. It takes approximately 1 hour 20 minutes to drive to the campground from the South Entrance of Zion Canyon.</p>\n<h2>Recreation</h2>\n<p>Barney's Trail leaves from the campground and provides access to <a href=\"https://www.nps.gov/places/lava-point-overlook.htm\" rel=\"nofollow\">Lava Point Overlook</a>  and the <a href=\"https://www.nps.gov/zion/planyourvisit/west-rim-trail.htm\" rel=\"nofollow\">West Rim Trail.</a>  The campground is also excellent for wildlife watching and stargazing.\u00a0</p>\n<h2>Facilities</h2>\n<p>Lava Point is a primitive and dry campground. There is no potable water on site so campers must bring their own. There are no electrical hookups or outlets on site. Each campsite has a trash receptacle, picnic table, and fire ring. Restroom facilities consist of pit toilets.\u00a0</p>\n<h2>Natural Features</h2>\n<p>Lava Point Campground is situated at 7,890 ft. (2405 m)  above sea level providing cooler temperatures for campers during southern Utah's hot summers. Pine and Aspen trees create shade and protect campsites from wind on gustier days. A short distance from the campground entrance is <a href=\"https://www.nps.gov/places/lava-point-overlook.htm\" rel=\"nofollow\">Lava Point Overlook</a>  where campers can take in breathtaking panoramic views to the South towards Zion Canyon.\u00a0</p>\n\n<h2>Nearby Attractions</h2>\n<p>Lava Point Campground is approximately a 1 hour and 20 minute drive from the South Entrance of Zion National Park in Springdale, UT. In between the campground and the South Entrance there are several trailheads providing access to <a href=\"https://www.nps.gov/zion/learn/wilderness.htm\" rel=\"nofollow\">Zion Wilderness. </a> Lava Point Campground is also just a few miles South of <a href=\"https://www.wcwcd.gov/kolob/\" rel=\"nofollow\">Kolob Reservoir</a>  which provides fishing and water recreation opportunities.\u00a0\u00a0</p>\n<h2>Charges & Cancellations</h2>\n<p>Due to the remote nature of the campground reservation modifications are the responsibility of the camper. Please manage your reservation by logging into your Recreation.gov account or calling the Recreation.gov reservation line at 1-877-444-6777.\u00a0</p>\n<p>Recreation.gov <a href=\"https://www.recreation.gov/rules-reservation-policies\" rel=\"nofollow\">Rules and Reservation Policies </a>will apply.\u00a0</p>\n",
+   "FacilityLatitude": 37.3839,
+   "FacilityLongitude": -113.032799,
+   "LastUpdatedDate": "2026-03-11",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4251913",
+   "FacilityName": "Zion Commercial Use Permits",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.269331,
+   "FacilityLongitude": -112.947878,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "AP22308",
+   "FacilityName": "Zion Dump Station Fee for Non-campers",
+   "FacilityTypeDescription": "Activity Pass",
+   "FacilityDescription": "<p>The $5 fee allows for a single use of the water fill and sanitary dump station at Watchman Campground. The \"Dump Station Fee for Non-campers\" recovers utilities and equipment servicing costs for fresh water and sanitary dump stations in Zion National Park. Visitors also have the option to pay the fee directly to campground staff when they are present at the Watchman Campground kiosk.\u00a0</p>\n<p><strong>Campers already holding a camping reservation do not need to pay a separate fee since access to this amenity is included in the reservation fee.</strong></p>\n\n",
+   "FacilityLatitude": 37.1155,
+   "FacilityLongitude": -112.5911,
+   "LastUpdatedDate": "2026-07-20",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4251918",
+   "FacilityName": "Zion National Park Canyoneering Daily Lottery",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.20031,
+   "FacilityLongitude": -112.98687,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4675340",
+   "FacilityName": "Zion National Park Overnight Climbing Permits",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.2003,
+   "FacilityLongitude": -112.98687,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "10088210",
+   "FacilityName": "Zion Canyon Visitor Center",
+   "FacilityTypeDescription": "Visitor Center",
+   "FacilityDescription": "Located near the South Entrance of the park, the Zion Canyon Visitor Center is an excellent place to begin your exploration of Zion Canyon. Park rangers and outdoor exhibits will help you plan your visit and make the most of your time. Inquire at the Zion Canyon Wilderness Desk about permits for backpacking, canyoneering, and other trips into the wilderness. Visit the bookstore for maps, books, and gifts.",
+   "FacilityLatitude": 37.200079,
+   "FacilityLongitude": -112.986889,
+   "LastUpdatedDate": "2026-05-30",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "10088213",
+   "FacilityName": "Human History Museum",
+   "FacilityTypeDescription": "Visitor Center",
+   "FacilityDescription": "Immerse yourself in the human history of Zion National Park! Rangers staff an information desk during operating hours. Indoor exhibits explore the people, places, and stories of Zion. Rotating exhibits feature regional artists, local discoveries, and more. A 22-minute orientation film examines the history of the canyon and highlights the dramatic landscapes of the park. Visit the bookstore for books, gifts, and souvenirs. There are also dramatic views of the Towers of the Virgin and Bridge Mountain outside.",
+   "FacilityLatitude": 37.209446,
+   "FacilityLongitude": -112.980442,
+   "LastUpdatedDate": "2026-05-30",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "232445",
+   "FacilityName": "WATCHMAN CAMPGROUND",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\n<p>For visitors to Zion National Park, Watchman Campground is an ideal place to stay. Located near the park's south entrance, the campground is just a short walk from the <a href=\"https://www.nps.gov/zion/learn/nature/zion-canyon-visitor-center.htm\" rel=\"nofollow\">Zion Canyon Visitor Center,</a>  the<a href=\"https://www.nps.gov/zion/planyourvisit/zion-canyon-shuttle-system.htm\" rel=\"nofollow\"> Zion Canyon Shuttle System</a>  and the adjacent town of Springdale. The canyon and most of the park's trails are only accessible by shuttle bus from approximately March through November each year. <br></p>\n<p><strong>Season Dates:</strong> Watchman Campground is open year-round. Reservations are available 6 months in advance.\u00a0</p>\n<h2>Recreation</h2>\n  \nHikers can access three trails directly from the facility: the Watchman Trail, a moderate trail that ascends the peak behind the campground; the Archeology Trail, which offers a light hike to an archeological site nearby; and the Pa'rus Trail, a paved walking and biking trail that runs alongside the river, and the only trail in the park that allows dogs. \n\nAlthough there are no rock climbing routes in the campground, many popular climbs are within a short shuttle bus ride into the main canyon.\n\nUse of OHVs and ATVs is prohibited in Zion National Park. <h2>Facilities</h2>\n<p>Toilets, drinking water and picnic tables are provided at this facility. Tent-only (F-Loop), non-electric sites (C & D Loop) do not permit vehicles 19 feet and over or in combined length. Group sites (E-Loop) are also tent-only and can accommodate between seven and 40 people. Standard electric sites in A & B loops may be used for either tent or RV camping. There are no full-hookup campsites. Electric sites are all 30 amp, with only a handful of sites that supply 50 amp; a dump station with potable water is available at the entrance to the campground.</p>\n<h2>Natural Features</h2>\n<p>Zion is known for it's dynamic geologic history and Watchman Campground is no exception. Named for the rocky peak that rises above it,  the campground is surrounded by tall sandstone cliffs that glow red and orange during sunrise and sunset.\u00a0\u00a0</p>\n\n<p>The Virgin River, a narrow but powerful river that carved out the canyon over time, runs adjacent to the campground.  Cottonwood trees surrounding the campsite turn golden in the fall. Most of the campsites are in partial to full sun, however in the Group sites (E-Loop) and the Walk-To sites (F-Loop) visitors may receive some shade under pergulas that are constructed over the picnic tables.  Visitors can also cool off in the cold river when temperatures peak during summer.   <br></p>\n<p><strong>Notice: </strong> The months of April and May bring an unusual infestation of Tent Caterpillars, which fall from trees onto tents, tables, and unsuspecting campers and can make it quite uncomfortable to sit outside. The months of July and August in particular bring a higher concentration of ants in the campsites, which seem to come out especially after the monsoons, but are present all summer long. Insecticidal treatment by visitors is not permitted.</p>\n\n<h2>Nearby Attractions</h2>\n The town of Springdale has shopping, art galleries, restaurants, and a public library. Throughout the year, concerts, festivals, and parades are held in the town.  \n<h2>Contact Info</h2>\nFor facility specific information, please call (435) 772-7622.<h2>Charges & Cancellations</h2>\n<ul>\n<li>Individual Site: A $10.00 service fee will apply if you modify your reservation or change your stay dates. Cancelling your reservation prior to 11:59 pm Eastern Time two nights before your stay will incur a $10 cancellation fee. Camping reservations cancelled the day before and day of arrival incur a $10 cancellation fee and forfeit the first night's use fee</li>\n<li>If you need to cancel or modify your reservation after 12:00 am Eastern Time on the day of arrival you must contact campground staff at zion_watchman_campground@nps.gov.</li>\n<li>Group campsite:  Customers who cancel a group site reservation less than 14 days before the arrival date will pay a $10.00 service fee AND forfeit the first night's use fee.</li>\n</ul>\n",
+   "FacilityLatitude": 37.1986111,
+   "FacilityLongitude": -112.9863889,
+   "LastUpdatedDate": "2026-10-23",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "10395029",
+   "FacilityName": "Zion Nature Center",
+   "FacilityTypeDescription": "Visitor Center",
+   "FacilityDescription": "During the summer, come visit the Zion Nature Center! This is a perfect place to learn about geology, animals, and the history of Zion. Take a break from the sun to explore different habitats, enjoy bird songs, listen to canyon tree frog calls, and participate in Junior Ranger programs. The inside of the Nature Center has a variety of interactive exhibits, animal models, changing activities, and crafts. Park rangers host educational programs throughout the day.",
+   "FacilityLatitude": 37.205346,
+   "FacilityLongitude": -112.982417,
+   "LastUpdatedDate": "2026-06-03",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "272266",
+   "FacilityName": "SOUTH CAMPGROUND (UT)",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\n<p><strong>Reservations for South Campground are available up to 14 days before your arrival and may extend up to two days beyond this 14-day booking window.</strong>\u00a0</p>\n<p>For visitors to Zion National Park, South Campground is an ideal place to stay.  Located near the park's south entrance, the campground is just a short walk from the main visitor center, the Zion Canyon Shuttle System and the adjacent town of Springdale. The canyon and most of the park's trails are only accessible by shuttle bus from approximately the end of February until the end of November each year. <br><strong>Season Dates:</strong> South Campground is open from early March to the end of October. Reservations are available up to 14 days before your arrival. For example, if you want to make a reservation for March 14 to 16, you may book this reservation beginning on March 1. Reservations that extend beyond the 14 day booking window cannot be altered.</p>\n<p>For reservations more than 14 days ahead of arrival, please check  <a href=\"https://www.recreation.gov/camping/campgrounds/232445\" rel=\"nofollow\">Watchman Campground</a>   which offers reservations six months in advance of arrival.</p>\n<h2>Recreation</h2>\n<p>Hikers can access three trails directly from the facility: the Watchman Trail, a moderate trail that ascends the peak behind the campground; the Archeology Trail, which offers a light hike to an archeological site; and the Pa'rus Trail, a paved walking and biking trail that runs alongside the river, and the only trail in the park that allows dogs. For more information, visit the park's <a href=\"https://www.nps.gov/zion/planyourvisit/zion-canyon-trail-descriptions.htm\" rel=\"nofollow\">Zion Canyon Trail Descriptions</a> page.<br><br>The <a href=\"https://www.nps.gov/zion/learn/nature/zion-canyon-visitor-center.htm\" rel=\"nofollow\">Zion Canyon Visitor Center</a>  and the <a href=\"https://www.nps.gov/zion/planyourvisit/zion-canyon-shuttle-system.htm\" rel=\"nofollow\">Zion Canyon Shuttle System</a>  are a short walk from the campground. Many popular rock climbing routes are within a short shuttle bus ride into the main canyon.<br><br> Use of OHVs and ATVs is prohibited in Zion National Park.</p>\n<h2>Facilities</h2>\nFlush toilets, drinking water, picnic tables, firepits and a dump station are provided at this facility. Four group sites are available that can accommodate RVs and tents. There are no hook-ups in this campground. Generators can be used during specific hours.<h2>Natural Features</h2>\n<p>Zion is known for its dynamic geologic history. The South Campground and Amphitheater were built by the Civilian Conservation Corp in the early 1930s. The project was completed and opened to the public in the spring of 1935. The Virgin River, a narrow but powerful river that carved out the canyon over time, runs adjacent to the campground. Cottonwood trees surrounding the campsite turn golden in the fall. Although the campground is moderately forested, most of the campsites are in partial to full sun but visitors can cool off in the cold river when temperatures peak during summer.     <br> <br><strong>Notice:</strong> The months of April and May bring an unusual infestation of Tent Caterpillars, which fall from trees onto tents, tables, and unsuspecting campers and can make it quite uncomfortable to sit outside. The months of July and August in particular bring a higher concentration of ants in the campsites, which seem to come out especially after the monsoons, but are present all summer long. August and September bring yellowjackets. Insecticidal treatment by visitors is not permitted.</p>\n\n<h2>Nearby Attractions</h2>\nThe town of Springdale has shopping, art galleries, shower facilities, restaurants. equipment rental businesses, gas stations, markets, bike rentals, library and health clinic.<h2>Charges & Cancellations</h2>\n<ul>\n<li>Individual Site: A $10.00 service fee will apply if you modify your reservation or change your stay dates. Cancelling your reservation prior to 11:59 pm Eastern Time two nights before your stay will incur a $10 cancellation fee. Camping reservations cancelled the day before and day of arrival incur a $10 cancellation fee and forfeit the first night's use fee.</li>\n<li>If you need to cancel or modify your reservation after 12:00 am Eastern Time the day of your arrival you must contact campground staff at zion_south_campground@nps.gov.\u00a0</li>\n<li>Group campsite:  Customers who cancel a group site reservation less than 14 days before the arrival date will pay a $10.00 service fee AND forfeit the first night's use fee.</li>\n</ul>\n",
+   "FacilityLatitude": 37.2016667,
+   "FacilityLongitude": -112.9855556,
+   "LastUpdatedDate": "2026-06-11",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4675325",
+   "FacilityName": "Angels Landing: Fall (Hikes on September 1 \u2013 November 30)",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.269331,
+   "FacilityLongitude": -112.947878,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4675339",
+   "FacilityName": "Zion National Park Overnight Narrows Permits",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.2003,
+   "FacilityLongitude": -112.98687,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4251916",
+   "FacilityName": "Zion Mystery Canyon Seasonal Lottery",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.20031,
+   "FacilityLongitude": -112.98687,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4675338",
+   "FacilityName": "Zion National Park Overnight Wilderness Permits",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.2003,
+   "FacilityLongitude": -112.98687,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4675326",
+   "FacilityName": "Angels Landing: Winter (Hikes on December 1 - February 28)",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.269331,
+   "FacilityLongitude": -112.947878,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4251915",
+   "FacilityName": "Zion National Park Canyoneering Advanced Reservations",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.2003,
+   "FacilityLongitude": -112.98687,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4251917",
+   "FacilityName": "Zion Left Fork North Creek (Subway) Seasonal Lottery",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.20031,
+   "FacilityLongitude": -112.98687,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4675324",
+   "FacilityName": "Angels Landing: Summer (Hikes on June 1 \u2013 August 31)",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.269331,
+   "FacilityLongitude": -112.947878,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "300016",
+   "FacilityName": "Zion National Park Shuttle Tickets",
+   "FacilityTypeDescription": "Ticket Facility",
+   "FacilityDescription": "<p>Starting June 26, 2020, Zion National Park will implement a temporary timed ticket system for the park shuttle in order to provide predictable access to the Zion Canyon Scenic Drive, meet the CDC, state and local guidance related to COVID-19, and reduce shuttle wait times.</p>\n<p>All passengers including children age three and older will require a ticket to board the shuttle. Children age two and under do not need a ticket, but must be held on an adult\u2019s lap. You may reserve up to 8 tickets per day.</p>\n<p>The shuttle is the way to access the Zion Canyon Scenic Drive, including the trailheads for the Narrows and Angels Landing. Private vehicles may not drive up the scenic drive when the shuttle is operational. All other areas of the park including the east side of the park, the mile-long Zion-Mt. Carmel Tunnel, Kolob Terrace, the Watchman and Pa Rus trails will not require a shuttle ticket.</p>\n<p>In addition to the shuttle reservation, you must pay the park entrance fee. After adding your shuttle tickets to the shopping cart, you may also add a Zion National Park digital pass to pay in advance for your park entrance fee.  The park will honor annual and lifetime passes for entry including: Zion Park Annual Pass, Interagency Annual Pass, Interagency Senior Pass, Interagency Access Pass, Interagency Volunteer Pass, Interagency Military Pass, Interagency 4th Grade Pass. If you have one of these passes, you will not need to purchase a Zion National Park digital pass for entry, but you will need to have your pass available at the entrance station for verification. <b>All pass holders will need to reserve shuttle tickets if you plan to ride the shuttle.</b></p>",
+   "FacilityLatitude": -67.001588,
+   "FacilityLongitude": 37.19057,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "10088218",
+   "FacilityName": "Kolob Canyons Visitor Center",
+   "FacilityTypeDescription": "Visitor Center",
+   "FacilityDescription": "Closed daily from 12pm-1pm\n\nThis is the entry point to the Kolob Canyons area of the park. It is located 45 miles north of Springdale and 17 miles south of Cedar City at Exit 40 on Interstate 15. Park rangers are available to answer questions. Exhibits explore the geology, vegetation, and wildlife of this unique landscape.",
+   "FacilityLatitude": 37.453642,
+   "FacilityLongitude": -113.225738,
+   "LastUpdatedDate": "2026-05-30",
+   "ParentRecAreaID": "2994"
+  },
+  {
+   "FacilityID": "4675310",
+   "FacilityName": "Angels Landing: Spring (Hikes on March 1 -- May 31)",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 37.269331,
+   "FacilityLongitude": -112.947878,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "2994"
+  }
+ ],
+ "METADATA": {
+  "RESULTS": {
+   "CURRENT_COUNT": 21,
+   "TOTAL_COUNT": 21
+  }
+ }
+}

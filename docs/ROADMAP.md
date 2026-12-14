@@ -150,7 +150,9 @@ Destination: web and phones, later the app stores, with offline use of saved tri
    `docs/superpowers/specs/2026-11-26-permits-and-closures-design.md`): a "Before you go" block on every trip from
    OpenStreetMap tags (permits to walk, permits to camp, dogs, hours, closure notes) and the National Park Service data
    service (alerts, per-hike records, entrance fee), each quoted and dated; "avoid trails that need a permit"; the
-   chat may only restate a notice. Next: recreation.gov booking data (Forest Service permits too) if this leaves gaps.
+   chat may only restate a notice. **Recreation.gov permits and tickets** (built 2026-12-13, branch `ridb`;
+   `docs/superpowers/specs/2026-12-13-recreation-gov-permits-design.md`): booking pages for the permits and tickets an
+   area needs, Forest Service and BLM lands included.
 5. **App-store packaging** (Capacitor), hosting, accounts.
 6. **Alerts and permit metadata** with provenance.
 

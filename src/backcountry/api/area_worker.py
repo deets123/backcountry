@@ -269,7 +269,7 @@ class AreaWorker:
             self._set(spec, "failed", FAILED)
 
 
-def status_summary(settings, worker: AreaWorker, nps=None) -> dict:
+def status_summary(settings, worker: AreaWorker, nps=None, ridb=None) -> dict:
     """What the operator wants to see at start: the index in use, areas on disk and their size, free disk, limits,
     and whether park notices (the National Park Service feed) are on."""
     raw = settings.raw_dir or ingest.RAW_DIR
@@ -280,4 +280,5 @@ def status_summary(settings, worker: AreaWorker, nps=None) -> dict:
     return {"index_date": worker._index_date(), "areas": len(area_dirs), "prepared": len(areas.prepared_ids(settings.areas)),
             "used_gb": round(used / 1e9, 2), "free_gb": round(usdata.disk_free_gb(raw), 1), "limits": dict(worker.limits),
             "prepared_gb": settings.prepared_gb, "plan_jobs": getattr(settings, "plan_jobs", 2),
-            "nps": {"configured": bool(nps is not None and nps.configured), "cache_kb": cache_kb}}
+            "nps": {"configured": bool(nps is not None and nps.configured), "cache_kb": cache_kb},
+            "ridb": {"configured": bool(ridb is not None and ridb.configured)}}

@@ -1,0 +1,70 @@
+{
+ "RECDATA": [
+  {
+   "RecAreaID": "16391",
+   "RecAreaName": "Wire Mesa Trail",
+   "RecAreaLatitude": 37.132934,
+   "RecAreaLongitude": -113.071022
+  },
+  {
+   "RecAreaID": "2994",
+   "RecAreaName": "Zion National Park",
+   "RecAreaLatitude": 37.298393,
+   "RecAreaLongitude": -113.026514
+  },
+  {
+   "RecAreaID": "16202",
+   "RecAreaName": "Beartrap Canyon Wilderness",
+   "RecAreaLatitude": 37.42564361,
+   "RecAreaLongitude": -113.0889694
+  },
+  {
+   "RecAreaID": "14763",
+   "RecAreaName": "Snow Canyon State Park ",
+   "RecAreaLatitude": 37.203056,
+   "RecAreaLongitude": -113.641389
+  },
+  {
+   "RecAreaID": "16331",
+   "RecAreaName": "Spring Creek Canyon Wilderness Study Area",
+   "RecAreaLatitude": 37.536911,
+   "RecAreaLongitude": -113.152667
+  },
+  {
+   "RecAreaID": "16345",
+   "RecAreaName": "Deep Creek North Wilderness",
+   "RecAreaLatitude": 37.42338611,
+   "RecAreaLongitude": -112.9279608
+  },
+  {
+   "RecAreaID": "16325",
+   "RecAreaName": "Smith Creek Wild and Scenic River",
+   "RecAreaLatitude": 37.36972333,
+   "RecAreaLongitude": -113.17494
+  },
+  {
+   "RecAreaID": "16347",
+   "RecAreaName": "Goose Creek Wilderness",
+   "RecAreaLatitude": 37.37502083,
+   "RecAreaLongitude": -112.9958853
+  },
+  {
+   "RecAreaID": "16324",
+   "RecAreaName": "Shunes Creek Wild and Scenic River",
+   "RecAreaLatitude": 37.14111806,
+   "RecAreaLongitude": -112.9354483
+  },
+  {
+   "RecAreaID": "16344",
+   "RecAreaName": "Deep Creek Wilderness",
+   "RecAreaLatitude": 37.38816667,
+   "RecAreaLongitude": -112.9106839
+  }
+ ],
+ "METADATA": {
+  "RESULTS": {
+   "CURRENT_COUNT": 10,
+   "TOTAL_COUNT": 24
+  }
+ }
+}

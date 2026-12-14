@@ -371,12 +371,134 @@ def nps_notices(park_data: dict, items: list[tuple[str, str]]) -> list[dict]:
     return out
 
 
+# --- from Recreation.gov (where federal permits and tickets are booked) ---------------------------------
+
+RECGOV = "Recreation.gov"
+REC_NOT_SET_UP = "Permit listings from Recreation.gov aren't set up on this server."
+REC_TRUNCATED = "Recreation.gov lists more facilities here than were checked."
+REC_TYPES = {"Permit": "permit", "Ticket Facility": "ticket"}
+_RECGOV_ID = re.compile(r"recreation\.gov/(?:permits|ticket/facility)/(\d+)(?:\b|/|$)", re.IGNORECASE)
+# a sentence ends at . ! or ? followed by a capitalised word, after at least 20 characters ("Mt." and "U.S." don't end one)
+_SENTENCE = re.compile(r"^(.{20,}?(?<!\bMt)(?<!\bSt)(?<!\bU\.S)(?<!\bNo)(?<!\bvs)[.!?])(?=\s+[A-Z\"“(]|\s*$)")
+_SEASONAL = re.compile(r"\b(spring|summer|fall|autumn|winter|season|seasonal|january|february|march|april|may|june|july|august|"
+                       r"september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b", re.IGNORECASE)
+
+
+def booking_url(facility: dict) -> str:
+    """Where a permit or ticket is booked on Recreation.gov."""
+    fid = str(facility.get("FacilityID"))
+    if facility.get("FacilityTypeDescription") == "Ticket Facility":
+        return f"https://www.recreation.gov/ticket/facility/{fid}"
+    return f"https://www.recreation.gov/permits/{fid}"
+
+
+def recgov_ids(links) -> set[str]:
+    """Facility ids named by recreation.gov permit or ticket links (digits only)."""
+    out = set()
+    for link in links or []:
+        m = _RECGOV_ID.search(str(link))
+        if m and m.group(1).isdigit():
+            out.add(m.group(1))
+    return out
+
+
+_REC_SKIP = re.compile(r"commercial use|\bfake\b|\btest\b", re.IGNORECASE)  # outfitters' permits; test records left live
+
+
+def route_links(edges) -> dict[str, str]:
+    """Facility id -> trail name, from recreation.gov links in the route's own way tags (`operator`, `website`),
+    whether or not the way is tagged as needing a permit."""
+    out: dict[str, str] = {}
+    for e in edges:
+        tags = e.get("tags") or {}
+        for fid in recgov_ids([tags.get("operator"), tags.get("website")]):
+            out.setdefault(fid, _trail(e.get("name")))
+    return out
+
+
+def _rec_keep(f: dict) -> bool:
+    return f.get("FacilityTypeDescription") in REC_TYPES and not _REC_SKIP.search(str(f.get("FacilityName") or ""))
+
+
+def _first_sentence(html) -> str:
+    text, _ = html_to_text(html or "")
+    if not text:
+        return ""
+    m = _SENTENCE.match(text)
+    return (m.group(1) if m else text).strip()
+
+
+def _match_key(name: str) -> str:
+    """The part of a facility name that names a place: before its first colon or parenthesis."""
+    return re.split(r"[:(]", name, maxsplit=1)[0].strip()
+
+
+def ridb_notices(rec_data: dict, items: list[tuple[str, str]], linked: dict[str, str]) -> list[dict]:
+    """Recreation.gov permits and tickets: one notice per facility, or one per group of seasonal variants sharing the
+    text before ": " (Angels Landing's four lotteries). A facility named by an OSM link on a route trail attaches to that
+    trail; else to what its name matches on the route; else it is listed park-wide. Quoted, linked and dated only."""
+    checked = rec_data.get("fetched_at")
+    facs = sorted((f for f in rec_data.get("facilities") or [] if _rec_keep(f)),
+                  key=lambda f: (int(f["FacilityID"]) if str(f.get("FacilityID")).isdigit() else 0, str(f.get("FacilityName"))))
+    groups: dict[str, list[dict]] = {}
+    for f in facs:
+        name = str(f.get("FacilityName") or "").strip()
+        prefix = name.split(": ", 1)[0] if ": " in name else None
+        groups.setdefault(prefix or f"\0{f['FacilityID']}", []).append(f)
+    out = []
+    for key, group in groups.items():
+        if key.startswith("\0") or len(group) < 2:
+            for f in group:
+                name = str(f.get("FacilityName") or "").strip()
+                sentence = _first_sentence(f.get("FacilityDescription"))
+                text = f"{name} ({RECGOV}): {sentence}" if sentence else f"{name} ({RECGOV})."
+                out.append(_rec_notice(REC_TYPES[f["FacilityTypeDescription"]], text, [f], _match_key(name), items, linked, checked))
+        else:
+            parts = [str(f["FacilityName"]).split(": ", 1)[1].strip() for f in group]
+            kind = "ticket" if all(f["FacilityTypeDescription"] == "Ticket Facility" for f in group) else "permit"
+            label = "tickets" if kind == "ticket" else "permits"
+            if all(_SEASONAL.search(p) for p in parts):  # only call them seasons when every name says a season or month
+                label += " by season"
+            out.append(_rec_notice(kind, f"{key} ({RECGOV}): {label}: {'; '.join(parts)}.", group, key, items, linked, checked))
+    return out
+
+
+def _rec_notice(kind, text, group, key, items, linked, checked) -> dict:
+    trail = next((linked[str(f["FacilityID"])] for f in group if str(f["FacilityID"]) in linked), None)
+    labels = [f"trail: {trail}"] if trail else match_items(key, items)
+    as_of = max((str(f.get("LastUpdatedDate") or "")[:10] for f in group), default="") or None
+    return notice(kind, text, applies_to=_applies(labels) or "park", matched=bool(labels), source=RECGOV,
+                  ref=str(group[0]["FacilityID"]), as_of=as_of, checked_at=checked, links=[booking_url(f) for f in group])
+
+
+def _rec_lines(rec: dict, items, linked) -> tuple[list[dict], bool]:
+    """Recreation.gov's part of the block, and whether it is still pending."""
+    if not rec.get("configured"):
+        return [notice("info", REC_NOT_SET_UP, applies_to="park")], False
+    data = rec.get("data")
+    if data is None:
+        if rec.get("error"):
+            when = str(rec.get("tried_at") or "")[:16].replace("T", " ")
+            return [notice("info", f"Couldn't reach {RECGOV}; last tried {when}.", applies_to="park", source=RECGOV,
+                           checked_at=rec.get("tried_at"))], False
+        return [], bool(rec.get("pending"))
+    out = ridb_notices(data, items, linked)
+    if data.get("truncated"):
+        out.append(notice("info", REC_TRUNCATED, applies_to="park", source=RECGOV, checked_at=data.get("fetched_at")))
+    if data.get("stale"):
+        when = str(data.get("fetched_at") or "")[:16].replace("T", " ")
+        out.append(notice("info", f"Couldn't refresh {RECGOV}; last checked {when}.", applies_to="park", source=RECGOV,
+                          checked_at=data.get("fetched_at")))
+    return out, bool(rec.get("pending"))  # a re-map can be under way while the old listing shows
+
+
 def _order(n: dict) -> tuple:
     head = n["matched"] and n["kind"] in _ROUTE_FIRST
     return (0 if head else 1, KIND_ORDER[n["kind"]], 0 if n["matched"] else 1)
 
 
-def assemble(osm: list[dict], park: dict | None, items: list[tuple[str, str]]) -> tuple[list[dict], bool]:
+def assemble(osm: list[dict], park: dict | None, items: list[tuple[str, str]], links: dict[str, str] | None = None
+             ) -> tuple[list[dict], bool]:
     """The "Before you go" block: route-matched closures and permits first, then the park's notices, the fee, rules,
     cautions and information, then the unknown line. `park` is {"code", "configured", "data"}; returns (block, pending):
     pending when the park is known and configured but its data hasn't arrived yet."""
@@ -400,6 +522,15 @@ def assemble(osm: list[dict], park: dict | None, items: list[tuple[str, str]]) -
         block.append(notice("info", NOT_SET_UP, applies_to="park"))
     elif code is None and not pending and not unreachable:
         block.append(notice("info", NO_FEED, applies_to="park"))
+    if park.get("rec") is not None:  # Recreation.gov, when the caller has it (older callers and saved data don't)
+        linked = dict(links or {})  # the route's own way tags (route_links), then links on stored OSM notices
+        for n in osm:
+            if str(n.get("applies_to") or "").startswith("trail: "):
+                for fid in recgov_ids(n.get("links")):
+                    linked.setdefault(fid, n["applies_to"].split(": ", 1)[1])
+        lines, rec_pending = _rec_lines(park["rec"], items, linked)
+        block += lines
+        pending = pending or rec_pending
     seen: set[tuple] = set()
     block = [n for n in block if not ((n["kind"], n["text"]) in seen or seen.add((n["kind"], n["text"])))]  # same words once
     block.sort(key=_order)

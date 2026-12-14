@@ -303,3 +303,14 @@ def test_notices_command_without_a_key_prints_the_no_feed_line(tmp_path, monkeyp
     assert result.exit_code == 0, result.output
     assert "No official notice feed for this area." in result.output
     assert "Park notices from the National Park Service aren't set up" in result.output
+
+
+def test_notices_command_says_recreation_gov_is_not_set_up_without_a_key(tmp_path, monkeypatch, grid):
+    from backcountry.api import store
+
+    monkeypatch.delenv("BACKCOUNTRY_RIDB_API_KEY", raising=False)
+    monkeypatch.delenv("BACKCOUNTRY_NPS_API_KEY", raising=False)
+    monkeypatch.setattr(store, "ENV_FILE", tmp_path / "no.env")
+    _cache(tmp_path, monkeypatch, grid.doc())
+    result = runner.invoke(app, ["notices", "--region", "dolly_sods"])
+    assert result.exit_code == 0 and "Permit listings from Recreation.gov aren't set up on this server." in result.output

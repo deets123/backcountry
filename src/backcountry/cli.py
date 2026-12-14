@@ -477,13 +477,15 @@ def _run_server(host: str, port: int) -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     app = create_app()
-    s = status_summary(app.state.settings, app.state.areas, app.state.nps)
+    s = status_summary(app.state.settings, app.state.areas, app.state.nps, app.state.ridb)
     typer.echo(f"Index: {s['index_date'] or 'none (search finds hand-made regions only)'}. Areas on disk: {s['areas']} "
                f"({s['used_gb']} GB; {s['prepared']} prepared ahead). Free disk: {s['free_gb']} GB. "
                f"Limits: {s['limits']['disk_gb']:g} GB for areas, {s['limits']['min_free_gb']:g} GB kept free, "
                f"{s['plan_jobs']} plans at once. "
-               + (f"Park notices: on (cache {s['nps']['cache_kb']} KB)." if s["nps"]["configured"]
-                  else "Park notices: off (set BACKCOUNTRY_NPS_API_KEY in .env)."))
+               + (f"Park notices: on (cache {s['nps']['cache_kb']} KB). " if s["nps"]["configured"]
+                  else "Park notices: off (set BACKCOUNTRY_NPS_API_KEY in .env). ")
+               + ("Recreation.gov permits: on." if s["ridb"]["configured"]
+                  else "Recreation.gov permits: off (set BACKCOUNTRY_RIDB_API_KEY in .env)."))
     uvicorn.run(app, host=host, port=port)
 
 
@@ -496,10 +498,14 @@ def notices(
     """Park notices (permits, closures, fees, rules) for a region or area, as the server would show them."""
     from backcountry.api.store import Settings
     from backcountry.notices import NOT_SET_UP, assemble
+    from types import SimpleNamespace
+
     from backcountry.nps import NpsClient
+    from backcountry.ridb import RidbClient
 
     settings = Settings.default()
     client = NpsClient(settings.nps_dir, settings.nps_key, thread=False)
+    rec_client = RidbClient(settings.ridb_dir, settings.ridb_key, thread=False)
     r, _raw, _tg = _load(region)
     code = client.park_for(r, refresh=refresh and client.configured)
     typer.echo(f"Park: {client.park_name(code) or code} ({code})" if code else "No official notice feed for this area.")
@@ -510,7 +516,12 @@ def notices(
         typer.echo(f"Checked {data['fetched_at']}" + (f"; couldn't refresh: {data['error']}" if data.get("stale") and data.get("error") else ""))
     elif code and client.configured:
         typer.echo("Nothing cached yet; run with --refresh to fetch.")
-    block, _pending = assemble([], {"code": code, "configured": client.configured, "data": data}, [])
+    names = (client.park_name(code),) if code and client.park_name(code) else ()
+    area = SimpleNamespace(region=r, tg=_tg)
+    if refresh and rec_client.configured:
+        rec_client.attach(area, names)
+    rec = rec_client.rec_of(area, names, kick=False)
+    block, _pending = assemble([], {"code": code, "configured": client.configured, "data": data, "rec": rec}, [])
     for n in block:
         if n["kind"] == "unknown":
             continue

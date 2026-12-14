@@ -233,6 +233,16 @@ Saved trips keep their notices with dates; opened online, they refresh and mark 
 itself never changes without Accept). The chat answers "do I need a permit?" only by restating a notice. GPX summaries
 carry the block.
 
+**Recreation.gov**, where federal permits and tickets are booked: an area's permits and tickets come from Recreation.gov
+areas with the same name (Zion National Park's lotteries and wilderness permits; Old Rag's tickets), from permits located
+inside the area (the Enchantments lotteries for the Alpine Lakes Wilderness, where the National Park Service has no
+feed), and from recreation.gov links in a trail's own OpenStreetMap tags (Angels Landing). Each line gives the name, a
+sentence from its description, the booking link and the date Recreation.gov last updated it; seasonal lotteries share
+one line. No availability: the link is where to check. Outfitters' commercial-use permits and test records are left
+out. Key: sign in at https://ridb.recreation.gov and generate one; put it in `.env` as `BACKCOUNTRY_RIDB_API_KEY`.
+Listings are cached under `data/ridb/` for a week, fetched when an area loads, and a "too many requests" answer pauses
+Recreation.gov fetching for 5 minutes.
+
 Operator setup: a free key from https://www.nps.gov/subjects/developer/get-started.htm in `.env` as
 `BACKCOUNTRY_NPS_API_KEY` (`DEMO_KEY` works for a first try, 30 requests an hour). Without it the server runs and
 every trip says park notices aren't set up. Each park's data is cached under `data/nps/` (alerts refresh after
