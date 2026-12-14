@@ -186,7 +186,9 @@ class RidbClient:
                 found[fid] = {k: f.get(k) for k in KEEP} | {"FacilityID": fid, "rule": rule}
 
         named = []
-        names = self._names(loaded, extra_names)[:MAX_NAME_QUERIES]
+        considered = self._names(loaded, extra_names)
+        names = considered[:MAX_NAME_QUERIES]
+        truncated |= len(considered) > len(names)  # names the cap skipped: say not everything was checked
         for name in names:
             for r in (self._get("recareas", {"query": name, "limit": PAGE}).get("RECDATA") or []):
                 rid = str(r.get("RecAreaID"))
@@ -227,7 +229,7 @@ class RidbClient:
             except (ValueError, json.JSONDecodeError):
                 unresolved += 1
         return {"facilities": list(found.values()), "truncated": truncated, "unresolved_links": unresolved,
-                "names": [_norm(n) for n in names]}
+                "names": [_norm(n) for n in considered]}  # every name considered, skipped ones too, so they never re-trigger
 
     # --- what callers use --------------------------------------------------------------------------------------
 

@@ -151,3 +151,18 @@ def test_the_park_name_is_always_searched_so_the_cache_settles(tmp_path):
     n = len(calls)
     c.rec_of(many, ("Zion National Park",))
     assert len(calls) == n  # settled: no re-map on the next request
+
+
+def test_skipped_names_mark_the_result_incomplete_and_never_retrigger(tmp_path):
+    """Codex on #14: names cut by the cap must say not everything was checked, and must not keep the cache due."""
+    calls = []
+    c = ridb.RidbClient(tmp_path / "ridb", "k", fetch=_route_fetch({}, calls), clock=lambda: 1_000.0, thread=False)
+    many = _loaded("grp2", "Group", BBox(10.0, -150.0, 10.1, -149.9))
+    many.region.area["members"] = [[f"relation/{i}", f"Member {i} Wilderness"] for i in range(12)]
+    extras = ("Park A", "Park B", "Park C", "Park D", "Park E")  # more names than the cap, extras included
+    c.attach(many, extras)
+    data = c.rec_of(many, extras, kick=False)["data"]
+    assert data["truncated"] is True
+    n = len(calls)
+    c.rec_of(many, extras)
+    assert len(calls) == n
