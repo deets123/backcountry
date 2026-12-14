@@ -77,6 +77,8 @@ export interface Notice {
 export interface ParkNotices {
   configured: boolean; park: { code: string; name: string } | null; pending: boolean; stale: boolean; error: string | null;
   checked_at: string | null; notices: Notice[];
+  /** Recreation.gov's listings for the area (permits and tickets), when the server has them. */
+  rec?: { configured: boolean; pending: boolean; error: string | null; checked_at: string | null; count: number };
 }
 /** GET /api/runs/{id}/notices?candidate=n: a saved trip's notices re-matched against the park's current data. */
 export interface RunNotices { notices: Notice[]; pending: boolean; checked_at: string | null }

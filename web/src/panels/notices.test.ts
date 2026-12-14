@@ -101,3 +101,23 @@ describe("review fixes", () => {
     expect(puts[0].run.search.notices_pending).toBe(false);  // the offline copy never says "Checking…"
   });
 });
+
+describe("Recreation.gov on the park line", () => {
+  const rg = (text: string): Notice => ({ kind: "permit", text, applies_to: "park", matched: false,
+    source: { name: "Recreation.gov", ref: "1", as_of: "2026-02-25", checked_at: "2026-12-13T10:00:00Z" }, links: ["https://www.recreation.gov/permits/1"] });
+  const base: ParkNotices = { configured: false, park: null, pending: false, stale: false, error: null, checked_at: null, notices: [],
+    rec: { configured: true, pending: false, error: null, checked_at: "2026-12-13T10:00:00Z", count: 1 } };
+  it("shows the line for an area with no NPS park when Recreation.gov lists permits", () => {
+    const html = parkLineHtml({ ...base, notices: [rg("Enchantment Permit Area Daily Lottery (Recreation.gov).")] }, false);
+    expect(html).toContain("Park notices: 0 closures, 1 more · Recreation.gov, checked");
+    expect(html).not.toContain("National Park Service");
+  });
+  it("names both sources when both answered", () => {
+    const p: ParkNotices = { ...base, configured: true, park: { code: "zion", name: "Zion National Park" }, checked_at: "2026-12-13T10:00:00Z",
+      notices: [n("closure", "Watchman Trail closed"), rg("Angels Landing (Recreation.gov): permits by season: Spring.")] };
+    expect(parkLineHtml(p, false)).toContain("· National Park Service and Recreation.gov, checked");
+  });
+  it("stays hidden when neither source has anything", () => {
+    expect(parkLineHtml({ ...base, rec: { ...base.rec!, count: 0 } }, false)).toBe("");
+  });
+});

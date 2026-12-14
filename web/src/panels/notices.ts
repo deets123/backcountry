@@ -58,14 +58,18 @@ export function chipsHtml(notices: Notice[] | undefined): string {
 
 /** The plan screen's line under the area: how many closures and other notices the park lists, opening the list. */
 export function parkLineHtml(p: ParkNotices | null, open: boolean): string {
-  if (!p || !p.configured) return "";
+  if (!p) return "";
+  const nps = p.configured && p.park !== null;  // an NPS unit answered for this area
+  const rec = !!p.rec?.configured && p.rec.count > 0;  // Recreation.gov lists permits or tickets here
+  if (!nps && !rec) return p.pending && p.configured ? `<p class="status" id="park-notices-line">Checking park notices…</p>` : "";
   if (p.pending) return `<p class="status" id="park-notices-line">Checking park notices…</p>`;
-  if (!p.park) return "";  // no unit for this area (the trip's block says so), or the service couldn't be reached
   const closures = p.notices.filter((n) => n.kind === "closure").length;
   const others = p.notices.length - closures;
-  const when = hhmm(p.checked_at);
-  const checked = p.error || p.stale ? `could not refresh; last checked ${when || "earlier"}` : `checked ${when}`;
-  const summary = `Park notices: ${closures} closure${closures === 1 ? "" : "s"}, ${others} more · National Park Service, ${checked}`;
+  const when = hhmm(nps ? p.checked_at : p.rec?.checked_at ?? null);
+  const failed = nps ? p.error || p.stale : !!p.rec?.error;
+  const checked = failed ? `could not refresh; last checked ${when || "earlier"}` : `checked ${when}`;
+  const sources = nps && rec ? "National Park Service and Recreation.gov" : nps ? "National Park Service" : "Recreation.gov";
+  const summary = `Park notices: ${closures} closure${closures === 1 ? "" : "s"}, ${others} more · ${sources}, ${checked}`;
   return `<details id="park-notices"${open ? " open" : ""}><summary>${esc(summary)}</summary>${noticesHtml(p.notices)}</details>`;
 }
 
