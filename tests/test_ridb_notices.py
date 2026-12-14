@@ -94,3 +94,13 @@ def test_recgov_ids_and_booking_urls():
     assert N.recgov_ids(["https://www.recreation.gov/permits/4675310", "https://www.recreation.gov/ticket/facility/10088450",
                          "https://www.recreation.gov/permits/AP26546", "https://example.com/permits/1"]) == {"4675310", "10088450"}
     assert N.booking_url({"FacilityID": "1", "FacilityTypeDescription": "Ticket Facility"}) == "https://www.recreation.gov/ticket/facility/1"
+
+
+def test_test_records_are_left_out():
+    """Recreation.gov's live Zion list holds "Fake Day Use Lottery Permit" (id 9994251918, enabled, reservable)."""
+    base = {"FacilityTypeDescription": "Permit", "FacilityDescription": "", "FacilityLatitude": 37.2, "FacilityLongitude": -113.0,
+            "LastUpdatedDate": "2026-02-25", "ParentRecAreaID": "2994", "rule": "name"}
+    facs = [base | {"FacilityID": "9994251918", "FacilityName": "Fake Day Use Lottery Permit"},
+            base | {"FacilityID": "77", "FacilityName": "Test Permit Do Not Use"},
+            base | {"FacilityID": "78", "FacilityName": "Testament Canyon Permit"}]
+    assert [n["text"] for n in N.ridb_notices(_rec(facs), [], {})] == ["Testament Canyon Permit (Recreation.gov)."]

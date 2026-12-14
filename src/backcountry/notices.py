@@ -399,8 +399,11 @@ def recgov_ids(links) -> set[str]:
     return out
 
 
+_REC_SKIP = re.compile(r"commercial use|\bfake\b|\btest\b", re.IGNORECASE)  # outfitters' permits; test records left live
+
+
 def _rec_keep(f: dict) -> bool:
-    return f.get("FacilityTypeDescription") in REC_TYPES and "commercial use" not in str(f.get("FacilityName") or "").lower()
+    return f.get("FacilityTypeDescription") in REC_TYPES and not _REC_SKIP.search(str(f.get("FacilityName") or ""))
 
 
 def _first_sentence(html) -> str:

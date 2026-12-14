@@ -1079,3 +1079,47 @@ key (the public `DEMO_KEY` had spent its allowance on the recordings). Every che
   Nothing here ever implies "no permit" from a missing tag.
 - Alerts are free text; the app never changes a route because of one. Only `access`/`foot` tags and the avoid switch do.
 - `DEMO_KEY` is 30 requests an hour per IP; an operator needs their own free key.
+
+## Recreation.gov permits and tickets (built 2026-12-13; branch `ridb`)
+
+Spec: `docs/superpowers/specs/2026-12-13-recreation-gov-permits-design.md`. Plan: `docs/superpowers/plans/2026-12-13-recreation-gov-permits.md`.
+The NPS feed says a permit is needed; Recreation.gov is where it is booked, and it covers Forest Service and BLM lands
+the NPS feed can't see. You chose the recreation-area route plus OSM links (1 + 3).
+
+**Built**
+- `ridb.py`: a client for Recreation.gov's data service, shaped like `nps.py` (key only in the `apikey` header, no
+  redirects, capped JSON, scrubbed errors, per-area cache `data/ridb/area/`, refreshed weekly, fetched when an area
+  loads and never in a plan's path, a 429 pauses all fetching for 5 minutes). Three rules find an area's permits and
+  tickets: Recreation.gov areas with the same name (or the mapped NPS park's name) give all theirs, even those stored
+  without coordinates (Old Rag's tickets); facilities located inside the area's box (a forest's recreation area has one
+  distant point, so the facility search is what finds the Enchantments lotteries); and facilities named by
+  recreation.gov links in the area's own trail tags. At most 3 named areas and 10 pages of 50 per list; past that the
+  block says "Recreation.gov lists more facilities here than were checked."
+- `notices.ridb_notices`: one `permit` or `ticket` line per facility ("{name} (Recreation.gov): {first sentence}"), the
+  booking link (`recreation.gov/permits/{id}` or `/ticket/facility/{id}`), dated by Recreation.gov's last update;
+  facilities sharing a name before ": " collapse into one line by season (Angels Landing). A facility named by an OSM
+  link attaches to that trail; otherwise the name (before its first colon or parenthesis) is matched to the route like
+  any notice; otherwise it is listed park-wide. Commercial-use permits, activity passes, campgrounds and test records
+  are left out. The data rides in the park dict as `rec`, so plans, saved-trip refreshes and both notices endpoints
+  needed no new parameters; saved trips re-match from their stored OSM notices' links.
+- Settings, startup line, `backcountry notices`, `.env.example`; the plan screen's line names "National Park Service",
+  "Recreation.gov" or both.
+
+**Acceptance (real data, both keys, 2026-12-13)**
+- **Angels Landing** from the Grotto (5.73 mi): "Angels Landing (Recreation.gov): permits by season: Spring (Hikes on
+  March 1 -- May 31); Summer (…); Fall (…); Winter (…)." attached to the Angels Landing Trail, four booking links,
+  dated 2026-02-25; park-wide: the overnight wilderness, Narrows, climbing and canyoneering permits, the Subway and
+  Mystery Canyon lotteries, the shuttle tickets. "Zion Commercial Use Permits" absent.
+- **Old Rag** (7.42 mi loop): "Old Rag Mountain Tickets (Recreation.gov): Welcome to Old Rag Mountain, one of Shenandoah
+  National Park's most popular hikes." attached to the destination with its booking link, alongside the NPS ticket
+  alert; park-wide: backcountry permits, Rapidan Camp tours.
+- **Alpine Lakes Wilderness** (first open; from the Stuart Lake trailhead, 8.01 mi): "Enchantment Permit Area Daily
+  Lottery" and "… Advanced Lottery", park-wide (the route doesn't name the Enchantments); the NPS has no feed here.
+- **Dolly Sods**: no Recreation.gov line (the plan made before the area's first fetch says pending, then fills in).
+- Found by the live run: Zion's list holds "Fake Day Use Lottery Permit" (enabled, reservable, a live booking page);
+  names with the whole word "fake" or "test" are now left out.
+
+**Known gaps**
+- Availability, quotas and lottery dates aren't in the data service; the booking link is where to check.
+- Many descriptions are empty (Zion's permits), so those lines are the name and the link.
+- The place rule uses the area's box, not its outline: a permit just outside a park but inside its box would be listed.
