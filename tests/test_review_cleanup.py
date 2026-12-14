@@ -166,3 +166,18 @@ def test_skipped_names_mark_the_result_incomplete_and_never_retrigger(tmp_path):
     n = len(calls)
     c.rec_of(many, extras)
     assert len(calls) == n
+
+
+def test_a_skipped_member_promoted_to_park_name_is_searched(tmp_path):
+    """Codex on #14: a member skipped by the cap that later arrives as the NPS park's name must be searched then."""
+    calls = []
+    c = ridb.RidbClient(tmp_path / "ridb", "k", fetch=_route_fetch({}, calls), clock=lambda: 1_000.0, thread=False)
+    many = _loaded("grp3", "Group", BBox(10.0, -150.0, 10.1, -149.9))
+    many.region.area["members"] = [[f"relation/{i}", f"Member {i} Wilderness"] for i in range(12)]
+    c.attach(many)  # Member 11 is past the cap: skipped
+    assert not any("Member+11" in u for u in calls)
+    c.rec_of(many, ("Member 11 Wilderness",))  # now it's the park's name: searched
+    assert any("Member+11" in u for u in calls)
+    n = len(calls)
+    c.rec_of(many, ("Member 11 Wilderness",))
+    assert len(calls) == n  # and settled

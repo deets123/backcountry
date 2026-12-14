@@ -229,11 +229,13 @@ class RidbClient:
             except (ValueError, json.JSONDecodeError):
                 unresolved += 1
         return {"facilities": list(found.values()), "truncated": truncated, "unresolved_links": unresolved,
-                "names": [_norm(n) for n in considered]}  # every name considered, skipped ones too, so they never re-trigger
+                "queried": [_norm(n) for n in names]}  # the names actually searched: a refresh is due when that set would change
 
     # --- what callers use --------------------------------------------------------------------------------------
 
-    def _due(self, area_id: str, extra_names=()) -> bool:
+    def _due(self, area_id: str, wanted=()) -> bool:
+        """A refresh would fetch: nothing cached, the cache is old, or the names that would be searched now (the capped,
+        prioritised set, `wanted`) differ from those searched last time."""
         if not self.configured or self.blocked:
             return False
         failed = self._failed.get(area_id)
@@ -243,13 +245,13 @@ class RidbClient:
         if doc is None or self.clock() - float(doc["ts"]) > FACILITY_TTL_S:
             return True
         # a name learned since (the NPS park, mapped on its own thread after this area loaded): map again with it
-        known = set(doc["data"].get("names") or [])
-        return any(_norm(n) and _norm(n) not in known for n in extra_names)
+        searched = set(doc["data"].get("queried") or doc["data"].get("names") or [])
+        return any(_norm(n) not in searched for n in wanted)
 
     def attach(self, loaded, extra_names=()) -> None:
         """Map a loaded area to its permits and tickets when due, off the request thread when `thread`."""
         area_id = self._check(loaded.region.id)
-        if not self._due(area_id, extra_names):
+        if not self._due(area_id, self._names(loaded, extra_names)[:MAX_NAME_QUERIES]):
             return
         with self._lock:
             if area_id in self._busy:
