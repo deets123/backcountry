@@ -28,6 +28,7 @@ from backcountry.nps import _iso, _norm, default_fetch
 HOST = "https://ridb.recreation.gov/api/v1"
 FACILITY_TTL_S, RETRY_S, RATE_LIMIT_WAIT_S = 7 * 86400, 60, 5 * 60
 MAX_NAMED_AREAS, MAX_PAGES, PAGE = 3, 10, 50
+MAX_LINKS = 10  # facilities fetched by id from OSM links, per area
 MAX_RADIUS_MI, RADIUS_PAD_MI = 60.0, 5.0
 _AREA_ID = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}$")
 KEEP = ("FacilityID", "FacilityName", "FacilityTypeDescription", "FacilityDescription", "FacilityLatitude", "FacilityLongitude",
@@ -173,7 +174,8 @@ class RidbClient:
                 found[fid] = {k: f.get(k) for k in KEEP} | {"FacilityID": fid, "rule": rule}
 
         named = []
-        for name in self._names(loaded, extra_names):
+        names = self._names(loaded, extra_names)
+        for name in names:
             for r in (self._get("recareas", {"query": name, "limit": PAGE}).get("RECDATA") or []):
                 rid = str(r.get("RecAreaID"))
                 if rid.isdigit() and _norm(r.get("RecAreaName")) == _norm(name) and rid not in named:
@@ -194,25 +196,38 @@ class RidbClient:
             for f in items:
                 if _inside(f, b):
                     add(f, "place")
-        for fid in sorted(self._linked_ids(loaded) - set(found)):
-            add(self._get(f"facilities/{fid}"), "link")
-        return {"facilities": list(found.values()), "truncated": truncated}
+        unresolved = 0
+        for fid in sorted(self._linked_ids(loaded) - set(found), key=int)[:MAX_LINKS]:
+            try:
+                add(self._get(f"facilities/{fid}"), "link")
+            except urllib.error.HTTPError as e:
+                if e.code == 429:
+                    raise  # the budget is gone: stop the whole mapping
+                unresolved += 1  # a stale or mistyped link in the map data: skip it, keep the rest
+            except (ValueError, json.JSONDecodeError):
+                unresolved += 1
+        return {"facilities": list(found.values()), "truncated": truncated, "unresolved_links": unresolved,
+                "names": [_norm(n) for n in names]}
 
     # --- what callers use --------------------------------------------------------------------------------------
 
-    def _due(self, area_id: str) -> bool:
+    def _due(self, area_id: str, extra_names=()) -> bool:
         if not self.configured or self.blocked:
             return False
         failed = self._failed.get(area_id)
         if failed is not None and self.clock() - failed[0] <= RETRY_S:
             return False
         doc = self._read(area_id)
-        return doc is None or self.clock() - float(doc["ts"]) > FACILITY_TTL_S
+        if doc is None or self.clock() - float(doc["ts"]) > FACILITY_TTL_S:
+            return True
+        # a name learned since (the NPS park, mapped on its own thread after this area loaded): map again with it
+        known = set(doc["data"].get("names") or [])
+        return any(_norm(n) and _norm(n) not in known for n in extra_names)
 
     def attach(self, loaded, extra_names=()) -> None:
         """Map a loaded area to its permits and tickets when due, off the request thread when `thread`."""
         area_id = self._check(loaded.region.id)
-        if not self._due(area_id):
+        if not self._due(area_id, extra_names):
             return
         with self._lock:
             if area_id in self._busy:
@@ -247,6 +262,8 @@ class RidbClient:
         failed = self._failed.get(area_id)
         error = failed[1] if failed else None
         tried_at = _iso(failed[0]) if failed else None
+        if doc is None and error is None and self.blocked:  # never tried, but the rate-limit pause holds it: say so
+            error, tried_at = self._blocked_error, _iso(self._blocked_until - RATE_LIMIT_WAIT_S)
         if doc is None:
             return {"configured": True, "data": None, "pending": error is None, "error": error, "tried_at": tried_at}
         data = dict(doc["data"], fetched_at=doc["fetched_at"], stale=error is not None, error=error)

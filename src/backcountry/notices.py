@@ -378,7 +378,10 @@ REC_NOT_SET_UP = "Permit listings from Recreation.gov aren't set up on this serv
 REC_TRUNCATED = "Recreation.gov lists more facilities here than were checked."
 REC_TYPES = {"Permit": "permit", "Ticket Facility": "ticket"}
 _RECGOV_ID = re.compile(r"recreation\.gov/(?:permits|ticket/facility)/(\d+)(?:\b|/|$)", re.IGNORECASE)
-_SENTENCE = re.compile(r"^(.+?[.!?])(?:\s|$)")
+# a sentence ends at . ! or ? followed by a capitalised word, after at least 20 characters ("Mt." and "U.S." don't end one)
+_SENTENCE = re.compile(r"^(.{20,}?(?<!\bMt)(?<!\bSt)(?<!\bU\.S)(?<!\bNo)(?<!\bvs)[.!?])(?=\s+[A-Z\"“(]|\s*$)")
+_SEASONAL = re.compile(r"\b(spring|summer|fall|autumn|winter|season|seasonal|january|february|march|april|may|june|july|august|"
+                       r"september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b", re.IGNORECASE)
 
 
 def booking_url(facility: dict) -> str:
@@ -440,10 +443,12 @@ def ridb_notices(rec_data: dict, items: list[tuple[str, str]], linked: dict[str,
                 text = f"{name} ({RECGOV}): {sentence}" if sentence else f"{name} ({RECGOV})."
                 out.append(_rec_notice(REC_TYPES[f["FacilityTypeDescription"]], text, [f], _match_key(name), items, linked, checked))
         else:
-            seasons = "; ".join(str(f["FacilityName"]).split(": ", 1)[1].strip() for f in group)
+            parts = [str(f["FacilityName"]).split(": ", 1)[1].strip() for f in group]
             kind = "ticket" if all(f["FacilityTypeDescription"] == "Ticket Facility" for f in group) else "permit"
             label = "tickets" if kind == "ticket" else "permits"
-            out.append(_rec_notice(kind, f"{key} ({RECGOV}): {label} by season: {seasons}.", group, key, items, linked, checked))
+            if all(_SEASONAL.search(p) for p in parts):  # only call them seasons when every name says a season or month
+                label += " by season"
+            out.append(_rec_notice(kind, f"{key} ({RECGOV}): {label}: {'; '.join(parts)}.", group, key, items, linked, checked))
     return out
 
 

@@ -104,3 +104,20 @@ def test_test_records_are_left_out():
             base | {"FacilityID": "77", "FacilityName": "Test Permit Do Not Use"},
             base | {"FacilityID": "78", "FacilityName": "Testament Canyon Permit"}]
     assert [n["text"] for n in N.ridb_notices(_rec(facs), [], {})] == ["Testament Canyon Permit (Recreation.gov)."]
+
+
+def _f(fid, name, desc=""):
+    return {"FacilityID": fid, "FacilityName": name, "FacilityTypeDescription": "Permit", "FacilityDescription": desc,
+            "FacilityLatitude": 1, "FacilityLongitude": 1, "LastUpdatedDate": "2026-02-25", "ParentRecAreaID": "1", "rule": "name"}
+
+
+def test_shared_prefixes_say_by_season_only_when_they_are_seasons():
+    out = N.ridb_notices(_rec([_f("1", "Coyote Buttes: North (Wave)"), _f("2", "Coyote Buttes: South")]), [], {})
+    assert [n["text"] for n in out] == ["Coyote Buttes (Recreation.gov): permits: North (Wave); South."]
+    out = N.ridb_notices(_rec([_f("3", "Mount Whitney: Day Use (May 1 - Nov 1)"), _f("4", "Mount Whitney: Winter")]), [], {})
+    assert out[0]["text"].startswith("Mount Whitney (Recreation.gov): permits by season: ")
+
+
+def test_first_sentence_survives_abbreviations():
+    out = N.ridb_notices(_rec([_f("5", "Whitney Zone", "<p>Mt. Whitney permits are required for the U.S. Forest Service zone. Apply early.</p>")]), [], {})
+    assert out[0]["text"] == "Whitney Zone (Recreation.gov): Mt. Whitney permits are required for the U.S. Forest Service zone."

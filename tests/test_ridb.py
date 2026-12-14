@@ -159,3 +159,41 @@ def test_rec_of_never_fetches_and_not_configured_without_a_key(tmp_path):
     keyless = ridb.RidbClient(tmp_path / "ridb2", None, fetch=FakeFetch({}), thread=False)
     keyless.attach(_loaded())
     assert keyless.rec_of(_loaded()) == {"configured": False, "data": None, "pending": False, "error": None, "tried_at": None}
+
+
+def test_a_park_name_learned_after_the_first_mapping_triggers_a_remap(tmp_path):
+    """Review: in production the NPS park is mapped on a thread, so the first Recreation.gov mapping runs without the
+    park's name and its week-long cache must not keep that result."""
+    fetch = FakeFetch(_pages())
+    c = _client(tmp_path, fetch)
+    box = _loaded("zion-box", "Zion box")
+    c.attach(box)  # no park name yet
+    assert "4675310" not in _ids(c.rec_of(box, kick=False)["data"])
+    c.rec_of(box, ("Zion National Park",))  # the park is known now
+    assert "4675310" in _ids(c.rec_of(box, ("Zion National Park",), kick=False)["data"])
+    n = len(fetch.calls)
+    c.rec_of(box, ("Zion National Park",))
+    assert len(fetch.calls) == n  # and then the cache holds
+
+
+def test_a_bad_osm_link_is_skipped_not_fatal(tmp_path):
+    links = ["https://www.recreation.gov/permits/111", "https://www.recreation.gov/permits/445863"]
+    area = _loaded("linky", "Zion National Park", links=links)
+    fetch = FakeFetch(_pages(), fail={"facilities/111": urllib.error.HTTPError("u", 404, "Not Found", {}, None)})
+    result = _client(tmp_path, fetch).facilities_for(area)
+    assert "4675310" in _ids(result, "name") and "445863" in _ids(result, "link") and result["unresolved_links"] == 1
+
+
+def test_link_fetches_are_capped(tmp_path):
+    links = [f"https://www.recreation.gov/permits/{i}" for i in range(1000, 1050)]
+    fetch = FakeFetch({})
+    _client(tmp_path, fetch).facilities_for(_loaded("many", "Many Links", BBox(10.0, -150.0, 10.1, -149.9), links=links))
+    assert sum(1 for u, _ in fetch.calls if "/facilities/" in u and "?" not in u) == ridb.MAX_LINKS
+
+
+def test_a_rate_limit_pause_reports_unreachable_not_pending(tmp_path):
+    now = [1_000.0]
+    c = _client(tmp_path, FakeFetch({}, fail={"recareas?": urllib.error.HTTPError("u", 429, "Too Many", {}, None)}), clock=lambda: now[0])
+    c.attach(_loaded("first", "First Park"))
+    rec = c.rec_of(_loaded("second", "Second Park"))  # never tried, but the pause holds it
+    assert rec["pending"] is False and "429" in rec["error"]

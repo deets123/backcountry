@@ -1119,6 +1119,22 @@ the NPS feed can't see. You chose the recreation-area route plus OSM links (1 + 
 - Found by the live run: Zion's list holds "Fake Day Use Lottery Permit" (enabled, reservable, a live booking page);
   names with the whole word "fake" or "test" are now left out.
 
+**The review** (one fresh reviewer over the branch; "with fixes", no Critical). Fixed, each with a failing test first:
+- In production the NPS park is mapped on its own thread, so the first Recreation.gov mapping ran without the park's
+  name and its week-long cache kept that; a name learned later now triggers a re-map.
+- One stale or mistyped recreation.gov link in OSM data made the whole area's listings fail and retry every minute;
+  bad links are now skipped (counted), and link fetches are capped at 10 per area.
+- Grouped listings said "by season" whenever names shared a prefix; now only when every part names a season or month
+  ("Coyote Buttes (Recreation.gov): permits: North (Wave); South.").
+- During a rate-limit pause an area never tried showed "Checking…" (hiding the NPS line too); it now says Recreation.gov
+  couldn't be reached.
+- The first-sentence cut stopped at "Mt." and "U.S."; it now ends a sentence only before a capitalised word.
+Deferred minors: the place rule's 60-mile cap can miss the corners of a long, thin group box without saying so; the
+place rule uses the box, not the outline; the web line counts the NPS "not set up" line under "Recreation.gov", shows
+nothing while only Recreation.gov is pending, and ignores a Recreation.gov failure when both answered; two same-named
+listings with empty descriptions collapse into one; name queries per area aren't capped (matches are);
+`run_notices`'s `checked_at` reports the NPS time only; the fake/test filter isn't logged.
+
 **Known gaps**
 - Availability, quotas and lottery dates aren't in the data service; the booking link is where to check.
 - Many descriptions are empty (Zion's permits), so those lines are the name and the link.
