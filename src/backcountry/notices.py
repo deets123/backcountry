@@ -6,8 +6,8 @@ says a trip needs no permit, is open, or is allowed. Where the sources are silen
 UNKNOWN_LINE.
 """
 
+import logging
 import re
-
 from html.parser import HTMLParser
 
 KINDS = ("closure", "permit", "ticket", "camp", "fee", "rule", "caution", "info", "unknown")
@@ -364,7 +364,8 @@ def nps_notices(park_data: dict, items: list[tuple[str, str]]) -> list[dict]:
         name = park.get("fullName") or "this park"
         fees = [f for f in park.get("entranceFees") or [] if f.get("title")]
         if fees:
-            text = f"Entrance fee: {name}: " + "; ".join(f"{f['title']} ${f.get('cost')}" if f.get("cost") else str(f["title"]) for f in fees[:3]) + "."
+            text = f"Entrance fee: {name}: " + "; ".join(f"{f['title']} ${_cost(f['cost'])}" if f.get("cost") else str(f["title"])
+                                                       for f in fees[:3]) + "."
         else:
             text = f"Entrance fee: none listed by the {NPS} for {name}."
         out.append(notice("fee", text, applies_to="park", source=NPS, ref=park.get("parkCode"), checked_at=checked, links=[park.get("url")]))
@@ -417,7 +418,13 @@ def route_links(edges) -> dict[str, str]:
 
 
 def _rec_keep(f: dict) -> bool:
-    return f.get("FacilityTypeDescription") in REC_TYPES and not _REC_SKIP.search(str(f.get("FacilityName") or ""))
+    if f.get("FacilityTypeDescription") not in REC_TYPES:
+        return False
+    if _REC_SKIP.search(str(f.get("FacilityName") or "")):
+        logging.getLogger("backcountry.notices").info("left out a Recreation.gov listing by name: %r (facility %s)",
+                                                      f.get("FacilityName"), f.get("FacilityID"))
+        return False
+    return True
 
 
 def _first_sentence(html) -> str:
@@ -492,6 +499,12 @@ def _rec_lines(rec: dict, items, linked) -> tuple[list[dict], bool]:
     return out, bool(rec.get("pending"))  # a re-map can be under way while the old listing shows
 
 
+def _cost(value) -> str:
+    """"35.00" reads "35"; "20.50" stays."""
+    text = str(value)
+    return text[:-3] if text.endswith(".00") else text
+
+
 def _order(n: dict) -> tuple:
     head = n["matched"] and n["kind"] in _ROUTE_FIRST
     return (0 if head else 1, KIND_ORDER[n["kind"]], 0 if n["matched"] else 1)
@@ -531,8 +544,14 @@ def assemble(osm: list[dict], park: dict | None, items: list[tuple[str, str]], l
         lines, rec_pending = _rec_lines(park["rec"], items, linked)
         block += lines
         pending = pending or rec_pending
-    seen: set[tuple] = set()
-    block = [n for n in block if not ((n["kind"], n["text"]) in seen or seen.add((n["kind"], n["text"])))]  # same words once
+    first: dict[tuple, dict] = {}
+    for n in block:  # the same words once, with every booking link the copies carried
+        key = (n["kind"], n["text"])
+        if key in first:
+            first[key]["links"] = first[key]["links"] + [u for u in n["links"] if u not in first[key]["links"]]
+        else:
+            first[key] = n
+    block = list(first.values())
     block.sort(key=_order)
     block.append(notice("unknown", UNKNOWN_LINE))
     return block, pending

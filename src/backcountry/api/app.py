@@ -42,7 +42,8 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     # park notices: each loaded area is mapped to its NPS unit and refreshed in the background, never in a plan's path
     app.state.nps = NpsClient(settings.nps_dir, settings.nps_key, fetch=nps_fetch, index_opener=app.state.areas.index,
                               thread=settings.area_thread)
-    app.state.ridb = RidbClient(settings.ridb_dir, settings.ridb_key, fetch=ridb_fetch, thread=settings.area_thread)
+    app.state.ridb = RidbClient(settings.ridb_dir, settings.ridb_key, fetch=ridb_fetch, thread=settings.area_thread,
+                                outline=lambda loaded: app.state.nps.outline(loaded.region))
 
     def on_loaded(loaded):
         app.state.nps.attach(loaded)  # maps the park first (inline in tests), so Recreation.gov can use its name too

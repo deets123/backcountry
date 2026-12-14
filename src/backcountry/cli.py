@@ -508,7 +508,9 @@ def notices(
     rec_client = RidbClient(settings.ridb_dir, settings.ridb_key, thread=False)
     r, _raw, _tg = _load(region)
     code = client.park_for(r, refresh=refresh and client.configured)
-    typer.echo(f"Park: {client.park_name(code) or code} ({code})" if code else "No official notice feed for this area.")
+    unlisted = client.configured and not code and not client.parks(refresh=False)  # a key, but no parks list yet
+    typer.echo(f"Park: {client.park_name(code) or code} ({code})" if code else
+               "The parks list isn't cached yet; run with --refresh." if unlisted else "No official notice feed for this area.")
     if not client.configured:
         typer.echo(NOT_SET_UP + (" Showing the cache." if code and client.cached(code) else ""))
     data = (client.refresh(code) if refresh and client.configured else client.cached(code)) if code else None
@@ -521,7 +523,7 @@ def notices(
     if refresh and rec_client.configured:
         rec_client.attach(area, names)
     rec = rec_client.rec_of(area, names, kick=False)
-    block, _pending = assemble([], {"code": code, "configured": client.configured, "data": data, "rec": rec}, [])
+    block, _pending = assemble([], {"code": code, "configured": client.configured, "data": data, "rec": rec, "pending": unlisted}, [])
     for n in block:
         if n["kind"] == "unknown":
             continue

@@ -258,3 +258,23 @@ describe("park notices on the plan screen", () => {
     expect(renderPlan({ ...INITIAL, region: "dolly_sods", trailheads: [th({ id: "a" })] })).not.toContain("Park notices:");
   });
 });
+
+describe("the park-notices sheet", () => {
+  it("stays open across a re-render once opened", () => {
+    const parkNotices = { configured: true, park: { code: "zion", name: "Zion National Park" }, pending: false, stale: false, error: null,
+      checked_at: "2026-11-26T10:04:00Z", notices: [{ kind: "closure" as const, text: "Watchman Trail closed.", applies_to: "park", matched: false,
+        source: { name: "National Park Service", ref: null, as_of: "2026-09-29", checked_at: null }, links: [] }] };
+    expect(renderPlan({ ...INITIAL, region: "zion-x", trailheads: [th({ id: "a" })], parkNotices, parkNoticesOpen: true })).toContain('<details id="park-notices" open>');
+    expect(renderPlan({ ...INITIAL, region: "zion-x", trailheads: [th({ id: "a" })], parkNotices })).toContain('<details id="park-notices">');
+  });
+  it("records the open state when the sheet is toggled", () => {
+    const store = createStore({ region: "zion-x", trailheads: [th({ id: "a" })] });
+    const root = document.createElement("div");
+    root.innerHTML = `<details id="park-notices"><summary>x</summary></details>`;
+    bindPlan(root, store, { ...NO_SEARCH, editForm() {}, async generate() {}, pickTrailhead() {}, toSaved() {}, backToCompare() {} } as never);
+    const d = root.querySelector("details")!;
+    d.open = true;
+    d.dispatchEvent(new Event("toggle"));
+    expect(store.get().parkNoticesOpen).toBe(true);
+  });
+});

@@ -1139,3 +1139,26 @@ listings with empty descriptions collapse into one; name queries per area aren't
 - Availability, quotas and lottery dates aren't in the data service; the booking link is where to check.
 - Many descriptions are empty (Zion's permits), so those lines are the name and the link.
 - The place rule uses the area's box, not its outline: a permit just outside a park but inside its box would be listed.
+
+## Review leftovers cleared (2026-12-14; branch `review-cleanup`)
+
+The minors deferred by the reviews of #11 (permits and closures) and #13 (Recreation.gov), each fixed with a test that
+failed first:
+- NPS: a park's first refresh now shows "Checking park notices…" while its pieces land, not "couldn't refresh"; park
+  codes from the NPS data are validated before use; entrance fees read "$35", not "$35.00"; "Review changes" keeps the
+  saved trip's destination, so its notices still attach to it; `backcountry notices` says "The parks list isn't cached
+  yet; run with --refresh." instead of "no feed".
+- Recreation.gov: a box too big for the 60-mile search says not everything was checked; the place rule uses the area's
+  outline from the US index (the box only when there is none); at most 5 name searches per area; two listings with
+  the same name keep both booking links; the fake/test filter logs what it leaves out; a saved trip's refresh reports
+  the older of the two sources' check times.
+- Web: the plan screen's line no longer counts a source's own "not set up" line as a notice, says "Checking…" while
+  only Recreation.gov is pending, reflects a Recreation.gov failure when both sources answered, and its sheet stays
+  open across re-renders.
+
+**Chat eval (qwen3:14b, temperature 0, so runs repeat exactly):** 34/41, down from 36 before the permits piece. Five
+misses are the long-standing ones (shorter day 2, shorter day 3, longer day 1, Breathed Mountain, less climbing). The
+rest move with the wording of the permits rule: with the pre-permits instructions the score is 35 ("one night" and
+"something hard" pass, "at most 9 miles a day" fails); a shorter wording of the rule also gives 34 with a different
+pair. The reviewed wording stays. The fix worth making is better examples for day-length and trip-level requests in
+the chat instructions, as its own small piece.

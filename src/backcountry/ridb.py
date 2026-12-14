@@ -29,6 +29,7 @@ HOST = "https://ridb.recreation.gov/api/v1"
 FACILITY_TTL_S, RETRY_S, RATE_LIMIT_WAIT_S = 7 * 86400, 60, 5 * 60
 MAX_NAMED_AREAS, MAX_PAGES, PAGE = 3, 10, 50
 MAX_LINKS = 10  # facilities fetched by id from OSM links, per area
+MAX_NAME_QUERIES = 5  # recreation-area name searches per area (group members can be many)
 MAX_RADIUS_MI, RADIUS_PAD_MI = 60.0, 5.0
 _AREA_ID = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}$")
 KEEP = ("FacilityID", "FacilityName", "FacilityTypeDescription", "FacilityDescription", "FacilityLatitude", "FacilityLongitude",
@@ -53,12 +54,22 @@ def _inside(f: dict, bbox) -> bool:
     return bbox.south <= lat <= bbox.north and bbox.west <= lon <= bbox.east
 
 
+def _inside_shape(f: dict, shape) -> bool:
+    from shapely.geometry import Point
+
+    try:
+        return shape.covers(Point(float(f["FacilityLongitude"]), float(f["FacilityLatitude"])))
+    except (TypeError, ValueError, KeyError):
+        return False
+
+
 class RidbClient:
     """Per-area cache of Recreation.gov permits and tickets under `cache_dir/area/`. `fetch(url, headers) -> bytes`
     and `clock` are swappable (tests); `thread=False` runs the mapping inline."""
 
-    def __init__(self, cache_dir, key: str | None, fetch=None, clock=time.time, thread: bool = True):
+    def __init__(self, cache_dir, key: str | None, fetch=None, clock=time.time, thread: bool = True, outline=None):
         self.cache_dir = Path(cache_dir) if cache_dir else None
+        self.outline = outline  # loaded -> shapely geometry (the area's outline) or None; the box when absent
         self.key = key or None
         self.fetch = fetch or default_fetch
         self.clock = clock
@@ -147,7 +158,8 @@ class RidbClient:
     @staticmethod
     def _names(loaded, extra_names) -> list[str]:
         area = getattr(loaded.region, "area", None) or {}
-        names = [area.get("name"), *[m[1] for m in area.get("members") or [] if len(m) > 1], loaded.region.name, *extra_names]
+        # the park's name comes right after the area's own: with many group members the search cap must never cut it
+        names = [area.get("name"), *extra_names, loaded.region.name, *[m[1] for m in area.get("members") or [] if len(m) > 1]]
         out, seen = [], set()
         for n in names:
             if n and _norm(n) and _norm(n) not in seen:
@@ -174,7 +186,9 @@ class RidbClient:
                 found[fid] = {k: f.get(k) for k in KEEP} | {"FacilityID": fid, "rule": rule}
 
         named = []
-        names = self._names(loaded, extra_names)
+        considered = self._names(loaded, extra_names)
+        names = considered[:MAX_NAME_QUERIES]
+        truncated |= len(considered) > len(names)  # names the cap skipped: say not everything was checked
         for name in names:
             for r in (self._get("recareas", {"query": name, "limit": PAGE}).get("RECDATA") or []):
                 rid = str(r.get("RecAreaID"))
@@ -190,11 +204,19 @@ class RidbClient:
         b = loaded.region.bbox
         if b is not None:
             lat, lon = (b.south + b.north) / 2, (b.west + b.east) / 2
-            radius = min(MAX_RADIUS_MI, _miles(b.south, b.west, b.north, b.east) / 2 + RADIUS_PAD_MI)
+            wanted = _miles(b.south, b.west, b.north, b.east) / 2 + RADIUS_PAD_MI
+            truncated |= wanted > MAX_RADIUS_MI  # the corners of a big box are past the search circle: say so
+            radius = min(MAX_RADIUS_MI, wanted)
+            shape = None
+            if self.outline is not None:
+                try:
+                    shape = self.outline(loaded)
+                except Exception:  # noqa: BLE001 - no outline: the box decides
+                    shape = None
             items, more = self._pages("facilities", {"latitude": round(lat, 5), "longitude": round(lon, 5), "radius": round(radius, 1)})
             truncated |= more
             for f in items:
-                if _inside(f, b):
+                if _inside(f, b) and (shape is None or _inside_shape(f, shape)):
                     add(f, "place")
         unresolved = 0
         for fid in sorted(self._linked_ids(loaded) - set(found), key=int)[:MAX_LINKS]:
@@ -207,11 +229,13 @@ class RidbClient:
             except (ValueError, json.JSONDecodeError):
                 unresolved += 1
         return {"facilities": list(found.values()), "truncated": truncated, "unresolved_links": unresolved,
-                "names": [_norm(n) for n in names]}
+                "queried": [_norm(n) for n in names]}  # the names actually searched: a refresh is due when that set would change
 
     # --- what callers use --------------------------------------------------------------------------------------
 
-    def _due(self, area_id: str, extra_names=()) -> bool:
+    def _due(self, area_id: str, wanted=()) -> bool:
+        """A refresh would fetch: nothing cached, the cache is old, or the names that would be searched now (the capped,
+        prioritised set, `wanted`) differ from those searched last time."""
         if not self.configured or self.blocked:
             return False
         failed = self._failed.get(area_id)
@@ -221,13 +245,13 @@ class RidbClient:
         if doc is None or self.clock() - float(doc["ts"]) > FACILITY_TTL_S:
             return True
         # a name learned since (the NPS park, mapped on its own thread after this area loaded): map again with it
-        known = set(doc["data"].get("names") or [])
-        return any(_norm(n) and _norm(n) not in known for n in extra_names)
+        searched = set(doc["data"].get("queried") or doc["data"].get("names") or [])
+        return any(_norm(n) not in searched for n in wanted)
 
     def attach(self, loaded, extra_names=()) -> None:
         """Map a loaded area to its permits and tickets when due, off the request thread when `thread`."""
         area_id = self._check(loaded.region.id)
-        if not self._due(area_id, extra_names):
+        if not self._due(area_id, self._names(loaded, extra_names)[:MAX_NAME_QUERIES]):
             return
         with self._lock:
             if area_id in self._busy:

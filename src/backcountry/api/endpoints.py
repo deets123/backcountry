@@ -350,7 +350,8 @@ def run_notices(run_id: str, request: Request, candidate: int = 1):
     keys = set((c.get("route") or {}).get("keys") or [])  # the trip's own ways, when the area still has them
     edges = [{"name": d.get("name"), "tags": d.get("tags") or {}} for *_, k, d in loaded.tg.graph.edges(keys=True, data=True) if k in keys]
     block, pending = assemble(osm, park, payload_items(run, c), links=route_links(edges))
-    return {"notices": block, "pending": pending, "checked_at": (park.get("data") or {}).get("fetched_at")}
+    times = [t for t in ((park.get("data") or {}).get("fetched_at"), ((park.get("rec") or {}).get("data") or {}).get("fetched_at")) if t]
+    return {"notices": block, "pending": pending, "checked_at": min(times) if times else None}  # the older of the two checks
 
 
 # --- saved trips and newer data ---------------------------------------------------------------
@@ -409,7 +410,8 @@ def update_trip(run_id: str, request: Request, body: dict):
                             (c.get("route") or {}).get("stem_keys") or (), dem=loaded.dem,
                             raw_dir=request.app.state.settings.raw_dir,
                             feature_index=loaded.feature_index(request.app.state.settings.raw_dir), names=loaded.names(),
-                            park=_park(request.app, loaded))
+                            park=_park(request.app, loaded),
+                            dest_name=((run.get("search") or {}).get("destination") or {}).get("name"))
     result.start = run["start"]
     if (run.get("search") or {}).get("finish") and "finish" in result.report:  # keep how the finish was named
         result.report["finish"] = run["search"]["finish"] | {"node": result.report["finish"]["node"]}

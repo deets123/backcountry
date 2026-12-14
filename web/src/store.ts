@@ -32,6 +32,8 @@ export interface State {
   parkNotices: ParkNotices | null;
   /** Keys ("kind|text") of the open trip's notices that weren't in its saved copy. */
   noticesNew: string[];
+  /** The plan screen's park-notices sheet is open (kept across re-renders). */
+  parkNoticesOpen: boolean;
 }
 
 export const INITIAL: State = {
@@ -40,7 +42,7 @@ export const INITIAL: State = {
   saved: [], savedId: null, campsM: null, gps: { mode: "off" }, saving: null, tilesMissing: false, junctions: false, offline: false, updateReady: false, mapNote: null,
   chat: [], chatBusy: false, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
-  destination: null, finishes: null, parkNotices: null, noticesNew: [],
+  destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false,
 };
 
 type Listener = (next: State, prev: State) => void;
