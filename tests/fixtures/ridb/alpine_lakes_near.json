@@ -1,0 +1,510 @@
+{
+ "RECDATA": [
+  {
+   "FacilityID": "233997",
+   "FacilityName": "EAST KACHESS GROUP SITE",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\n<p><br>East Kachess Group Campground is tucked away on the eastern shore of Kachess Lake in Okanogan-Wenatchee National Forest.   <br><br>Hemmed in by dense old-growth conifer forest and surrounded by high mountains, East Kachess Group Campground is secluded, making it an ideal setting for groups and families seeking recreation and relaxation.</p>\n<h2>Recreation</h2>\n<p>This is a prime base camp for hiking, fishing, swimming, and mountain biking in summer and early fall and several trails are a short drive from the area.  <br><br>Anglers will enjoy the scenic backdrop of the area while fishing for rainbow trout, cutthroat trout and kokanee salmon from boat or shoreline.</p>\n<h2>Facilities</h2>\n<p>East Kachess Group Campground has one large group site, able to accommodate up to 50 people and 20 vehicles. The campground is equipped with picnic tables, campfire rings with grills and vault toilets.</p><h2>Natural Features</h2>\nKachess Lake, adjacent to the campground, is a reservoir that stores and provides water for irrigation for south-central Washington.    \n\nThe area is quite scenic, supporting wildlife such as deer, porcupine, native fish and migratory birds. These species, along with many others, depend on surrounding undeveloped wilderness, clean streams, and diverse forests to live.  \n\nEndangered and threatened species including the northern spotted owl and gray wolves also find havens in nearby ecosystems.\n<h2>Nearby Attractions</h2>\nHikers may want to traverse at least a portion of the spectacular Pacific Crest Trail (PCT), one of the world's premier National Scenic Trails. This trail showcases some of North America's most fantastic scenery as it winds its way its way from Mexico to Canada through California, Oregon and Washington.",
+   "FacilityLatitude": 47.312187,
+   "FacilityLongitude": -121.23717,
+   "LastUpdatedDate": "2026-03-11",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "232064",
+   "FacilityName": "KACHESS",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nKachess Campground sits just off the forested northwest shore of Kachess Lake in Okanogan-Wenatchee National Forest.<br/><br/> \n\nSet in dense old-growth conifer forest and surrounded by high mountains, Kachess Campground is considered one of the most beautiful sites in the Cle Elum Ranger District.<h2>Recreation</h2>\n<p>Kachess is a prime location for  fishing, swimming, boating, paddling and mountain biking in summer and early fall.\u00a0\u00a0</p>\n<p>The campground is also a great base camp for day-hikers and overnight backpackers. Several access trails from the area give hikers the chance to create their own excursions, whether it be a day hike or an overnight trip.  <br><br>Starting at the campground, the Kachess Lake Trail is a short loop next to the lake, enjoyable for hikers of all levels.   <br><br>Anglers enjoy fishing for rainbow trout, cutthroat trout and kokanee salmon from boat or shoreline.  Box Canyon Creek is closed to all fishing from the mouth, 2-miles up to the falls. Check current WDFW fishing regulations for additional restrictions.</p>\n<h2>Facilities</h2>\nKachess Lake Campground offers 150 sites that accommodate both tent and RV camping, including one designated group site that can accommodate up to 50 guests.  The group site and 106 single family sites are available for reservation, and the rest are available on a first-come first-serve basis. \nSites are equipped with picnic tables, campfire rings with grills, vault toilets. Drinking water is available. There are no electric hookups.   \nOne motorized boat launch, one non-motorized boat launch, a swimming area and picnic areas are also available to visitors.<h2>Natural Features</h2>\nTowering peaks, high-country lakes and old-growth forests provide visitors with a variety of landscapes.   \n\nKachess Lake, adjacent to the campground, is a reservoir that stores and provides water for irrigation for south-central Washington.    \n\nThe surrounding undeveloped wilderness, clean streams and diverse forests support an abundance of wildlife, including deer, porcupine, native fish and migratory birds.\n<h2>Nearby Attractions</h2>\n<p>The spectacular Pacific Crest Trail (PCT) can be accessed near the campground. One of the world's premier National Scenic Trails, it showcases some of North America's most fantastic scenery as it winds its way from Mexico to Canada through California, Oregon and Washington.</p>\n\n<h2>Contact Info</h2>\nThis location has limited staffing. Please call (661) 702-1420 for general information.<h2>Charges & Cancellations</h2>\n<p>Cancellations</p>\n<p>Individual Campsites: Cancellations up to 2 days before a reservation start date incur a $10.00 cancellation fee.\u00a0</p>\n\n<p>A visitor who cancels a reservation the day before or on the day of arrival will pay a $10.00 service fee AND forfeit the first night's use fee including tax and applicable add-on for a campsite.</p>\n\n<p>Cancellations for a one-night reservation will forfeit the entire amount paid and will not be subject to an additional service fee.</p>\n\n<p>Group Sites</p>\n<p>Group Facility (including Cabins and Lookouts): A visitor who cancels a group overnight facility reservation less than 14 days before the arrival date will pay a $10.00 service fee AND forfeit the first night's use fee.</p>\n\n<p>No-Shows</p>\n<p>A no-show visitor is one who does not arrive at a campground and does not cancel the reservation by check-out time on the day after the scheduled arrival date. Staff will hold a campsite until check-out time on the day following the arrival date.</p>\n\n<p>No-shows are assessed $20.00 service fee and forfeit the first night's rate, taxes and applicable add-on for a campsite.\u00a0\u00a0</p>\n\n<p>Refunds</p>\n<p>Visitors may submit a refund request through their Recreation.gov profile within 7 days of the end date of their reservation. Refunds will not be issued after the 7 days has ended.</p>\n\n<p>Refunds for debit or credit card payments will be issued as a credit to the original bank or credit card used to pay.</p>\n\n<p>For check or cash purchases, Recreation.gov will mail a Treasury check for refunds of cash, check, or money order payments to the address associated with the reservation. Treasury check refunds may take up to 6-8 weeks to arrive.\u00a0</p>\n\n<p>In the event of an emergency closure, the Recreation.gov team or facility manager will refund all fees and will attempt to notify you using the contact information within the Recreation.gov visitor profile.</p>\n\n\n",
+   "FacilityLatitude": 47.35484,
+   "FacilityLongitude": -121.24342,
+   "LastUpdatedDate": "2026-08-01",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "AP22172",
+   "FacilityName": "Wenatchee River Ranger District Trailhead Pass",
+   "FacilityTypeDescription": "Activity Pass",
+   "FacilityDescription": "",
+   "FacilityLatitude": 47.619706,
+   "FacilityLongitude": -120.702524,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "445863",
+   "FacilityName": "Enchantment Permit Area Daily Lottery",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 47.48666,
+   "FacilityLongitude": -120.78666,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "233940",
+   "FacilityName": "EIGHTMILE GROUP SITE",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nNestled in a forest canopy of pine and fir on the banks of Icicle Creek, Eightmile Group Campground in Okanogan-Wenatchee \n\nNational Forest offers a peaceful setting for groups and large gatherings.<h2>Recreation</h2>\nEightmile Group Campground offers outdoor enthusiasts the opportunity to hike, fish, bike and enjoy a long list of outdoor \n\nrecreational activities throughout the year.  This campground has plenty of trails to explore by bike.<br/><br/> \n  \n\nAnglers may want to cast a line into the deep pools at nearby Toketie Lake. Populations of rainbow and cutthroat trout find \n\nhabitat in this somewhat secluded lake.<br/><br/> \n\n\nThe nearby Fourth of July Trail offers hikers expansive ridge line views and challenging terrain. Beginning in the \n\nforest at 4,000 feet, the trail quickly climbs in elevation, out of the trees into more open, arid landscapes. The trail \n\ncontinues, traversing through mountain meadows with spectacular views of the Stuart Mountain Range and Icicle Valley. At 10.6 miles, this is a solid day hike, though backpackers can hook up connecting trails to continue for multiple days though adjacent wilderness settings.  \n\n\n\n<h2>Facilities</h2>\nEightmile Group Campground has one large site that can accommodate up to 70 guests and 25 vehicles. The site is equipped with \n\npicnic tables, a group campfire ring, drinking water and vault toilets.<h2>Natural Features</h2>\nOkanogan-Wenatchee National Forest offers stunning scenic views, with high, glaciated alpine peaks, valleys of old growth forest and rugged shrub-steppe country making up the diverse landscape. Elevations range from below 1,000 feet to over 9,000 feet.<br/><br/>  \n\nMore than 700 lakes and mountain ponds dot the glacier-carved terrain of nearby Alpine Lake Wilderness. Tree-covered valleys give \n\nway to rocky ridges and rugged peaks along the crest of the Cascades. Many peaks and slopes are permanently cloaked in \n\nsnowfields. From wet forests of Douglas fir, cedar, and an understory of salal and berries, to firs and mountain hemlock, the \n\nlandscape opens up to expansive meadows matted with low growth and ends with dry forestland of ponderosa pine and \n\ngrasses.<br/><br/>\n \nCongress designated the Alpine Lakes Wilderness in 1976 with a total of 362,789 acres. Prior to designation, aggressive mining \n\nand logging operations punched numerous access roads into the area, creating a wildly irregular boundary to this popular area. \n<h2>Contact Info</h2>\nFor facility specific information, please call (661) 702-1420.\n<h2>Nearby Attractions</h2>\nVisitors enjoy the North Cascades and Mt. Rainer National Parks, where interpretive programs and exhibits offer education about the diverse landscape and history of the area.<br/><br/>\n\nGuests can also explore the area's colorful railroad and mining history at the Steven's Pass Historic District, or hit the \n\nslopes at Steven's Pass Ski Area.  <h2>Charges & Cancellations</h2>\n<p>Group Sites</p>\n<p>Group Facility (including Cabins and Lookouts): A visitor who cancels a group overnight facility reservation less than 14 days before the arrival date will pay a $10.00 service fee AND forfeit the first night's use fee.</p>\n\n<p>No-Shows</p>\n<p>A no-show visitor is one who does not arrive at a campground and does not cancel the reservation by check-out time on the day after the scheduled arrival date. Staff will hold a campsite until check-out time on the day following the arrival date.</p>\n\n<p>No-shows are assessed $20.00 service fee and forfeit the first night's rate, taxes and applicable add-on for a campsite.\u00a0\u00a0</p>\n\n<p>Refunds</p>\n<p>Visitors may submit a refund request through their Recreation.gov profile within 7 days of the end date of their reservation. Refunds will not be issued after the 7 days has ended.</p>\n\n<p>Refunds for debit or credit card payments will be issued as a credit to the original bank or credit card used to pay.</p>\n\n<p>For check or cash purchases, Recreation.gov will mail a Treasury check for refunds of cash, check, or money order payments to the address associated with the reservation. Treasury check refunds may take up to 6-8 weeks to arrive.\u00a0</p>\n\n<p>In the event of an emergency closure, the Recreation.gov team or facility manager will refund all fees and will attempt to notify you using the contact information within the Recreation.gov visitor profile.</p>\n\n",
+   "FacilityLatitude": 47.5508333,
+   "FacilityLongitude": -120.7661111,
+   "LastUpdatedDate": "2026-05-08",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "121440",
+   "FacilityName": "EIGHTMILE CAMPGROUND",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nNestled in a forest canopy of pine and fir on the banks of Icicle Creek, Eightmile Campground in Okanogan-Wenatchee National Forest offers a peaceful setting for friends and family.<h2>Recreation</h2>\nEightmile Campground offers outdoor enthusiasts the opportunity to hike, fish, bike and enjoy a long list of outdoor recreational activities throughout the year. This campground has plenty of trails to explore by bike.  Anglers may want to cast a line into the deep pools at nearby Toketie Lake. Populations of rainbow and cutthroat trout find habitat in this somewhat secluded lake.  The nearby Fourth of July Trail offers hikers expansive ridge line views and challenging terrain. Beginning in the forest at 4,000 feet, the trail quickly climbs in elevation, out of the trees into more open, arid landscapes. The trail continues, traversing through mountain meadows with spectacular views of the Stuart Mountain Range and Icicle Valley. At 10.6 miles, this is a solid day hike, though backpackers can hook up connecting trails to continue for multiple days though adjacent wilderness settings.<h2>Facilities</h2>\nThe Eightmile Campground has 41 single family campsites and 4 double family campsites.  All have picnic tables and fire rings.  Water is available via nearby hand pumps.<h2>Natural Features</h2>\nOkanogan-Wenatchee National Forest offers stunning scenic views, with high, glaciated alpine peaks, valleys of old growth forest and rugged shrub-steppe country making up the diverse landscape. Elevations range from below 1,000 feet to over 9,000 feet.   More than 700 lakes and mountain ponds dot the glacier-carved terrain of nearby Alpine Lake Wilderness. Tree-covered valleys give way to rocky ridges and rugged peaks along the crest of the Cascades. Many peaks and slopes are permanently cloaked in snowfields. From wet forests of Douglas fir, cedar, and an understory of salal and berries, to firs and mountain hemlock, the landscape opens up to expansive meadows matted with low growth and ends with dry forestland of ponderosa pine and grasses.  Congress designated the Alpine Lakes Wilderness in 1976 with a total of 362,789 acres. Prior to designation, aggressive mining and logging operations punched numerous access roads into the area, creating a wildly irregular boundary to this popular area.\n<h2>Contact Info</h2>\nThis location has limited staffing. Please call (661) 702-1420 for general information.\n<h2>Nearby Attractions</h2>\n<p>Guests can also explore the area's colorful railroad and mining history at the Steven's Pass Historic District, or hit the slopes at Steven's Pass Ski Area.</p><h2>Charges & Cancellations</h2>\n<p>Cancellations</p>\n<p>Individual Campsites: Cancellations up to 2 days before a reservation start date incur a $10.00 cancellation fee.\u00a0</p>\n\n<p>A visitor who cancels a reservation the day before or on the day of arrival will pay a $10.00 service fee AND forfeit the first night's use fee including tax and applicable add-on for a campsite.</p>\n\n<p>Cancellations for a one-night reservation will forfeit the entire amount paid and will not be subject to an additional service fee.</p>\n\n<p>No-Shows</p>\n<p>A no-show visitor is one who does not arrive at a campground and does not cancel the reservation by check-out time on the day after the scheduled arrival date. Staff will hold a campsite until check-out time on the day following the arrival date.</p>\n\n<p>No-shows are assessed $20.00 service fee and forfeit the first night's rate, taxes and applicable add-on for a campsite.\u00a0\u00a0</p>\n\n<p>Refunds</p>\n<p>Visitors may submit a refund request through their Recreation.gov profile within 7 days of the end date of their reservation. Refunds will not be issued after the 7 days has ended.</p>\n\n<p>Refunds for debit or credit card payments will be issued as a credit to the original bank or credit card used to pay.</p>\n\n<p>For check or cash purchases, Recreation.gov will mail a Treasury check for refunds of cash, check, or money order payments to the address associated with the reservation. Treasury check refunds may take up to 6-8 weeks to arrive.\u00a0</p>\n\n<p>In the event of an emergency closure, the Recreation.gov team or facility manager will refund all fees and will attempt to notify you using the contact information within the Recreation.gov visitor profile.</p>\n\n",
+   "FacilityLatitude": 47.5508333,
+   "FacilityLongitude": -120.7661111,
+   "LastUpdatedDate": "2026-05-08",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "232113",
+   "FacilityName": "Tinkham Campground",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nTinkham Campground is located along the South Fork Snoqualmie River in Mt. Baker-Snoqualmie National Forest. It offers some of the most stunning scenery in Washington's North Cascades, as well as easy access to an abundance of recreational activities.<h2>Recreation</h2>\nThe surrounding area is a prime location for hiking, fishing, picnicking and horseback riding in summer and early fall. In winter, visitors can take advantage of skiing and snowshoeing opportunities.\n<br/><br/>\nA handful of hiking trails lie within a short driving distance, making Tinkham an ideal setting for both individual and family camping excursions. The 0.5-mile Tinkham Discovery Trail is an easy, family-friendly nature path. It weaves through fallen, moss-covered trees to a small pond. Children love investigating the insects, wildflowers and fungi along the trail.<h2>Facilities</h2>\n<p>Tinkham Campground offers single-family sites, a few of which are accessible. Picnic tables, food storage lockers, and campfire rings with grills are provided, as are vault toilets and drinking water. No electrical hookups are available.</p><h2>Natural Features</h2>\nThe campground sits alongside the river, in a towering canopy of Douglas fir, cedar and western hemlock, providing abundant shade.  \n<br/><br/>\nRugged peaks, scenic rivers and abundant wildlife define the Mt. Baker-Snoqualmie National Forest and surrounding designated wilderness areas. On a clear day visitors can see Mt. Baker, which rises to an elevation of 10,781 feet. The active volcano is perpetually snow-capped. Mt. Baker's summit, Grant Peak, is actually a 1,300-foot-deep mound of ice, which hides a massive volcanic crater.\n<br/><br/>\nWildlife in the area ranges from mountain goats in the higher elevations to coyotes and pine martens in the forests. Migratory birds and native fish find ample habitat in the varied ecosystems as well.\n<h2>Contact Info</h2>\nFor facility specific information, please call (530) 932-0242.\n<h2>Nearby Attractions</h2>\nMount Rainier National Park is about an hour away. This beautiful park offers fantastic glimpses of glaciers, subalpine ecology and volcanic landscapes. Hiking and scenic driving are the area's most popular activities.<h2>Charges & Cancellations</h2>\n<p>Once your reservation start date has begun, neither the Recreation.gov Contact Center nor the campground manager will be able to modify your reservation.</p>\n",
+   "FacilityLatitude": 47.402524,
+   "FacilityLongitude": -121.56748,
+   "LastUpdatedDate": "2026-08-13",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "232072",
+   "FacilityName": "Miller River Group Camp",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nSituated along the banks of the tranquil Miller River in Mt. Baker-Snoqualmie National Forest, the Miller River Group Campground offers some of the most stunning scenery in the northern Cascade Range in Washington.<br/><br/>\n\nNestled in a mixed conifer forest, the sites in this campground are widely spaced and within walking distance to the river, ideal for visitors wanting to enjoy the serenity of an isolated setting.<br/><br/>  \n\nThe campground also a great jumpoff point for a multitude of recreational activities along either the Skykomish River, in the Alpine Lakes Wilderness or near Stevens Pass.<h2>Recreation</h2>\nIn addition to being a prime location for hiking and fishing in summer and early fall, Miller River offers excellent skiing and snowshoeing in the winter months.<br/><br/> \n\nThe Mt. Baker-Snoqualmie National Forest's 1,500 miles of trails can entice any hiker to get outdoors. From smooth paths meandering through deep quiet forests to challenging ascents up boulder-studded mountains, opportunities abound for every skill level.<br/><br/>\n\nThe nearby Dorothy Lake Trail begins in a densely shaded forest for approximately 1.5 miles to the outlet of Dorothy Lake, then continues along the lake's eastern edge for another 2 miles to its inlet. From here the trail climbs steeply over a ridge and enters the Snoqualmie Ranger District. Permits are needed for both day-use hiking and overnight backpacking and camping in Wilderness Areas.<h2>Facilities</h2>\n<p>Miller River Group Campground features 15 individual campsites with picnic tables and campfire rings as well as a gathering area with picnic table seating and a large charcoal grill. Vault toilets and a hand pump for drinking water are available on-site.<br><br></p>\n<h2>Natural Features</h2>\nHemmed in by several designated wilderness areas, the Mt. Baker-Snoqualmie National Forest showcases rugged peaks, sparkling alpine lakes and old-growth forests.<br/><br/>\n\nMt. Baker, the most prominent feature of the Mt. Baker Wilderness Area, dominates the landscape on a clear day. Rising to an elevation of 10,781 feet, the active volcano from which the forest takes its name is perpetually snow-capped and mantled with an extensive network of creeping glaciers. Mt. Baker's summit, Grant Peak, is actually a 1,300-foot-deep mound of ice, which hides a massive volcanic crater.<br/><br/>\n\nMore than 700 lakes and mountain ponds dot the glacier-carved terrain of nearby Alpine Lake Wilderness. Tree-covered valleys give way to rocky ridges and rugged peaks along the crest of the Cascades. Many peaks and slopes are permanently cloaked in snowfields. <br/><br/>\n \nCongress designated the Alpine Lakes Wilderness in 1976 with a total of 362,789 acres, 117,862 of which lie in the Mt. Baker-Snoqualmie National Forest.\n<h2>Contact Info</h2>\nFor facility specific information, please call (530) 932-0242.\n<h2>Nearby Attractions</h2>\nVisitors enjoy the North Cascades and Mt. Rainer National Parks, where interpretive programs and exhibits offer education about the diverse landscape and history of the area.<br/><br/>\n\nThe Pacific Crest Trail (PCT), one of the world's premier National Scenic Trails, showcases some of North America's most fantastic scenery, winding its way its way from Mexico to Canada through California, Oregon and Washington, and is accessible near the campground.<h2>Charges & Cancellations</h2>\n<p><strong>Once </strong>your reservation start date has begun, neither the Recreation.gov Contact Center nor the campground manager will be able to modify your reservation.</p>\n",
+   "FacilityLatitude": 47.69023,
+   "FacilityLongitude": -121.395555,
+   "LastUpdatedDate": "2026-08-13",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "233682",
+   "FacilityName": "CLE ELUM RIVER GROUP SITE",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\n<p>Cle Elum River Group Campground is located within the Cle Elum River Campground situated just off its namesake river in Okanogan-Wenatchee National Forest.   <br><br>Set in a mixed-conifer forest at an elevation of 2,300 feet and surrounded by high mountains, this campground offers a large site suitable for large family and group camping excursions.</p>\n<h2>Recreation</h2>\n<p>In addition to being a prime location for hiking, fishing, swimming and birding in summer and early fall, the Cle Elum River area offers excellent skiing, snowshoeing and snowmobiling in the winter months.\u00a0</p>\n<p>The campground is closed during the winter months. The adjacent French Cabin Creek Sno-Park accomodates skiers, snowshoers and snowmobilers.\u00a0</p>\n<p>Anglers will find the waters teeming with rainbow trout, cutthroat trout and kokanee salmon in the river as well as the nearby reservoir.</p>\n<h2>Facilities</h2>\nThe large reservable group site is equipped with picnic tables, campfire rings with grills, drinking water and vault toilets.<h2>Natural Features</h2>\nThe Okanogan-Wenatchee National Forest offers stunning scenic views, with high, glaciated alpine peaks, valleys of old growth forest and rugged shrub-steppe country making up the diverse landscape. Elevations range from below 1,000 feet to more than 9,000 feet.    \n\nPrecipitation varies greatly throughout the area, ranging from approximately 140 inches along the Cascade Crest to only 10 inches along the eastern edge. Visitors can expect many days of warm, sunny weather in the summer, and winters with clear skies and plenty of snow.  \n\nThe surrounding undeveloped wilderness, clean streams and diverse forests support an abundance of wildlife, including deer, porcupine, native fish and migratory birds.\n<h2>Contact Info</h2>\nThis location has limited staffing. Please call (661) 702-1420 for general information.\n<h2>Nearby Attractions</h2>\nSpeelyi Beach is a great place to spend the day. Featuring a wide sandy beach surrounded by conifer forest on Cle Elum Lake, visitors will have plenty of space to wade, swim and splash around.  Those searching for deeper water will enjoy a kayak outing along the shore at sunset.  \n\nThe spectacular Pacific Crest Trail (PCT) is accessible near the campground.  It is one of the world's premier National Scenic Trails and showcases some of North America's most fantastic scenery as it winds its way from Mexico to Canada through California, Oregon and Washington.<h2>Charges & Cancellations</h2>\n<p>Group Sites</p>\n<p>Group Facility (including Cabins and Lookouts): A visitor who cancels a group overnight facility reservation less than 14 days before the arrival date will pay a $10.00 service fee AND forfeit the first night's use fee.</p>\n\n<p>No-Shows</p>\n<p>A no-show visitor is one who does not arrive at a campground and does not cancel the reservation by check-out time on the day after the scheduled arrival date. Staff will hold a campsite until check-out time on the day following the arrival date.</p>\n\n<p>No-shows are assessed $20.00 service fee and forfeit the first night's rate, taxes and applicable add-on for a campsite.\u00a0\u00a0</p>\n\n<p>Refunds</p>\n<p>Visitors may submit a refund request through their Recreation.gov profile within 7 days of the end date of their reservation. Refunds will not be issued after the 7 days has ended.</p>\n\n<p>Refunds for debit or credit card payments will be issued as a credit to the original bank or credit card used to pay.</p>\n\n<p>For check or cash purchases, Recreation.gov will mail a Treasury check for refunds of cash, check, or money order payments to the address associated with the reservation. Treasury check refunds may take up to 6-8 weeks to arrive.\u00a0</p>\n\n<p>In the event of an emergency closure, the Recreation.gov team or facility manager will refund all fees and will attempt to notify you using the contact information within the Recreation.gov visitor profile.</p>\n\n\n",
+   "FacilityLatitude": 47.351055,
+   "FacilityLongitude": -121.104394,
+   "LastUpdatedDate": "2026-03-11",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "233938",
+   "FacilityName": "BRIDGE CREEK GROUP SITE",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nBridge Creek Group Campground sits in Okanogan-Wenatchee National Forest in northwest Washington. Nestled in a mountainous forest near the confluence of Bridge Creek and Icicle Creek, the campground offers a delightful setting for groups and large gatherings.<h2>Recreation</h2>\nBridge Creek Group Campground offers outdoor enthusiasts the opportunity to hike, fish, bike and enjoy a long list of outdoor recreational activities throughout the year.<br/><br/> \n\nIcicle River, adjacent to the campground, offers a scenic backdrop for swimmers braving its cold, refreshing waters. Anglers may also want to cast a line into the deep pools lining the shore. Populations of rainbow and brown trout prevail in this waterway.<br/><br/>  \n\nThe nearby Fourth of July Trail offers hikers expansive ridge line views and challenging terrain. Beginning in the forest at 4,000 feet, the trail quickly climbs in elevation, out of the trees into more open, arid landscapes. The trail continues through mountain meadows with spectacular views of the Stuart Mountain Range and Icicle Valley. \n<br/><br/>  \nAt 10.6 miles, this is a solid day hike, though backpackers can hook up connecting trails to continue for multiple days though adjacent wilderness settings.<h2>Facilities</h2>\nBridge Creek Group Campground has one large site that can accommodate up to 75 people and 35 vehicles. The site is equipped with picnic tables, a group campfire ring, drinking water and vault toilets.<h2>Natural Features</h2>\nOkanogan-Wenatchee National Forest offers stunning scenic views, with high, glaciated alpine peaks, valleys of old growth forest and rugged shrub-steppe country making up the diverse landscape. Elevations range from below 1,000 feet to over 9,000 feet.<br/><br/>  \n\nPrecipitation varies greatly throughout the area, ranging from approximately 140 inches along the Cascade Crest to only 10 inches along the eastern edge. Visitors can expect many days of warm, sunny weather in the summer, and winters with clear skies and plenty of snow.<br/><br/>\n\nGoat Rocks Wilderness is a stunning adventure for those wanting to traverse higher elevations. Peaks within the area are remnants of an extinct volcano, taking the name \"Goat Rocks\" in honor of the numerous mountain goats traversing this isolated region. Gilbert Peak is the highest summit in this area at an elevation of 8,184 feet.\n<h2>Contact Info</h2>\nThis location has limited staffing. Please call (661) 702-1420 for general information.\n<h2>Nearby Attractions</h2>\nVisitors enjoy the North Cascades and Mt. Rainer National Parks, where interpretive programs and exhibits offer education about the diverse landscape and history of the area.<br/><br/>\n\nThe spectacular Pacific Crest Trail (PCT), one of the world's premier National Scenic Trails, showcases some of North America's most fantastic scenery, winding its way its way from Mexico to Canada through California, Oregon and Washington, and is accessible near the campground. <h2>Charges & Cancellations</h2>\n<p>Group Sites</p>\n<p>Group Facility (including Cabins and Lookouts): A visitor who cancels a group overnight facility reservation less than 14 days before the arrival date will pay a $10.00 service fee AND forfeit the first night's use fee.</p>\n\n<p>No-Shows</p>\n<p>A no-show visitor is one who does not arrive at a campground and does not cancel the reservation by check-out time on the day after the scheduled arrival date. Staff will hold a campsite until check-out time on the day following the arrival date.</p>\n\n<p>No-shows are assessed $20.00 service fee and forfeit the first night's rate, taxes and applicable add-on for a campsite.\u00a0\u00a0</p>\n\n<p>Refunds</p>\n<p>Visitors may submit a refund request through their Recreation.gov profile within 7 days of the end date of their reservation. Refunds will not be issued after the 7 days has ended.</p>\n\n<p>Refunds for debit or credit card payments will be issued as a credit to the original bank or credit card used to pay.</p>\n\n<p>For check or cash purchases, Recreation.gov will mail a Treasury check for refunds of cash, check, or money order payments to the address associated with the reservation. Treasury check refunds may take up to 6-8 weeks to arrive.\u00a0</p>\n\n<p>In the event of an emergency closure, the Recreation.gov team or facility manager will refund all fees and will attempt to notify you using the contact information within the Recreation.gov visitor profile.</p>\n\n",
+   "FacilityLatitude": 47.5638889,
+   "FacilityLongitude": -120.7808333,
+   "LastUpdatedDate": "2026-03-11",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "233937",
+   "FacilityName": "CHATTER CREEK GROUP SITE",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nBeneath a canopy of pine and fir on the banks of Chatter Creek, this campground offers a serene setting for groups and large gatherings.<h2>Recreation</h2>\nChatter Creek Group Campground offers outdoor enthusiasts the opportunity to hike, fish, ski and enjoy a long list of outdoor recreational activities throughout the year.<br/><br/> \n\nAnglers may want to cast a line into the pools lining the pebble-strewn shore of Chatter Creek. A variety of trout populations find habitat along the banks of this quaint creek.<br/><br/>  \n\nThe trailhead for Icicle Gorge Loop Trail is close to camp. This valley-bottom trail has easy grades along both sides of Icicle Creek. On the other hand, Chatter Creek Trail, also nearby, offers a challenging steep trail with thick underbrush.<br/><br/>\n\nSkiing, snowmobiling, tubing and skijouring are popular winter activities for visitors to the Wenatchee Ranger District. Both motorized and non-motorized Sno-Parks in the area offer access to both groomed trails and natural settings for those wanting to explore the winter wonderland.<h2>Facilities</h2>\nChatter Creek Group Campground has one large site that can accommodate up to 45 people and 12 vehicles. The site is equipped with picnic tables, a group campfire ring, drinking water and accessible vault toilets.<h2>Natural Features</h2>\nOkanogan-Wenatchee National Forest offers stunning scenic views, with high, glaciated alpine peaks, valleys of old growth forest and rugged shrub-steppe country making up the diverse landscape. Elevations range from below 1,000 feet to over 9,000 feet.<br/><br/>  \n\nPrecipitation varies greatly throughout the area, ranging from approximately 140 inches along the Cascade Crest to only 10 inches along the eastern edge. Visitors can expect many days of warm, sunny weather in the summer, and winters with clear skies and plenty of snow.<br/><br/>\n\nMore than 700 lakes and mountain ponds dot the glacier-carved terrain of nearby Alpine Lake Wilderness. Tree-covered valleys give way to rocky ridges and rugged peaks along the crest of the Cascades, and many peaks and slopes are permanently cloaked in snowfields. From wet forests of Douglas fir, cedar, and an understory of salal and berries, to firs and mountain hemlock, the landscape opens up to expansive meadows matted with low growth and ends with dry forestland of ponderosa pine and grasses.<br/><br/>\n \nCongress designated the Alpine Lakes Wilderness in 1976 with a total of 362,789 acres. Prior to designation, aggressive mining and logging operations punched numerous access roads into the area, creating a wildly irregular boundary to this popular area.\n<h2>Contact Info</h2>\nThis location has limited staffing. Please call (661) 702-1420 for general information.\n<h2>Nearby Attractions</h2>\n<p>The Bavarian-themed town of Leavenworth provides wonderful opportunities for shopping, dining, and exploring its unique history. </p><p>Trekking into the Alpine Lakes Wilderness is a stunning adventure for those wanting to traverse higher elevations.</p><h2>Charges & Cancellations</h2>\n<p>Group Sites</p>\n<p>Group Facility (including Cabins and Lookouts): A visitor who cancels a group overnight facility reservation less than 14 days before the arrival date will pay a $10.00 service fee AND forfeit the first night's use fee.</p>\n\n<p>No-Shows</p>\n<p>A no-show visitor is one who does not arrive at a campground and does not cancel the reservation by check-out time on the day after the scheduled arrival date. Staff will hold a campsite until check-out time on the day following the arrival date.</p>\n\n<p>No-shows are assessed $20.00 service fee and forfeit the first night's rate, taxes and applicable add-on for a campsite.\u00a0\u00a0</p>\n\n<p>Refunds</p>\n<p>Visitors may submit a refund request through their Recreation.gov profile within 7 days of the end date of their reservation. Refunds will not be issued after the 7 days has ended.</p>\n\n<p>Refunds for debit or credit card payments will be issued as a credit to the original bank or credit card used to pay.</p>\n\n<p>For check or cash purchases, Recreation.gov will mail a Treasury check for refunds of cash, check, or money order payments to the address associated with the reservation. Treasury check refunds may take up to 6-8 weeks to arrive.\u00a0</p>\n\n<p>In the event of an emergency closure, the Recreation.gov team or facility manager will refund all fees and will attempt to notify you using the contact information within the Recreation.gov visitor profile.</p>\n\n\n",
+   "FacilityLatitude": 47.6083333,
+   "FacilityLongitude": -120.885,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "234501",
+   "FacilityName": "Middle Fork Campground",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nThis campground is located along the Middle Fork of the scenic Snoqualmie River in Mt. Baker-Snoqualmie National Forest.<br/><br/>\n\nBeneath a canopy of towering Douglas fir, cedar and Western hemlock, and located near several hiking trails within a short \n\ndriving distance, this campground is a perfect site for both individual and small group camping excursions.<h2>Recreation</h2>\nIn addition to being a prime location for hiking, fishing, horseback riding and picnicking in summer and early fall, Middle Fork offers excellent skiing and snowshoeing in the winter months.<br/><br/> \n\n\nApproximately 1,500 miles of trails throughout the area can entice any hiker to get outdoors. From smooth paths meandering \n\nthrough deep quiet forests to challenging ascents up boulder-studded mountains, opportunities abound for every skill \n\nlevel.<br/><br/>\n\nThe popular Middle Fork Trail is a 3 mile trail offering visitors a glimpse into the area's diversity. The trail begins by \n\ncrossing the Middle Fork of the Snoqualmie River via the Gateway Bridge, then turns upstream and meanders \n\nbetween the river and overhanging cliffs, offering sweeping views of nearby peaks. After climbing away from the river and passing \n\nunder Stegosaurus Butte, a granite ridge towering over the valley at over 1,000 feet, the trail follows an old logging railroad \n\ngrade used by pioneers and finally descends back to river level.<br/><br/>\n\nThe Middle Fork Snoqualmie Trail is also used by bicycles and horseback riders. Mountain bikes are allowed on the trail on odd-\n\nnumbered days of the week. <br/><br/>\n \nA Recreation Pass is required for each vehicle parked at the trailhead.<h2>Facilities</h2>\n<p>Middle Fork Campground offers 39 standard sites, including two group sites. Picnic tables and food storage lockers are also available.</p><h2>Natural Features</h2>\nHemmed in by several designated wilderness areas, Mt. Baker-Snoqualmie National Forest showcases rugged peaks, sparkling alpine \n\nlakes and old-growth forests.<br/><br/>\n\nOn a clear day visitors will see Mt. Baker, the most prominent feature of the Mt. Baker Wilderness Area. Rising to an elevation \n\nof 10,781 feet, the active volcano from which the forest takes its name is perpetually snow-capped and mantled with an extensive \n\nnetwork of creeping glaciers. Mt. Baker's summit, Grant Peak, is actually a 1,300-foot-deep mound of ice, which hides a massive \n\nvolcanic crater.<br/><br/>\nWildlife in the area include mountain goats, coyotes, pine marten and a variety of migratory birds and native fish.\n<h2>Contact Info</h2>\nFor facility specific information, please call (530) 932-0242.\n<h2>Nearby Attractions</h2>\nThe Verlot Public Service Center, near the South Fork Stillaguamish River, was built by the Civilian Conservation Corps from \n\n1933 to 1942. Verlot`s handsome buildings reflect the architectural style and fine craftsmanship of that era and are listed on \n\nthe National Register of Historic Places.<br/><br/>\n\nVisitors enjoy the North Cascades and Mt. Rainer National Parks, where interpretive programs and exhibits offer education about the diverse landscape and history of the area.<h2>Charges & Cancellations</h2>\n<p>Once your reservation start date has begun, neither the Recreation.gov Contact Center nor the campground manager will be able to modify your reservation.</p>\n",
+   "FacilityLatitude": 47.5486111,
+   "FacilityLongitude": -121.5416667,
+   "LastUpdatedDate": "2026-09-15",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "232018",
+   "FacilityName": "Beckler River Campground",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nSituated along at the banks of the tranquil Beckler River in Mt. Baker-Snoqualmie National Forest, this campground offers some of the most stunning scenery in the Northern Cascade Range of Washington.<br/><br/>\n\nThe spacious campsites are nestled in a dense old-growth forest of Douglas fir, cedar and western hemlock, and are within walking distance to the river.<br/><br/>  \n\nCampers will find a wide variety of recreational activities in the North Fork Skykomish, Beckler River and West Fork Foss River areas.<h2>Recreation</h2>\nIn addition to being a prime location for hiking, biking and fishing in the summer and early fall, Beckler River offers excellent skiing and snowshoeing in the winter months.<br/><br/> \n\nThe Mt. Baker-Snoqualmie National Forest boasts 1,500 miles of trails. From smooth paths meandering through deep quiet forests to challenging ascents up boulder-studded mountains, opportunities abound for every skill level.<br/><br/>\n\nStarting at the Jennifer Dunn Trailhead, the Beckler Peak Trail offers hikers the opportunity to view the diverse landscapes of the area from a variety of perspectives. Starting out on a decommissioned logging road, the trail climbs through young alder and vine maple to an expansive vista of the Skykomish Valley.  The trail continues to switchback through massive trees and by the remains of a trapper's cabin. The final ridge affords hikers panoramic views of near and distant peaks.<h2>Facilities</h2>\n<p>Beckler River campground offers standard sites, accommodating both tent and RV camping. Picnic tables and vault toilets are provided.<br><br> <br><br>Access to the Skykomish River is available from the campground, and several sites are near the river's edge.</p>\n<h2>Natural Features</h2>\nHemmed in by several designated wilderness areas, the Mt. Baker-Snoqualmie National Forest showcases rugged peaks, sparkling alpine lakes and old-growth forests.<br/><br/>\n\nMt. Baker, the most prominent feature of the Mt. Baker Wilderness Area, dominates the landscape on a clear day.  Rising to an elevation of 10,781 feet, this active volcano is perpetually snow-capped and mantled with an extensive network of creeping glaciers.  Mt. Baker's summit, Grant Peak, is actually a 1,300-foot-deep mound of ice, which hides a massive volcanic crater.<br/><br/>\n\nThe undeveloped wilderness, clean streams and diverse forests support a variety of wildlife, including mountain goats, coyotes, pine marten, a variety of migratory birds and native fish.\n<h2>Nearby Attractions</h2>\nVisitors enjoy the North Cascades and Mt. Rainer National Parks, where interpretive programs and exhibits offer education about the diverse landscape and history of the area.<br/><br/>\n\nThe spectacular Pacific Crest Trail (PCT), one of the world's premier National Scenic Trails, showcases some of North America's most fantastic scenery, winding its way its way from Mexico to Canada through California, Oregon and Washington, and is accessible near the campground.\n<h2>Contact Info</h2>\nFor facility specific information, please call (530) 932-0242.<h2>Charges & Cancellations</h2>\n<p>Once your reservation start date has begun, neither the Recreation.gov Contact Center nor the campground manager will be able to modify your reservation.</p>\n",
+   "FacilityLatitude": 47.732406,
+   "FacilityLongitude": -121.333063,
+   "LastUpdatedDate": "2026-08-15",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "232094",
+   "FacilityName": "SALMON LA SAC",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nSalmon La Sac Campground is bordered by the Cle Elum and Cooper Rivers in Okanogan-Wenatchee National Forest.   \n\n\nThis campground is a popular gathering place for individuals and families wanting to enjoy the mountains and a multitude of recreational activities at an elevation of 2,300 feet.<h2>Recreation</h2>\n<p>In addition to being a prime location for hiking, fishing, swimming, horseback riding and mountain biking in summer and early fall, the area offers excellent cross country skiing and snowmobiling in the winter months.  Snowmobiles are not allowed in the campground.\u00a0</p>\n<p>Salmon la Sac is closed to camping October through April. Nearby Salmon la Sac Sno-Park offiers access to groomed ski trails through the campground December through March. <br><br>Salmon la Sac Campground is also popular among anglers, with rainbow and cutthroat trout and kokanee salmon available in abundance.  <br><br>Hikers will enjoy traversing rugged terrain from the Waptus River Trail, located within walking distance of the campground.  Forested and lined with an underbrush of blueberries, hikers reach Hour Creek after strolling 3 miles. Take your lunch next to this clear mountain stream and return to camp or continue  another 6 miles along the Waptus River to stunning views of Waptus Lake and craggy peaks of Summit Chief Mountain.\u00a0</p>\n<h2>Facilities</h2>\n<p>Salmon la Sac Campground offers drinking water, trash collection and vault toilets.  There are 67 sites for both tent and RV camping, 40 of these are reservable.<br><br>Sites are equipped with picnic tables and campfire rings with grills.</p>\n<h2>Natural Features</h2>\nOkanogan-Wenatchee National Forest offers stunning scenic views, with high, glaciated alpine peaks, valleys of old growth forest and rugged shrub-steppe country making up the diverse landscape. Elevations range from below 1,000 feet to over 9,000 feet.    \n\nVisitors to the area can expect many days of warm, sunny weather in the summer, and winters with clear skies and plenty of snow.  \n\nThe surrounding undeveloped wilderness, clean streams and diverse forests support an abundance of wildlife, including deer, porcupine, native fish and migratory birds.\n<h2>Contact Info</h2>\nThis location has limited staffing. Please call (661) 702-1420 for general information.\n<h2>Nearby Attractions</h2>\nThe spectacular Pacific Crest Trail (PCT) is accessible near the campground.   The PCT is one of the world's premier National Scenic Trails, showcasing some of North America's most fantastic scenery as it winds its way its way from Mexico to Canada through California, Oregon and Washington.<h2>Charges & Cancellations</h2>\n<p>Cancellations</p>\n<p>Individual Campsites: Cancellations up to 2 days before a reservation start date incur a $10.00 cancellation fee.\u00a0</p>\n\n<p>A visitor who cancels a reservation the day before or on the day of arrival will pay a $10.00 service fee AND forfeit the first night's use fee including tax and applicable add-on for a campsite.</p>\n\n<p>Cancellations for a one-night reservation will forfeit the entire amount paid and will not be subject to an additional service fee.</p>\n\n<p>No-Shows</p>\n<p>A no-show visitor is one who does not arrive at a campground and does not cancel the reservation by check-out time on the day after the scheduled arrival date. Staff will hold a campsite until check-out time on the day following the arrival date.</p>\n\n<p>No-shows are assessed $20.00 service fee and forfeit the first night's rate, taxes and applicable add-on for a campsite.\u00a0\u00a0</p>\n\n<p>Refunds</p>\n<p>Visitors may submit a refund request through their Recreation.gov profile within 7 days of the end date of their reservation. Refunds will not be issued after the 7 days has ended.</p>\n\n<p>Refunds for debit or credit card payments will be issued as a credit to the original bank or credit card used to pay.</p>\n\n<p>For check or cash purchases, Recreation.gov will mail a Treasury check for refunds of cash, check, or money order payments to the address associated with the reservation. Treasury check refunds may take up to 6-8 weeks to arrive.\u00a0</p>\n\n<p>In the event of an emergency closure, the Recreation.gov team or facility manager will refund all fees and will attempt to notify you using the contact information within the Recreation.gov visitor profile.</p>\n\n",
+   "FacilityLatitude": 47.403564,
+   "FacilityLongitude": -121.098554,
+   "LastUpdatedDate": "2026-03-11",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "10071734",
+   "FacilityName": "Scatter Creek - Cle Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>Accesses <strong><a href=\"https://www.fs.usda.gov/recarea/okawen/recreation/hiking/recarea/?recid=57787&actid=50\" rel=\"nofollow\">Scatter Creek Trail</a></strong><a href=\"https://www.fs.usda.gov/recarea/okawen/recreation/hiking/recarea/?recid=57787&actid=50\" rel=\"nofollow\"><strong>\u00a0#1328</strong></a></p>",
+   "FacilityLatitude": 47.507036,
+   "FacilityLongitude": -121.059596,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": ""
+  },
+  {
+   "FacilityID": "234178",
+   "FacilityName": "EVERGREEN MOUNTAIN LOOKOUT",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nPerched atop its namesake mountain at an elevation of 5,587 feet, Evergreen Mountain Lookout was built in 1935 for detecting wildfires. During fire season, lookouts stayed \nin the cabin, watching for lightning strikes and forest fires in the Skykomish drainage. Once the lookout located a fire or smoke, he or she would radio to the \nSkykomish Ranger Station and give local landmarks to help firefighters locate the fire quickly.   \n\nDuring World War II, Evergreen Mountain Lookout was used as an Aircraft Warning Station, and then remained an active fire tower until the early 1980s. During \nvolunteer restoration efforts in the 1990s, the lookout was placed on the National Register of Historic Places.  \n\nThe lookout tower is located in the Wild Sky Wilderness and must be accessed via a steep, scenic hike on the  Evergreen Lookout Trail .\nSome amenities are provided, but guests should be prepared to pack in many of their own supplies.<h2>Recreation</h2>\nHiking, birding and wildlife viewing are popular activities around the lookout.<br/><br/>\n\nGuests access the lookout via the Evergreen Lookout Trail that climbs steeply through the old Evergreen Mountain Burn of 1967. \nHikers enter dense forest, where the grade eases a bit upon reaching a small saddle below the lookout. At this point, the trail \nascends again to reach the building. The trail is noted for \nwildflowers, scenery and wildlife.<h2>Facilities</h2>\nThe 14x14-ft. lookout cabin sleeps four and is furnished with one twin-sized bed and mattress, three extra mattresses, a table and chairs, propane stove, two battery powered lanterns, a cooking pot, dishes and a coffee pot. A primitive vault toilet is located several hundred feet down the ridge from the lookout.  \n\nThere is no water or heat at the site.  Guests must bring water for drinking, cooking and washing.    \n\nGuests must also bring flashlights, sleeping bags, towels, dish soap, matches, a first aid kit, toilet paper and garbage bags. All trash and food\nmust be packed out, and guests are expected to clean the cabin before leaving.<h2>Natural Features</h2>\nOn a clear day, guests at Evergreen Mountain Lookout see views of Glacier Peak, Mt. Daniels, Keyes Peak, Columbia Glacier, Mt. Rainier and parts of the Henry M. Jackson Wilderness.  \nRemains of the last big fire spotted on Evergreen Mountain in 1967 are still evident on the rocky south face of the ridge to within several hundred feet of \nthe lookout.<br/><br/>\n\nEvergreen Mountain Lookout is situated within the Wild Sky Wilderness area. Wildlife is abundant, and guests may catch a glimpse of black bears, bobcat,\nelk or bald eagle. Wolves are making a comeback to the area, but they are usually heard and not seen.",
+   "FacilityLatitude": 47.8364,
+   "FacilityLongitude": -121.264,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "273955",
+   "FacilityName": "Salmon La Sac Sno-Park",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>Shared-use Sno-Park offering 38 miles of groomed snowmobile trails and 4 miles of groomed cross-country\u00a0ski/snowshoe trails. Access to adjoining Red Mountain and Howson Creek voluntary non-motorized areas. Approximately 100 parking spaces.</p><p>More information can be found on the Washington State Parks Winter Recreation Website.</p>",
+   "FacilityLatitude": 47.392582,
+   "FacilityLongitude": -121.092298,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "273939",
+   "FacilityName": "French Cabin Sno-Park",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>French Cabin offers 12\u00a0miles of groomed snowmobile trails. Approximately 25 parking spaces.</p><p>More information can be found on the Washington State Parks Winter Recreation Website.</p>",
+   "FacilityLatitude": 47.35639444,
+   "FacilityLongitude": -121.10912222,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "274068",
+   "FacilityName": "Heather Lake Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>This trailhead provides access to the\u00a0<a href=\"http://www.fs.usda.gov/recarea/okawen/recarea/?recid=58791\" rel=\"nofollow\">Heather Lake Trail #1526</a>\u00a0within <a href=\"http://www.fs.usda.gov/recarea/okawen/recarea/?recid=79429\" rel=\"nofollow\">Henry M. Jackson Wilderness</a>.</p>",
+   "FacilityLatitude": 47.8664,
+   "FacilityLongitude": -121.076,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "274076",
+   "FacilityName": "Jack Trout Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>This trailhead provides access to the <a href=\"http://www.fs.usda.gov/recarea/okawen/recreation/hiking/recarea/?recid=58831&actid=50\" rel=\"nofollow\">Jack Creek Trail #1558</a>\u00a0and the <a href=\"http://www.fs.usda.gov/recarea/okawen/recreation/hiking/recarea/?recid=59039&actid=50\" rel=\"nofollow\">Trout Creek Trail #1555</a>. \u00a0Both of these trails are within Alpine Lakes Wilderness.</p>",
+   "FacilityLatitude": 47.6065,
+   "FacilityLongitude": -120.916,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "274045",
+   "FacilityName": "Bygone Byways Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>This trailhead provides access to the <a href=\"http://www.fs.usda.gov/recarea/okawen/recreation/hiking/recarea/?recid=58671&actid=50\" rel=\"nofollow\">Bygone Byways Interpretive Trail.</a>\u00a0\u00a0It is located on the N side of US-2, near milepost 69. No parking permit is required, and there is a vault toilet at the trailhead.</p>",
+   "FacilityLatitude": 47.7846,
+   "FacilityLongitude": -121.029,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "274044",
+   "FacilityName": "Blackpine Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to:</strong>\u00a0<a href=\"http://www.fs.usda.gov/recarea/okawen/recarea/?recid=58659\" rel=\"nofollow\">Blackjack Ridge Trail #1565</a>\u00a0within <a href=\"http://www.fs.usda.gov/recarea/okawen/recarea/?recid=79432\" rel=\"nofollow\">Alpine Lakes Wilderness</a> connecting with Snowall-Cradle Lake Trail #1560 and Meadow Creek Trail #1559.</p>",
+   "FacilityLatitude": 47.610111,
+   "FacilityLongitude": -120.945052,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "269838",
+   "FacilityName": "HEYBROOK LOOKOUT",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nThe Heybrook Lookout sits atop its namesake ridge at 1,700 feet. The lookout itself rises 67 feet above the ridgeline and provides spectacular views of breathtaking glacial peaks surrounding the valley. \nThe first Heybrook fire lookout was a simple tent platform built in 1925. The Forest Service replaced it seven years later with a 45-foot log leg tower, with a ground-level cabin intended as sleeping quarters for fire rangers; however, rampant rodents eventually drove the rangers up into the tower where they lived until a 67-foot lookout was built in 1964. Heybrook Lookout is one of only 106 lookouts left in Washington State.<h2>Recreation</h2>\nHiking, birding and wildlife viewing are popular activities around the lookout.<h2>Facilities</h2>\nThe 14 x14-ft. lookout cabin sleeps four and is furnished with one twin-sized bed with mattress, two additional floor mattresses, a table and chairs, propane stove, pot, pan, silverware, coffee pot and battery operated lanterns. A primitive vault toilet is located several hundred feet down the ridge from the lookout.  There is a picnic table at the bottom of the tower.\n  \nThere is no water at the site. Guests must bring water for drinking, cooking and washing. \n  \nGuests must also bring flashlights, sleeping bags, towels, dish soap, matches, a first aid kit, toilet paper and garbage bags. All trash and food must be packed out, and guests are expected to clean the cabin before leaving<h2>Natural Features</h2>\nOn a clear day, guests at Heybrook Lookout see views of Mount Index and Bridal Veil Falls, Mount Baring, Mount Persis and the Wild Sky Wilderness. \n<br/><br/>\nWildlife is abundant, and guests may catch a glimpse of black bears, bobcat, elk or bald eagle. Wolves are making a comeback to the area, but they are usually heard and not seen.\n<h2>Contact Info</h2>\nFor facility specific information, please call (360) 677-2414.\n<h2>Nearby Attractions</h2>\n<p>Deception Falls Picnic Area, Lake Serene/Bridal Veil Falls hikes, and the Iron Goat historic interpretive trail.</p>\n",
+   "FacilityLatitude": 47.8083972,
+   "FacilityLongitude": -121.5352,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "273960",
+   "FacilityName": "Speelyi Beach",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>The beach area is located on Lake Cle Elum.</p><p>\u00a0</p><p>\u00a0</p>",
+   "FacilityLatitude": 47.2532,
+   "FacilityLongitude": -121.063,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "273938",
+   "FacilityName": "French Cabin Creek Recreation Area",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>This dispersed camping area is located along the west bank of the Cle Elum River north of Cle Elum Lake and is accessed by Forest Service Road 4308.</p>",
+   "FacilityLatitude": 47.354401,
+   "FacilityLongitude": -121.1146,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "235305",
+   "FacilityName": "The Summit at Snoqualmie",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><a href=\"http://www.summitatsnoqualmie.com/\" rel=\"nofollow\">The Summit at Snoqualmie</a></p>",
+   "FacilityLatitude": 47.42454513,
+   "FacilityLongitude": -121.41602755,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "235340",
+   "FacilityName": "Middle Fork Snoqualmie Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to</strong>:\u00a0<a href=\"http://www.fs.usda.gov/recarea/mbs/recarea/?recid=18006\" rel=\"nofollow\">Middle Fork Trail 1003</a></p>",
+   "FacilityLatitude": 47.54774893,
+   "FacilityLongitude": -121.5370755,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "233818",
+   "FacilityName": "CAYUSE HORSE CAMP",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nCayuse Horse Campground sits in the foothills of the Cascade mountains in Okanogan-Wenatchee National Forest.   \n\nA favorite among horse enthusiasts, the campground is nestled in a mixed-conifer forest. In close proximity to snow-capped peaks, high elevation lakes, scenic rivers and several wilderness areas, this campground offers visitors opportunities to experience both the serene and wild aspects of the area.<h2>Recreation</h2>\nThe Cayuse Horse Camp provides visitors access to a wide variety of trails. Rugged peaks, sparkling lakes and forested area provide the backdrop for many of these rides.   \n   \nEquestrians may want to traverse at least a portion of the spectacular Pacific Crest Trail (PCT), one of America's premier National Scenic Trails. The PCT showcases some of North America's most fantastic scenery as it winds its way its way from Mexico to Canada through California, Oregon and Washington. Wilderness passes (available at the trailhead) are required for this trail.<h2>Facilities</h2>\nThis campground is open to stock users only and offers 14 large equestrian sites. There is a single corral for each site, with a maximum of 3 horses per single site and 4 horses per double site.   \n\nThe corrals are not near the campsites, but located in a common area with two water troughs on opposite sides of the corrals.    \n\n\n\nPicnic tables, campfire rings with grills and ample room for parking vehicles and trailers are available at each site. Drinking water is also available, and there is access to vault toilets.    \n\n\nThis horse camp is open after snow levels recede, and access to trails is available.  <h2>Natural Features</h2>\nOkanogan-Wenatchee National Forest offers stunning scenic views, with high, glaciated alpine peaks, valleys of old growth forest and rugged shrub-steppe country making up the diverse landscape. Elevations range from below 1,000 feet to over 9,000 feet.<br/><br/>  \n\nVisitors to the area can expect many days of warm, sunny weather in the summer, and winters with clear skies and plenty of snow.<br/><br/>\n\nThe surrounding undeveloped wilderness, clean streams and diverse forests support an abundance of wildlife, including deer, porcupine, native fish and migratory birds.\n<h2>Contact Info</h2>\nThis location is unstaffed. To speak with our main office for general information, please call: (661) 702-1420.\n<h2>Nearby Attractions</h2>\nVisitors enjoy farmers markets and antique shops in the nearby communities of Roslyn, Cle Elum, and Ellensburg. Popular events in the town of Ellensburg over Labor Day weekend include the Kittitas County Fair and Ellensburg Rodeo.<h2>Charges & Cancellations</h2>\n<p>Cancellations</p>\n<p>Individual Campsites: Cancellations up to 2 days before a reservation start date incur a $10.00 cancellation fee.\u00a0</p>\n\n<p>A visitor who cancels a reservation the day before or on the day of arrival will pay a $10.00 service fee AND forfeit the first night's use fee including tax and applicable add-on for a campsite.</p>\n\n<p>Cancellations for a one-night reservation will forfeit the entire amount paid and will not be subject to an additional service fee.</p>\n\n<p>No-Shows</p>\n<p>A no-show visitor is one who does not arrive at a campground and does not cancel the reservation by check-out time on the day after the scheduled arrival date. Staff will hold a campsite until check-out time on the day following the arrival date.</p>\n\n<p>No-shows are assessed $20.00 service fee and forfeit the first night's rate, taxes and applicable add-on for a campsite.\u00a0\u00a0</p>\n\n<p>Refunds</p>\n<p>Visitors may submit a refund request through their Recreation.gov profile within 7 days of the end date of their reservation. Refunds will not be issued after the 7 days has ended.</p>\n\n<p>Refunds for debit or credit card payments will be issued as a credit to the original bank or credit card used to pay.</p>\n\n<p>For check or cash purchases, Recreation.gov will mail a Treasury check for refunds of cash, check, or money order payments to the address associated with the reservation. Treasury check refunds may take up to 6-8 weeks to arrive.\u00a0</p>\n\n<p>In the event of an emergency closure, the Recreation.gov team or facility manager will refund all fees and will attempt to notify you using the contact information within the Recreation.gov visitor profile.</p>\n\n",
+   "FacilityLatitude": 47.399582,
+   "FacilityLongitude": -121.094828,
+   "LastUpdatedDate": "2026-06-17",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "234709",
+   "FacilityName": "WISH POOSH CAMPGROUND",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\n<p>Wish Poosh Campground sits near the southeastern shore of Cle Elum Lake in the Okanogan-Wenatchee National Forest.   <br><br><br>This campground is a popular gathering place for individuals and families to enjoy both the mountains and the serenity of the lake at an elevation of 2,300 feet.  Recreational opportunities abound for those wanting to take advantage of the trails and waterfront areas nearby.</p>\n<h2>Recreation</h2>\n<p>In addition to being a prime location for hiking, fishing, swimming, horseback riding and mountain biking in summer and early fall, the area offers excellent snowshoeing and snowmobiling in the winter months.  <br><br>Anglers also enjoy the abundance of  fishing opportunities. Please check  the Washington Department of Fish and Wildlife regulations  for the most current fishing information: <a href=\"https://wdfw.wa.gov/fishing/\" rel=\"nofollow\">here</a>    <br><br>The nearby Speelyi Beach features a wide sandy beach surrounded by conifer forest on Cle Elum Lake. Visitors enjoy swimming and kayaking.</p>\n<h2>Facilities</h2>\n<p> Wish Poosh Campground's drinking water system and flush toilets are out of order. Portable toilets will be provided. There are 34 sites for both tent and RV camping. All sites are equipped with picnic tables and campfire rings with grills.</p><h2>Natural Features</h2>\nOkanogan-Wenatchee National Forest offers stunning scenic views, with high, glaciated alpine peaks, valleys of old growth forest and rugged shrub-steppe country making up the diverse landscape. Elevations range from below 1,000 feet to over 9,000 feet.   \n\nVisitors can expect warm, sunny weather in the summer, and winters with clear skies and plenty of snow.  \n\nThe surrounding undeveloped wilderness, clean streams and diverse forests support an abundance of wildlife, including deer, porcupine, native fish and migratory birds.\n<h2>Contact Info</h2>\nFor facility specific information, please call (661) 702-1420.\n<h2>Nearby Attractions</h2>\nThere are hiking trails within 5 miles of the campground, and the spectacular Pacific Crest Trail (PCT), one of the world's premier National Scenic Trails which showcases some of North America's most fantastic scenery as it winds its way its way from Mexico to Canada, is accessible near the campground.<h2>Charges & Cancellations</h2>\n<p>Cancellations</p>\n<p>Individual Campsites: Cancellations up to 2 days before a reservation start date incur a $10.00 cancellation fee.\u00a0</p>\n\n<p>A visitor who cancels a reservation the day before or on the day of arrival will pay a $10.00 service fee AND forfeit the first night's use fee including tax and applicable add-on for a campsite.</p>\n\n<p>Cancellations for a one-night reservation will forfeit the entire amount paid and will not be subject to an additional service fee.</p>\n\n<p>No-Shows</p>\n<p>A no-show visitor is one who does not arrive at a campground and does not cancel the reservation by check-out time on the day after the scheduled arrival date. Staff will hold a campsite until check-out time on the day following the arrival date.</p>\n\n<p>No-shows are assessed $20.00 service fee and forfeit the first night's rate, taxes and applicable add-on for a campsite.\u00a0\u00a0</p>\n\n<p>Refunds</p>\n<p>Visitors may submit a refund request through their Recreation.gov profile within 7 days of the end date of their reservation. Refunds will not be issued after the 7 days has ended.</p>\n\n<p>Refunds for debit or credit card payments will be issued as a credit to the original bank or credit card used to pay.</p>\n\n<p>For check or cash purchases, Recreation.gov will mail a Treasury check for refunds of cash, check, or money order payments to the address associated with the reservation. Treasury check refunds may take up to 6-8 weeks to arrive.\u00a0</p>\n\n<p>In the event of an emergency closure, the Recreation.gov team or facility manager will refund all fees and will attempt to notify you using the contact information within the Recreation.gov visitor profile.</p>\n\n\n",
+   "FacilityLatitude": 47.28,
+   "FacilityLongitude": -121.0855556,
+   "LastUpdatedDate": "2026-08-11",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "233939",
+   "FacilityName": "TUMWATER GROUP SITE",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nTumwater Campground, located at the confluence of Chiwaukum Creek and the Nenatchee River in the Okanogan-Wenatchee National Forest, offers a serene setting for groups and large gatherings.<h2>Recreation</h2>\nTumwater Group Campground offers outdoor enthusiasts the opportunity to hike, fish, ski and enjoy a long list of outdoor recreational activities throughout the year.<br/><br/> \n\nThe confluence of Chiwaukum Creek and the Nenatchee River offers anglers a scenic backdrop as they cast their lines into the pools along the shore. Populations of trout and salmon find habitat along its banks.<br/><br/>\n\nSkiing, snowmobiling, tubing and skijouring are popular winter activities for visitors to the Wenatchee Ranger District. Both motorized and non-motorized Sno-Parks in the area offer access to both groomed trails and natural settings for those wanting to explore the winter wonderland.<h2>Facilities</h2>\nTumwater Group Campground has one large site that can accommodate up to 70 people and 40 vehicles. The site is equipped with picnic tables, campfire rings, drinking water, accessible flush toilets and electric hookups.<br/><br/>\n\n\nThe campground also has a covered shelter and picnic area, complete with a wood stove and fireplace.<h2>Natural Features</h2>\nOkanogan-Wenatchee National Forest offers stunning scenic views, with high, glaciated alpine peaks, valleys of old growth forest and rugged shrub-steppe country making up the diverse landscape. Elevations range from below 1,000 feet to more than 9,000 feet.<br/><br/>    \n\nPrecipitation varies greatly throughout the area, ranging from approximately 140 inches along the Cascade Crest to only 10 inches along the eastern edge.  Visitors can expect many days of warm, sunny weather in the summer, and winters with clear skies and plenty of snow.<br/><br/>\n\nMore than 700 lakes and mountain ponds dot the glacier-carved terrain of nearby Alpine Lake Wilderness. Tree-covered valleys give way to rocky ridges and rugged peaks along the crest of the Cascades. Many peaks and slopes are permanently cloaked in snowfields. From wet forests of Douglas fir, cedar, and an understory of salal and berries, to firs and mountain hemlock, the landscape opens up to expansive meadows matted with low growth and ends with dry forestland of ponderosa pine and grasses.<br/><br/>\n\nThe surrounding undeveloped wilderness, clean streams and diverse forests support an abundance of wildlife, including deer, porcupine, native fish and migratory birds.\n \n\n\n<h2>Nearby Attractions</h2>\nVisitors enjoy the Mt. Rainer National Park, where interpretive programs and exhibits offer education about the diverse landscape and history of the area.<br/><br/>\n\nThe spectacular Pacific Crest Trail (PCT), one of the world's premier National Scenic Trails, showcases some of North America's most fantastic scenery, winding its way its way from Mexico to Canada through California, Oregon and Washington, and is accessible near the campground. ",
+   "FacilityLatitude": 47.6780556,
+   "FacilityLongitude": -120.7308333,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "234126",
+   "FacilityName": "TEANAWAY GUARD STATION",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nThe Teanaway Guard Station is located in the Okanogan-Wenatchee National Forest, north of Cle Elum, Washington. The cabin was originally constructed in 1950 by gold miner Archie Redding, who built the cabin near Mineral Springs, Washington. In 1978, Archie passed away and his cabin came into Forest Service possession. The cabin was then moved to its present location and used as a fire guard station intermittently until becoming available for reservation in 2004.  \n\nThe guard station sits at 3,200 feet elevation in the Teanaway River drainage with the icy North Fork Teanaway River just across the road. It is available for rent early May through mid-November and mid-December through early April. In warmer months, the cabin is accessible by car, but winter access is by ski, snowshoe or snowmobile over a 2.2-mile groomed snowmobile route.  \n\nSeveral amenities are provided at the cabin, but guests should be prepared to bring some of their own supplies and gear for a comfortable stay.<h2>Recreation</h2>\nThe nearby Ingalls Way Trail allows hikers to enjoy stunning views of Mt. Stuart and the Enchantments. Fishing is possible in nearby streams.   \n\nUp to 24 inches of snowfall in a 24 hour period is not uncommon in this area, making it a winter wonderland for cross-country skiing, backcountry skiing and snowboarding and snowshoeing.<h2>Facilities</h2>\n<p>The rustic 12x18-foot log cabin can sleep two people on a set of bunk beds with mattresses. Other amenities include table and chairs, a Coleman propane cook stove and a D battery operated lantern. The propane stove must be taken outside for use. No stoves or open flames are allowed in the cabin.   <br><br>A wood stove heats the cabin; however, wood must be split. An axe, splitting maul and wedge are available for guest use. A snow shovel is provided. A picnic table, fire pit and vault toilet are located outdoors.   <br><br>There is no water or electricity available at the site. Guests must bring water for drinking, cooking and washing. Water can be taken from the Teanaway River, but must be treated before drinking.   <br><br>Fuel and D-batteries are not provided for the propane stove or battery operated lantern. Guests must bring their own 16.4-ounce propane canisters and four D batteries, as well as cooking utensils, cookware, backup lighting, sleeping bags, towels, dish soap, matches, toilet paper and garbage bags. All trash and food must be packed out, and guests are expected to clean the cabin before leaving.</p>\n<h2>Natural Features</h2>\nThe Okanogan-Wenatchee National Forest is defined by its diverse landscapes, boasting high, glaciated alpine peaks, lush valleys of old-growth forest and rugged shrub-steppe country.  \n\nMore than 700 lakes and mountain ponds dot the glacier-carved terrain of nearby Alpine Lake Wilderness. Tree-covered valleys give way to rocky ridges and rugged peaks along the crest of the Cascades. Many peaks and slopes are permanently cloaked in snowfields. From wet forests of Douglas fir, cedar and mountain hemlock, the landscape opens up to expansive meadows and dry forests of ponderosa pine and grasses.  \n\nSeasonal changes envelop the area as snowmelt gives rise to springtime wildflowers, and autumn colors welcome a landscape blanketed with snow. The area surrounding the cabin is home to abundant wildlife, including deer, squirrels, black bears, mountain lions and migratory birds.\n<h2>Nearby Attractions</h2>\nMountain biking and hiking trails are located within 2 miles of the cabin.",
+   "FacilityLatitude": 47.3597222,
+   "FacilityLongitude": -120.8552778,
+   "LastUpdatedDate": "2026-03-11",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "232035",
+   "FacilityName": "Denny Creek Campground",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nSituated near the south fork of the Snoqualmie River in Mt. Baker-Snoqualmie National Forest, Denny Creek Campground offers visitors stunning scenery and easy access to an abundance of recreational activities in the Northern Cascade Range.<br/><br/>\n\nCampsites sit beneath a canopy of forest, and a few are sprinkled at the banks of Lodge Creek, which flows into the Snoqualmie.<h2>Recreation</h2>\nIn addition to being a prime location for hiking, fishing, picnicking and horseback riding in summer and early fall, Denny Creek offers excellent skiing and snowshoeing in the winter months.<br/><br/> \n\n\nThe Asahel Curtis Nature Trail, named for one of Washington's most renowned nature photographers, is located nearby.  This trail is a short, easy walk through one of the last remaining stands of old growth forest in the Snoqualmie Valley. The trail crosses Humpback Creek several times before rising gently into a grove of mature Douglas-fir, western hemlock and western red cedar. Mosses, ferns, orchids and a large variety of other wildflowers abound on the forest floor.<h2>Facilities</h2>\n<p>Denny Creek Campground offers 24 reservable campsites, including one group site. Picnic tables, food storage lockers, flush toilets and drinking water are also available, as well as electrical hook-ups at a handful of sites.</p><h2>Natural Features</h2>\nHemmed in by several designated wilderness areas, this national forest showcases rugged peaks, sparkling alpine lakes and old-growth forests, providing visitors with a variety of scenic landscapes.<br/><br/>\n\nOn a clear day visitors can spot Mt. Baker, the most prominent feature of the Mt. Baker Wilderness Area. Rising to an elevation of 10,781 feet, this active volcano is perpetually snow-capped and mantled with an extensive network of creeping glaciers. Mt. Baker's summit, Grant Peak, is actually a 1,300-foot-deep mound of ice, which hides a massive volcanic crater.<br/><br/>\n\n \nWildlife in the area include mountain goats, coyotes, pine marten and a variety of migratory birds and native fish.\n<h2>Contact Info</h2>\nFor facility specific information, please call (530) 932-0242.\n<h2>Nearby Attractions</h2>\nDenny Creek Road, a historic wagon route used by early settlers to cross Snoqualmie Pass, can be accessed from milepost 47.<br/><br/>\n\nThe Verlot Public Service Center, near the South Fork Stillaguamish River, was built by the Civilian Conservation Corps from 1933 to 1942. Verlot`s handsome buildings reflect the architectural style and fine craftsmanship of the era and are listed on the National Register of Historic Places.<h2>Charges & Cancellations</h2>\n<p>Once your reservation start date has begun, neither the Recreation.gov Contact Center nor the campground manager will be able to modify your reservation.</p>\n",
+   "FacilityLatitude": 47.412132,
+   "FacilityLongitude": -121.442183,
+   "LastUpdatedDate": "2026-08-13",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "234784",
+   "FacilityName": "ICICLE GROUP CAMPGROUND",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nNestled in a forest canopy of pine and fir on the banks of Icicle Creek,  Icicle Group Campground in Okanogan-Wenatchee National Forest offers a peaceful setting for groups and large gatherings.<h2>Recreation</h2>\n<p>Icicle Group Campground offers outdoor enthusiasts the opportunity to hike, fish, bike and enjoy a long list of outdoor recreational activities throughout the year. This campground has plenty of trails to explore by bike. Anglers may want to cast a line into the deep pools at nearby Toketie Lake. Populations of rainbow and cutthroat trout find habitat in this somewhat secluded lake. </p><p>The nearby Fourth of July Trail offers hikers expansive ridge line views and challenging terrain. Beginning in the forest at 4,000 feet, the trail quickly climbs in elevation, out of the trees into more open, arid landscapes. The trail continues, traversing through mountain meadows with spectacular views of the Stuart Mountain Range and Icicle Valley. At 10.6 miles, this is a solid day hike, though backpackers can hook up connecting trails to continue for multiple days though adjacent wilderness settings.</p><h2>Facilities</h2>\n<p>Icicle Group Campground has one large site that can accommodate up to 30 guests and six vehicles. There is NO Water onsite.  Guests must bring their own drinking water.  The river is closeby for carrying buckets of water to your site for dish washing and extinguishing your campfire.  Portable toilets will be provided.\u00a0\u00a0</p>\n<h2>Natural Features</h2>\nOkanogan-Wenatchee National Forest offers stunning scenic views, with high, glaciated alpine peaks, valleys of old growth forest and rugged shrub-steppe country making up the diverse landscape. Elevations range from below 1,000 feet to over 9,000 feet.<br/><br/>  \n  \nMore than 700 lakes and mountain ponds dot the glacier-carved terrain of nearby Alpine Lake Wilderness. Tree-covered valleys give way to rocky ridges and rugged peaks along the crest of the Cascades. Many peaks and slopes are permanently cloaked in snowfields. From wet forests of Douglas fir, cedar, and an understory of salal and berries, to firs and mountain hemlock, the landscape opens up to expansive meadows matted with low growth and ends with dry forestland of ponderosa pine and grasses.<br/><br/>  \n  \nCongress designated the Alpine Lakes Wilderness in 1976 with a total of 362,789 acres. Prior to designation, aggressive mining and logging operations punched numerous access roads into the area, creating a wildly irregular boundary to this popular area.\n\n<h2>Contact Info</h2>\nThis location is unstaffed. To speak with our main office for general information, please call: (661) 702-1420.\n<h2>Nearby Attractions</h2>\nVisitors enjoy the North Cascades and Mt. Rainer National Parks, where interpretive programs and exhibits offer education about the diverse landscape and history of the area.  Guests can also explore the area's colorful railroad and mining history at the Steven's Pass Historic District, or hit the slopes at Steven's Pass Ski Area.<h2>Charges & Cancellations</h2>\n<p>Group Sites</p>\n<p>Group Facility (including Cabins and Lookouts): A visitor who cancels a group overnight facility reservation less than 14 days before the arrival date will pay a $10.00 service fee AND forfeit the first night's use fee.</p>\n\n<p>No-Shows</p>\n<p>A no-show visitor is one who does not arrive at a campground and does not cancel the reservation by check-out time on the day after the scheduled arrival date. Staff will hold a campsite until check-out time on the day following the arrival date.</p>\n\n<p>No-shows are assessed $20.00 service fee and forfeit the first night's rate, taxes and applicable add-on for a campsite.\u00a0\u00a0</p>\n\n<p>Refunds</p>\n<p>Visitors may submit a refund request through their Recreation.gov profile within 7 days of the end date of their reservation. Refunds will not be issued after the 7 days has ended.</p>\n\n<p>Refunds for debit or credit card payments will be issued as a credit to the original bank or credit card used to pay.</p>\n\n<p>For check or cash purchases, Recreation.gov will mail a Treasury check for refunds of cash, check, or money order payments to the address associated with the reservation. Treasury check refunds may take up to 6-8 weeks to arrive.\u00a0</p>\n\n<p>In the event of an emergency closure, the Recreation.gov team or facility manager will refund all fees and will attempt to notify you using the contact information within the Recreation.gov visitor profile.</p>\n\n",
+   "FacilityLatitude": 47.5861111,
+   "FacilityLongitude": -120.8070278,
+   "LastUpdatedDate": "2026-03-11",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "273947",
+   "FacilityName": "Pete Lake Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to</strong>:\u00a0<a href=\"http://www.fs.usda.gov/recarea/okawen/recarea/?recid=57721\" rel=\"nofollow\">Pete Lake Trail #1323</a>\u00a0within <a href=\"http://www.fs.usda.gov/recarea/okawen/recarea/?recid=79432\" rel=\"nofollow\">Alpine Lakes Wilderness</a>.</p>",
+   "FacilityLatitude": 47.4344,
+   "FacilityLongitude": -121.187,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "235309",
+   "FacilityName": "Stevens Pass Ski Resort",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><a href=\"http://www.stevenspass.com/\" rel=\"nofollow\">Stevens Pass Ski Resort</a></p><ul><li>Stevens Pass lodge additions project <a href=\"http://www.fs.usda.gov/Internet/FSE_DOCUMENTS/stelprdb5331490.pdf\" rel=\"nofollow\">scoping letter</a></li></ul><p></p><p>For information about accessible recreation opportunities in Pacific Northwest National Forests, visit http://www.fs.usda.gov/goto/r6/accessiblerecreation</p>",
+   "FacilityLatitude": 47.74288505,
+   "FacilityLongitude": -121.09208934,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "235388",
+   "FacilityName": "Gold Creek Pond Interpretive Site",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to: </strong><a href=\"http://www.fs.usda.gov/recarea/mbs/recarea/?recid=17982\" rel=\"nofollow\">Gold Creek Pond Trail 1250</a>,\u00a0a barrier-free interpretive trail that loops around the pond, and a day use area with portable toilets, parking and picnic tables.</p>",
+   "FacilityLatitude": 47.39621707,
+   "FacilityLongitude": -121.37848878,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "235350",
+   "FacilityName": "Iron Goat/Martin Creek Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to:</strong> <a href=\"https://www.fs.usda.gov/recarea/mbs/recarea/?recid=17888\" rel=\"nofollow\">Iron Goat Trail 1074 Martin Creek</a></p><p></p><p>For information about accessible recreation opportunities in Pacific Northwest National Forests, visit https://www.fs.usda.gov/goto/r6/accessiblerecreation</p>",
+   "FacilityLatitude": 47.729537,
+   "FacilityLongitude": -121.20683,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "235343",
+   "FacilityName": "Talapus Lake Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to:</strong> <a href=\"http://www.fs.usda.gov/recarea/mbs/recreation/recarea/?recid=18026\" rel=\"nofollow\">Talapus Lake Trail 1039</a>\u00a0which enters <a href=\"http://www.fs.usda.gov/recarea/mbs/recarea/?recid=79416\" rel=\"nofollow\">Alpine Lakes Wilderness.</a></p>",
+   "FacilityLatitude": 47.401150712,
+   "FacilityLongitude": -121.518475157,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "235333",
+   "FacilityName": "Pacific Crest - Snoqualmie North Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to:<a href=\"http://www.fs.usda.gov/recarea/mbs/recarea/?recid=18012\" rel=\"nofollow\">\u00a0</a></strong><a href=\"http://www.fs.usda.gov/recarea/mbs/recarea/?recid=18012\" rel=\"nofollow\">Pacific Crest Trail #2000 -Snoquamie Pass North</a>\u00a0and <a href=\"http://www.fs.usda.gov/recarea/mbs/recarea/?recid=18014\" rel=\"nofollow\">Pacific Crest Trail Snoqualmie South.</a>\u00a0Heading North the Pacific Crest Trail enters <a href=\"http://www.fs.usda.gov/recarea/mbs/recarea/?recid=79416\" rel=\"nofollow\">Alpine Lakes Wilderness </a>and junctions with <a href=\"http://www.fs.usda.gov/recarea/mbs/recarea/?recid=17972\" rel=\"nofollow\">Commonwealth Basin Trail 1033</a>\u00a0after 2.5 miles.</p>",
+   "FacilityLatitude": 47.428217,
+   "FacilityLongitude": -121.413644,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "233273",
+   "FacilityName": "Enchantment Permit Area Advanced Lottery",
+   "FacilityTypeDescription": "Permit",
+   "FacilityDescription": "",
+   "FacilityLatitude": 47.48666,
+   "FacilityLongitude": -120.78666,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "10077825",
+   "FacilityName": "Tonga Ridge Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to:</strong> <a href=\"http://www.fs.usda.gov/recarea/mbs/recarea/?recid=17918\" rel=\"nofollow\">Tonga Ridge Trail 1058</a>\u00a0which accesses\u00a0<a href=\"http://www.fs.usda.gov/recarea/mbs/recarea/?recid=79416\" rel=\"nofollow\">Alpine Lakes Wilderness.</a></p>",
+   "FacilityLatitude": 47.67808274,
+   "FacilityLongitude": -121.263481128,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": ""
+  },
+  {
+   "FacilityID": "232074",
+   "FacilityName": "Money Creek Campground",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<h2>Overview</h2>\nSituated on the banks of the South Fork Skykomish River in Mt. Baker-Snoqualmie National Forest, Money Creek campground offers \n\nsome of the most stunning scenery in the northern Cascade Range in Washington.<br/><br/>\n\nScattered beneath a towering canopy of old-growth forest, the sites in this campground are widely spaced and several are at the \n\nriver's edge, making it an ideal setting for visitors wanting to camp in a private, rustic setting.<h2>Recreation</h2>\nIn addition to being a prime location for hiking, and fishing in summer and early fall, Money Creek offers excellent skiing and \n\nsnowshoeing in the winter months.<br/><br/> \n\nThe Mt. Baker-Snoqualmie National Forest's 1,500 miles of trails can entice any hiker to get outdoors. From smooth paths \n\nmeandering through deep quiet forests to challenging ascents up boulder-studded mountains, opportunities abound for every skill \n\nlevel.<br/><br/>\n\nNearby Barclay Creek Trail is an easier hike that follows Barclay Creek through diverse forest until reaching Barclay Lake at an \n\nelevation of 2,422 feet. Along the trail, hikers will encounter old growth trees, deer ferns, trillium, wood violets, bleeding \n\nhearts and salmon berries in season. Cedar boardwalks lead to a log bridge that crosses Barclay Creek. Once over the bridge, \n\nvisitors will arrive at the lake and can take in an outstanding view of the north wall of Baring Mountain, dramatically rising \n\n3,700 feet above the lake.<h2>Facilities</h2>\nMoney Creek campground offers standard sites, accommodating both tent and RV camping. Picnic tables, vault toilets and drinking \n\nwater are also available.<br/><br/> \n\nThe nearby Miller River/Money Creek Winter Sports Area is popular base for winter activities.<h2>Natural Features</h2>\nHemmed in by several designated wilderness areas, the Mt. Baker-Snoqualmie National Forest showcases rugged peaks, sparkling \n\nalpine lakes and old-growth forests.<br/><br/>\n\nMt. Baker, the most prominent feature of the Mt. Baker Wilderness Area, dominates the landscape on a clear day. Rising to an \n\nelevation of 10,781 feet, the active volcano from which the forest takes its name is perpetually snow-capped and mantled with an \n\nextensive network of creeping glaciers. Mt. Baker's summit, Grant Peak, is actually a 1,300-foot-deep mound of ice, which hides a \n\nmassive volcanic crater.<br/><br/>\n\nWildlife in the area include mountain goats, coyotes, pine marten and a variety of migratory birds and native fish.\n<h2>Contact Info</h2>\nFor facility specific information, please call (530) 932-0242.\n<h2>Nearby Attractions</h2>\nThe nearby Stevens Pass Historic District offers education on the area's colorful railroad and mining history. The \n\nslopes at Steven's Pass Ski Area are only a two hour drive from Money Creek campground.<br/><br/>\n\n<br/><br/> \n\nVisitors enjoy the North Cascades and Mt. Rainer National Parks, where interpretive programs and exhibits offer education about the diverse landscape and history of the area.<h2>Charges & Cancellations</h2>\n<p>Once your reservation start date has begun, neither the Recreation.gov Contact Center nor the campground manager will be able to modify your reservation.</p>\n",
+   "FacilityLatitude": 47.729089,
+   "FacilityLongitude": -121.408165,
+   "LastUpdatedDate": "2026-08-13",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "203833",
+   "FacilityName": "Leavenworth National Fish Hatchery",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "Construction of the Leavenworth National Fish Hatchery took place from 1938 to 1940 on 170 acres of Icicle Valley land, two miles south of the town of Leavenworth. The hatchery was the first fish mitigation facility built for Grand Coulee Dam. In 1998, the hatchery was placed on the National Register of Historic Places. Over the years, the Leavenworth National Fish Hatchery has raised a variety of species, including spring and summer Chinook salmon, coho salmon, steelhead, and kokanee. Since 1974, spring Chinook salmon have been the priority species raised to support sport, tribal, and commercial fisheries in the Pacific Ocean, Columbia River, and Icicle Creek.",
+   "FacilityLatitude": 47.55849838,
+   "FacilityLongitude": -120.6740036,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "70906"
+  },
+  {
+   "FacilityID": "273950",
+   "FacilityName": "Red Mountain Campground",
+   "FacilityTypeDescription": "Campground",
+   "FacilityDescription": "<p>This campground, located along Cle Elum River on Salmon La Sac road, offers 10 single campsites.</p><p><br/><a href=\"https://www.fs.usda.gov/Internet/FSE_MEDIA/fseprd762986.jpg\" rel=\"nofollow\"><img alt=\"Bear Warning\" src=\"http://www.fs.usda.gov/Internet/FSE_MEDIA/fseprd762985.png\"/> </a></p><p>[Click image for information]</p>",
+   "FacilityLatitude": 47.365881,
+   "FacilityLongitude": -121.102032,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "274067",
+   "FacilityName": "Hatchery Creek Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to:</strong> <a href=\"http://www.fs.usda.gov/recarea/okawen/recarea/?recid=58787\" rel=\"nofollow\">Hatchery Creek Trail #1577</a>\u00a0, <a href=\"www.fs.usda.gov/recarea/okawen/recreation/hiking/recarea/?recid=58641&actid=51\" rel=\"nofollow\">Badlands Trail #1576</a>, <a href=\"http://www.fs.usda.gov/recarea/okawen/recreation/hiking/recarea/?recid=58813&actid=51\" rel=\"nofollow\">Icicle Ridge Trail #1570</a>, \u00a0and <a href=\"http://www.fs.usda.gov/recarea/okawen/recarea/?recid=58817\" rel=\"nofollow\">Index Creek Trail #1572</a> within <a href=\"http://www.fs.usda.gov/recarea/okawen/recarea/?recid=79432\" rel=\"nofollow\">Alpine Lakes Wilderness</a>.\u00a0</p>",
+   "FacilityLatitude": 47.6714,
+   "FacilityLongitude": -120.755,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "16822"
+  },
+  {
+   "FacilityID": "235241",
+   "FacilityName": "Old Stevens Pass Highway (FS Road #6099)",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>Old Stevens Pass Highway is an infrequently-used, mostly paved road (rough in spots with gravel patches). Originally built\u00a0to transport fire guards to into the National Forest at Stevens Pass, the road was eventually taken over by the state and improved as a cross-Cascade highway.</p><p>The route generally follows current Highway 2, but takes more twists and turns typical of an old mountain highway. A bicycle-only bridge prevents use of this road as a through-route to motor vehicles. The end point is at US Highway 2 milepost 64.4.</p><p>Distance is 6.5 miles one way with an elevation gain of 1800 feet.</p><p>An ideal family outing with a downhill-coast ride, starting from the highpoint of the road.</p>",
+   "FacilityLatitude": 47.746018,
+   "FacilityLongitude": -121.093804,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "235399",
+   "FacilityName": "Wellington Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to:\u00a0</strong><a href=\"http://www.fs.usda.gov/recarea/mbs/recreation/recarea/?recid=17892\" rel=\"nofollow\">Iron Goat Trail 1074 Wellington</a></p><p></p><p>For information about accessible recreation opportunities in Pacific Northwest National Forests, visit http://www.fs.usda.gov/goto/r6/accessiblerecreation</p>",
+   "FacilityLatitude": 47.747194,
+   "FacilityLongitude": -121.127167,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "235246",
+   "FacilityName": "Stevens Pass Guard Station",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>Beginner snowshoers interested in learning about winter ecology of the Stevens Pass area are invited to join Trek with a Ranger, a 90-minute guided nature discovery tour along the Pacific Crest Trail, or Junior Snow Ranger for children ages 6 to 12.</p><p>\u00a0</p><p></p><p>For information about accessible recreation opportunities in Pacific Northwest National Forests, visit http://www.fs.usda.gov/goto/r6/accessiblerecreation</p><p>\u00a0</p>",
+   "FacilityLatitude": 47.74448597,
+   "FacilityLongitude": -121.09212065,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "235248",
+   "FacilityName": "Interstate 90 Mountains to Sound Greenway",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p>Travel east on Interstate 90 to Snoqualmie Pass, where a multitude of recreational possibilities await you. Don't miss downhill skiing at Snoqualmie Pass. Hike for endless miles in the awe-inspiring Alpine Lakes Wilderness.</p><p><strong>Mountains to Sound Greenway</strong><br/>Drive Interstate 90 east from Seattle to Snoqualmie Pass, stopping along the way to fish for trout in the Snoqualmie River, or meander along the Asahel Curtis Nature Trail, a one-mile walk through stately old-growth fir and cedar. Leave the freeway at milepost 47 and drive the Denny Creek Road, following the historic wagon route used by early settlers to cross Snoqualmie Pass. Fourteen trailheads access more than a 100 miles of trails ranging in difficulty from \"almost easy\" to \"punishing.\" Hike to scenic ridgetops or peaceful mountain lakes.</p><p><strong>Nature Viewing</strong><br/>Allow time to walk along the Gold Creek Pond Interpretive Trail, where mountains are often reflected in the pond, providing great photo opportunities.</p><p><strong>The Wilderness Experience</strong><br/>Snoqualmie Ranger District is responsible for the stewardship and preservation of the Clearwater Wilderness, portions of the Alpine Lakes Wilderness and the Norse Peak Wilderness. Visitors are encouraged to enjoy this wild landscape while preserving its integrity and beauty for future generations.</p><p><a href=\"http://www.fs.usda.gov/Internet/FSE_MEDIA/stelprdb5158101\" rel=\"nofollow\">Recreation Area Map</a></p><p><a href=\"http://www.byways.org/explore/byways/2228/\" rel=\"nofollow\">National Scenic Byway</a></p>",
+   "FacilityLatitude": 47.426084,
+   "FacilityLongitude": -121.605177,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  },
+  {
+   "FacilityID": "235332",
+   "FacilityName": "Lake Keechelus Trailhead",
+   "FacilityTypeDescription": "Facility",
+   "FacilityDescription": "<p><strong>Provides access to:</strong> <a href=\"http://www.traillink.com/trail/iron-horse-state-park.aspx\" rel=\"nofollow\">Washington State Iron Horse Trail</a>.</p>",
+   "FacilityLatitude": 47.384648,
+   "FacilityLongitude": -121.389878,
+   "LastUpdatedDate": "2026-02-25",
+   "ParentRecAreaID": "1118"
+  }
+ ],
+ "METADATA": {
+  "RESULTS": {
+   "CURRENT_COUNT": 50,
+   "TOTAL_COUNT": 50
+  }
+ }
+}
