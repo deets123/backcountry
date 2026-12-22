@@ -379,11 +379,29 @@ _TILE_13 = re.compile(r"1/3 Arc Second (n\d+w\d+) \d{8}$")
 ALLOWED_DEM_HOSTS = ("prd-tnm.s3.amazonaws.com",)
 
 
-def tnm_search(dataset: str, bounds: tuple, fetcher: Callable[[str], dict] = _http_json) -> list[dict]:
-    """Products from the USGS National Map API intersecting bounds (west, south, east, north)."""
+TNM_TRIES = 5  # the product search answers badly at times (an "error" body with HTTP 200, a 504): ask again
+TNM_WAITS_S = (2, 4, 8, 15)  # seconds between tries
+
+
+def tnm_search(dataset: str, bounds: tuple, fetcher: Callable[[str], dict] = _http_json, sleep=time.sleep) -> list[dict]:
+    """Products from the USGS National Map API intersecting bounds (west, south, east, north). A failed answer (no
+    "total", an "error" body, an HTTP or network error) is asked again; a real empty answer (total 0) is returned at
+    once. After TNM_TRIES failures, FetchError says USGS didn't answer: never that it has no data there."""
     params = {"datasets": dataset, "bbox": ",".join(str(b) for b in bounds), "prodFormats": "GeoTIFF",
               "max": 200, "outputFormat": "JSON"}
-    return fetcher(f"{TNM_API}?{urllib.parse.urlencode(params)}").get("items", [])
+    url = f"{TNM_API}?{urllib.parse.urlencode(params)}"
+    why = "no answer"
+    for attempt in range(TNM_TRIES):
+        try:
+            doc = fetcher(url)
+            if isinstance(doc, dict) and "total" in doc and "error" not in doc:
+                return doc.get("items") or []
+            why = str((doc or {}).get("error") or "an answer without results")[:120] if isinstance(doc, dict) else "an unexpected answer"
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as e:
+            why = str(getattr(e, "code", "") or e)[:120]
+        if attempt < TNM_TRIES - 1:
+            sleep(TNM_WAITS_S[min(attempt, len(TNM_WAITS_S) - 1)])
+    raise FetchError(f"USGS's elevation search didn't answer after {TNM_TRIES} tries ({why}). Try again in a few minutes.")
 
 
 def select_dem_items(kind: str, items: list[dict]) -> list[dict]:

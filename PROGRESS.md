@@ -1162,3 +1162,24 @@ rest move with the wording of the permits rule: with the pre-permits instruction
 "something hard" pass, "at most 9 miles a day" fails); a shorter wording of the rule also gives 34 with a different
 pair. The reviewed wording stays. The fix worth making is better examples for day-length and trip-level requests in
 the chat instructions, as its own small piece.
+
+## New laptop and a USGS search fix (2026-12-22; branch `usgs-retry`)
+
+The harness on the new laptop (Apple M5 Pro, 18 cores, 64 GB): `scripts/heavy-tests --eval` 850 passed, 1 skipped,
+1 expected failure in 53 s (141 s before); chat eval 34/41, the same seven misses, 2.2 s per answer (5.6 s before).
+
+`scripts/measure-speed --fresh` (first opens download elevation from USGS):
+
+| | Open, new | Open, before | Plan, new | Plan, before |
+|---|---|---|---|---|
+| Zion, from the Grotto | 16.6 s | 17.4 s | 19.7 s | 33.6 s |
+| Yosemite, from Bridalveil Creek | 60.3 s | 50.2 s | 5.7 s | 9.8 s |
+| Grand Canyon | 73.8 s | 95.5 s | | |
+
+Everything computed locally is about twice as fast (cutting and building the graph, the search, day planning). First
+opens are still set by the USGS download, which varies with their servers more than with this machine.
+
+**Fixed:** the first two fresh runs failed because USGS's product search answered badly 3 times in 8 (an `"error"`
+body with HTTP 200, or a 504), and the code asked once and reported "USGS has no … products": a park's first open would
+have failed on a phone the same way. `tnm_search` now asks up to 5 times with a short backoff, returns a genuinely
+empty answer (total 0) at once, and after five failures says USGS didn't answer, never that it has no data.

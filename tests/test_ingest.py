@@ -416,3 +416,40 @@ def test_load_dem_reads_blocks_from_the_file_with_the_same_values(tmp_path):
     np.testing.assert_allclose(dem.sample(lons, lats, "EPSG:4326"), full.sample(lons, lats, "EPSG:4326"), equal_nan=True)
     assert dem.resident_bytes() < total_bytes / 4, (dem.resident_bytes(), total_bytes)
     assert dem.source["cache_path"].endswith(".json") and dem.crs == full.crs
+
+
+# --- the USGS product search answers badly at times (2026-12-22: 3 of 8 identical requests failed) -----------------
+
+def test_tnm_search_retries_a_failed_answer_and_returns_the_good_one():
+    import urllib.error
+
+    from backcountry import ingest
+
+    answers = [{"error": "Expecting value: line 1 column 1 (char 0)", "showToast": True},
+               urllib.error.HTTPError("u", 504, "Gateway Timeout", {}, None),
+               {"total": 2, "items": [{"title": "a"}, {"title": "b"}]}]
+    calls, waits = [], []
+
+    def fetch(url):
+        calls.append(url)
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    items = ingest.tnm_search("D", (-1, 1, -0.5, 1.5), fetcher=fetch, sleep=waits.append)
+    assert [i["title"] for i in items] == ["a", "b"] and len(calls) == 3 and len(waits) == 2
+
+
+def test_tnm_search_returns_a_genuinely_empty_answer_at_once():
+    from backcountry import ingest
+
+    calls = []
+    assert ingest.tnm_search("D", (0, 0, 1, 1), fetcher=lambda u: calls.append(u) or {"total": 0, "items": []}, sleep=lambda s: None) == []
+    assert len(calls) == 1
+
+
+def test_tnm_search_says_usgs_did_not_answer_after_its_tries():
+    from backcountry import ingest
+
+    with pytest.raises(ingest.FetchError, match="USGS's elevation search didn't answer"):
+        ingest.tnm_search("D", (0, 0, 1, 1), fetcher=lambda u: {"error": "Expecting value"}, sleep=lambda s: None)
