@@ -222,3 +222,14 @@ def test_copied_day_hike():
 def test_summary():
     s = fr.summary(_run(_candidate()), 2)
     assert s == {"region": "dolly_sods", "kind": "loop", "length_m": 31000.0, "gain_ft": 3200.0, "days": 3}
+
+
+def test_shareable_plan_drops_notes_about_the_planners_targets():
+    plan = _candidate()["plan"] | {
+        "violations": ["Day 2: 7.5 mi is over your 6.0 mi"], "targets": [{"miles": [4, 6]}],
+        "notes": ["elevation unknown along this route, so days were split by distance only and gain is not checked",
+                  "This route can't fit your day targets: it is 19.00 mi, and they need between 4 and 6",
+                  "Designated-site mode: no known camp site (or too few) lies within 400 m"]}
+    out = fr.shareable_candidate(_candidate(plan=plan))["plan"]
+    assert out["violations"] == [] and out["targets"] == []
+    assert out["notes"] == [plan["notes"][0]]

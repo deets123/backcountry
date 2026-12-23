@@ -268,8 +268,9 @@ def _days(c: dict) -> list[dict]:
 
 def shareable_candidate(c: dict) -> dict:
     """The route option as a friend sees, downloads and copies it: everything except what was phrased against the
-    planner's own request (the suggestion, and the daily limits in the plan, which become the trip's actual
-    shortest and longest day and its biggest climb)."""
+    planner's own request: the suggestion; the plan's day targets, constraint misses and notes about them (only the
+    "elevation unknown" note stays); and its daily limits, which become the trip's actual shortest and longest
+    day and its biggest climb."""
     out = {k: v for k, v in c.items() if k != "suggestion"}
     if isinstance(c.get("plan"), dict):
         plan = dict(c["plan"])
@@ -279,6 +280,9 @@ def shareable_candidate(c: dict) -> dict:
         plan["daily_min_m"] = min(lengths) if lengths else None
         plan["daily_max_m"] = max(lengths) if lengths else None
         plan["max_gain_ft"] = max(gains) if gains else None
+        # the planner's day targets, and everything said about them, stay theirs
+        plan["violations"], plan["targets"] = [], []
+        plan["notes"] = [n for n in plan.get("notes") or [] if isinstance(n, str) and n.startswith("elevation unknown")]
         out["plan"] = plan
     return out
 
