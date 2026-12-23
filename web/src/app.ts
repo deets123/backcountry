@@ -22,6 +22,7 @@ import { bindFriends, bindFriendTrip, friendRun, openFriendTripPatch, renderFrie
 import { tripBox } from "./offline/tiles";
 import { openSearchResult, type Target } from "./panels/search";
 import { acceptUpdate, checkForUpdate, declineUpdate, reviewUpdate } from "./panels/update";
+import { layoutOf, renderTabs, showTabs } from "./panels/tabs";
 import { bindTrip, patchTrip, renderTrip } from "./panels/trip";
 import { fromRun, toRequest, type FormState } from "./request";
 import { campHereIndex, campsOf, moveCamp } from "./resplit";
@@ -43,7 +44,7 @@ const LIVE_KEYS = new Set<keyof State>(["gps", "saving"]); // updated in place i
 const BOOT_TIMEOUT_MS = 5000; // with saved trips on the phone, don't wait longer than this for the server
 const BOOT_TIMEOUT_NO_SAVED_MS = 15_000; // without them, still don't leave a blank screen for ever
 
-export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, handle: HTMLElement, storage: Storage = localStorage) {
+export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, handle: HTMLElement, tabs: HTMLElement, storage: Storage = localStorage) {
   const store: Store = createStore(loadPersisted(storage));
   persist(store, storage);
   const win = doc.defaultView;
@@ -592,13 +593,18 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   function render() {
     const s = store.get();
     const banner = s.updateReady ? `<div class="warn" id="update">A new version of the app is ready. <button class="link" id="apply-update">Reload</button></div>` : "";
+    const offline = s.offline ? `<div class="warn" id="offline-note">Offline. Saved trips still work; planning needs the server.</div>` : "";
     // What the user opened stays open when the same page is redrawn (park notices arriving, a save finishing).
     const open = s.view === shownView ? [...panel.querySelectorAll<HTMLElement>("details[data-key][open]")].map((d) => d.dataset.key) : [];
-    panel.innerHTML = banner + (renderers[s.view]?.(s) ?? "");
+    panel.innerHTML = banner + offline + (renderers[s.view]?.(s) ?? "");
     panel.querySelectorAll<HTMLDetailsElement>("details[data-key]").forEach((d) => { if (open.includes(d.dataset.key)) d.open = true; });
     binders[s.view]?.(panel);
     panel.querySelector("#apply-update")?.addEventListener("click", () => actions.applyUpdate());
     handle.parentElement!.className = `sheet sheet-${s.sheet}`;
+    doc.body.dataset.layout = layoutOf(s.view);
+    doc.body.dataset.view = s.view;
+    tabs.hidden = !showTabs(s.view);
+    tabs.innerHTML = renderTabs(s);
     if (s.view !== shownView) panel.scrollTop = 0; // a new view starts at its heading, not where the last one was scrolled
     shownView = s.view;
   }
@@ -629,6 +635,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     else if (changed.length || formChanged) render();
     if (s.finishes !== prev.finishes && s.view === "plan" && !(changed.length || formChanged)) patchFinishes(panel, s);  // in place
     if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);
+  });
+  tabs.addEventListener("click", (e) => {
+    const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]")?.dataset.tab;
+    if (tab === "saved") void actions.showSaved();
+    else if (tab === "friends") void actions.showFriends();
+    else if (tab === "explore") actions.toPlan();
   });
   // Tap cycles the sheet; a vertical drag of more than 30px on the handle moves it one step up or down.
   let dragStart: number | null = null;

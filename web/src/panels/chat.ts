@@ -29,7 +29,7 @@ export function renderChat(s: State): string {
   const off = s.offline || s.chatBusy ? " disabled" : "";
   return `<section id="chat"><h2>Ask or change</h2>
 <div id="chat-log">${s.chat.map((m, i) => messageHtml(m, i, run.run_id)).join("")}</div>
-${s.view === "trip" && s.campsM ? `<p class="note">Chat uses the engine's camps, not the ones you moved.</p>` : ""}
+${s.view === "trip" && s.campsM ? `<p class="note">Chat uses the planned camps, not the ones you moved.</p>` : ""}
 ${status}
 <div class="row"><input id="chat-input" name="chat" placeholder="e.g. make day 2 shorter, or: which day is hardest?" maxlength="1000"${off}><button class="primary" id="chat-send"${off}>Send</button></div>
 <p class="note">Answers come only from this trip's data. Changes run only when you tap Run.</p></section>`;

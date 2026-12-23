@@ -64,7 +64,7 @@ function dom(html: string): HTMLElement {
 }
 
 describe("bindFriends", () => {
-  const actions = () => ({ request: vi.fn(), accept: vi.fn(), decline: vi.fn(), cancel: vi.fn(), unfriend: vi.fn(), openFriendTrip: vi.fn(), showSaved: vi.fn() });
+  const actions = () => ({ request: vi.fn(), accept: vi.fn(), decline: vi.fn(), cancel: vi.fn(), unfriend: vi.fn(), openFriendTrip: vi.fn() });
   const s: State = { ...INITIAL, view: "friends", me, friends: { friends: [{ login: "sam@x.com" }], incoming: [], outgoing: [] },
     friendTrips: [{ trip_id: "r-2", owner: { login: "sam@x.com" }, name: "x", saved_at: "", summary: { region: "a", kind: "loop", length_m: 1, gain_ft: 1, days: 1 } }] };
 
@@ -104,7 +104,7 @@ describe("bindFriendTrip", () => {
 describe("typing an email while the lists load", () => {
   it("keeps what was typed when the view redraws, and clears it once sent", () => {
     const s: State = { ...INITIAL, view: "friends", me, friends: null };
-    const a = { request: vi.fn(), accept: vi.fn(), decline: vi.fn(), cancel: vi.fn(), unfriend: vi.fn(), openFriendTrip: vi.fn(), showSaved: vi.fn() };
+    const a = { request: vi.fn(), accept: vi.fn(), decline: vi.fn(), cancel: vi.fn(), unfriend: vi.fn(), openFriendTrip: vi.fn() };
     const root = dom(renderFriends(s));
     bindFriends(root, a, () => true);
     const input = root.querySelector<HTMLInputElement>("#friend-email")!;

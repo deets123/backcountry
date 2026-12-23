@@ -24,7 +24,7 @@ export function renderFriends(s: State): string {
   const add = `<form id="friend-form" class="row"><input type="email" id="friend-email" placeholder="Their Tailscale email" autocomplete="off" required value="${esc(draft)}">
 <button type="submit" class="primary">Add a friend</button></form>
 <p class="note">They'll see your saved trips unless you mark them private.</p>`;
-  if (!f) return `<h1>Friends</h1>${statusHtml(s)}${add}<p class="note">Loading…</p><button class="link" id="back-saved">Saved trips</button>`;
+  if (!f) return `<h1>Friends</h1>${statusHtml(s)}${add}<p class="note">Loading…</p>`;
   const incoming = f.incoming.map((p) => `<div class="card"><b>${esc(who(p))}</b> wants to be friends
 <div class="row"><button class="primary" data-accept="${esc(p.login)}">Accept</button><button class="link" data-decline="${esc(p.login)}">Decline</button></div></div>`).join("");
   const outgoing = f.outgoing.map((p) => `<li>${esc(p.login)} · waiting <button class="link" data-cancel="${esc(p.login)}">Cancel</button></li>`).join("");
@@ -36,13 +36,12 @@ export function renderFriends(s: State): string {
 ${incoming ? `<h2>Requests</h2>${incoming}` : ""}
 ${outgoing ? `<h2>Waiting for an answer</h2><ul>${outgoing}</ul>` : ""}
 <h2>Your friends</h2>${friends ? `<ul>${friends}</ul>` : `<p class="note">No friends yet. Add someone by the email they use for Tailscale.</p>`}
-<h2>Friends' trips</h2>${trips || `<p class="note">No trips from friends yet.</p>`}
-<button class="link" id="back-saved">Saved trips</button>`;
+<h2>Friends' trips</h2>${trips || `<p class="note">No trips from friends yet.</p>`}`;
 }
 
 export interface FriendsActions {
   request(login: string): void; accept(login: string): void; decline(login: string): void; cancel(login: string): void;
-  unfriend(login: string): void; openFriendTrip(owner: string, tripId: string): void; showSaved(): void;
+  unfriend(login: string): void; openFriendTrip(owner: string, tripId: string): void;
 }
 
 export function bindFriends(root: HTMLElement, actions: FriendsActions, confirm: (q: string) => boolean): void {
@@ -60,7 +59,6 @@ export function bindFriends(root: HTMLElement, actions: FriendsActions, confirm:
   each("data-cancel", (b) => actions.cancel(b.dataset.cancel!));
   each("data-unfriend", (b) => { if (confirm("Unfriend? You'll stop seeing each other's trips.")) actions.unfriend(b.dataset.unfriend!); });
   each("data-friend-trip", (b) => actions.openFriendTrip(b.dataset.owner!, b.dataset.friendTrip!));
-  root.querySelector("#back-saved")?.addEventListener("click", () => actions.showSaved());
 }
 
 /** Opening a friend's trip: only the view and the trip change. Your own run, selection and form stay as they were,

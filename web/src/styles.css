@@ -12,7 +12,7 @@
   --day-1: #F5BD16; --day-2: #F0703A; --day-3: #2F9FD8; --day-4: #7A3FB0; --day-5: #8FD9C0; --day-6: #A81E5E; --day-7: #C9C3F2;
   /* Difficulty in the planning form only (chips and the day strip's outlines) */
   --easy: #2e7d32; --moderate: #1565c0; --hard: #b34700; --strenuous: #b71c1c;
-  --sheet-w: 420px; --tabs-h: 0px; --font: "National Park", system-ui, sans-serif;
+  --sheet-w: 420px; --tabs-h: calc(62px + env(safe-area-inset-bottom)); --font: "National Park", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -25,17 +25,27 @@ a { color: var(--green); }
 
 /* The map and the panel over it */
 #map { position: fixed; inset: 0; }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; background: var(--paper); border-radius: 18px 18px 0 0; display: flex; flex-direction: column;
-  z-index: 10; transition: height .2s ease; padding-bottom: env(safe-area-inset-bottom); }
-.sheet-collapsed { height: 56px; } .sheet-half { height: 58vh; } .sheet-full { height: 92vh; }
+.sheet { position: fixed; left: 0; right: 0; bottom: var(--tabs-h); background: var(--paper); border-radius: 18px 18px 0 0; display: flex; flex-direction: column;
+  z-index: 10; transition: height .2s ease; }
+.sheet-collapsed { height: 56px; } .sheet-half { height: 56dvh; } .sheet-full { height: calc(94dvh - var(--tabs-h)); }
 .sheet-handle { width: 100%; height: 24px; background: none; border: 0; padding: 0; flex: none; cursor: pointer; touch-action: none; position: relative; }
 .sheet-handle::before { content: ""; position: absolute; left: 50%; top: 9px; width: 44px; height: 5px; margin-left: -22px; border-radius: 3px; background: #A9B6B0; }
 /* a taller place to touch than the bar looks */
 .sheet-handle::after { content: ""; position: absolute; inset: -20px 0 0; }
 .panel { overflow: auto; padding: 0 18px 18px; flex: 1; overflow-wrap: break-word; }
+/* A full page: everything above the tabs, no map behind */
+body[data-layout="page"] .sheet { top: 0; height: auto; border-radius: 0; padding-top: env(safe-area-inset-top); } body[data-layout="page"] .sheet-handle { display: none; }
+body[data-layout="page"] .panel { padding-top: 12px; }
+body:has(#tabs[hidden]) { --tabs-h: 0px; } body:has(#tabs[hidden]) .panel { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+#tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; height: var(--tabs-h); display: flex; padding: 0 8px env(safe-area-inset-bottom); background: var(--paper); border-top: 1px solid var(--line); }
+#tabs[hidden] { display: none; }
+#tabs button { flex: 1; min-height: 48px; border: 0; background: none; color: var(--soft); font-size: 13px; font-weight: 600; }
+#tabs svg { display: block; width: 24px; height: 24px; margin: 0 auto 1px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#tabs [aria-current="page"] { color: var(--green); font-weight: 700; }
 @media (min-width: 900px) {
+  #tabs { right: auto; width: var(--sheet-w); border-right: 1px solid var(--line); }
   #map { left: var(--sheet-w); }  /* the map and its controls sit beside the docked panel, never under it */
-  .sheet, .sheet-collapsed, .sheet-half, .sheet-full { inset: 0 auto 0 0; width: var(--sheet-w); height: auto; border-radius: 0; border-right: 1px solid var(--line); }
+  .sheet, .sheet-collapsed, .sheet-half, .sheet-full { inset: 0 auto var(--tabs-h) 0; width: var(--sheet-w); height: auto; border-radius: 0; border-right: 1px solid var(--line); }
   .sheet-handle { display: none; }
   .panel { padding-top: 10px; }
 }
@@ -76,7 +86,7 @@ ul.notices li:last-child { border-bottom: 0; }
 .card { border: 1.5px solid var(--line); border-radius: 18px; padding: 14px; }
 .card.selected { border-color: var(--green); background: var(--lichen); }
 .swatch { display: inline-block; width: 13px; height: 13px; border-radius: 4px; margin-right: 7px; vertical-align: -1px; }
-.saved-list .card, .panel > .card { margin: 0 0 12px; }
+.saved-list .card, .panel > .card { margin: 0 0 12px; } .saved-list h2 { margin: 0 0 4px; }
 
 /* Chat */
 .chat-msg { margin: 8px 0; padding: 11px 15px; border-radius: 20px; }
