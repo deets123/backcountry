@@ -1274,7 +1274,10 @@ Runbook: the "Friends seeing each other's trips" section of `docs/beta.md`.
   only, never emails or trip ids.
 
 **Checked**
-- Python 932 passed, 30 skipped; web 263 passed; tsc clean.
+- Python 934 passed, 30 skipped; web 269 passed; tsc clean.
+- A fresh whole-branch review found 4 Important issues, each fixed test-first: request-derived penalties, pinned camps
+  and site requests still reached friends; a delete the server missed left a trip shared; opening a friend's trip
+  replaced your own last results and form; an update could make a private trip visible.
 - Two people in Chromium on a throwaway beta server:
   - the owner planned an Acadia day hike, recorded it and sent a request;
   - the friend accepted, saw "Owner: Acadia day hike", opened "Owner's trip" and downloaded `Acadia_day_hike.gpx`;
@@ -1287,3 +1290,11 @@ Runbook: the "Friends seeing each other's trips" section of `docs/beta.md`.
 - Trips moved to newer trail data are replaced in My trips. If that replace call fails, the old entry lingers there
   until deleted.
 - The day split shown to friends is the planned one. Camps moved on the owner's phone stay on that phone.
+- Deferred minors from review:
+  - a trip saved before `/api/me` arrives is uploaded later as private (fails closed);
+  - a copy's max daily gain is the exact trip value, not widened like its miles;
+  - a one-way copy with no finish can't be updated;
+  - a hand-edited, malformed `trips.json` entry makes the lists fail;
+  - `names.json` is read on every request;
+  - copies have no per-person cap beyond the request rate limit;
+  - "Save a copy" doesn't load notices or fit the map.
