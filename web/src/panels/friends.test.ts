@@ -98,3 +98,20 @@ describe("bindFriendTrip", () => {
     expect(a.copyTrip).toHaveBeenCalled(); expect(a.showFriends).toHaveBeenCalled();
   });
 });
+
+describe("typing an email while the lists load", () => {
+  it("keeps what was typed when the view redraws, and clears it once sent", () => {
+    const s: State = { ...INITIAL, view: "friends", me, friends: null };
+    const a = { request: vi.fn(), accept: vi.fn(), decline: vi.fn(), cancel: vi.fn(), unfriend: vi.fn(), openFriendTrip: vi.fn(), showSaved: vi.fn() };
+    const root = dom(renderFriends(s));
+    bindFriends(root, a, () => true);
+    const input = root.querySelector<HTMLInputElement>("#friend-email")!;
+    input.value = "jo@x.com"; input.dispatchEvent(new Event("input"));
+    const again = dom(renderFriends({ ...s, friends: { friends: [], incoming: [], outgoing: [] } }));
+    expect(again.querySelector<HTMLInputElement>("#friend-email")!.value).toBe("jo@x.com");
+    bindFriends(again, a, () => true);
+    again.querySelector<HTMLFormElement>("#friend-form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(a.request).toHaveBeenCalledWith("jo@x.com");
+    expect(dom(renderFriends(s)).querySelector<HTMLInputElement>("#friend-email")!.value).toBe("");
+  });
+});

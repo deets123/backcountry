@@ -1245,3 +1245,45 @@ yet.
 - A process on the laptop can reach 127.0.0.1:8000 directly and claim any login. That's accepted, because it could
   read `data/` anyway.
 - A friend can tell that *someone* opened an area (it opens instantly), but not who.
+
+## Friends: see each other's saved trips (2026-12-23; branch `friends`)
+
+Design: `docs/superpowers/specs/2026-12-23-friends-design.md`. Plan: `docs/superpowers/plans/2026-12-23-friends.md`.
+Runbook: the "Friends seeing each other's trips" section of `docs/beta.md`.
+
+**Built**
+- **Friend requests** by Tailscale email (`api/friends.py`, `api/friends_routes.py`, mounted only in beta mode).
+  - Send, accept, decline, cancel and unfriend.
+  - There's no directory. A request to someone not on the beta, or one that was declined, looks the same to the
+    sender as a pending one.
+  - Limits: 20 friends, 20 requests waiting.
+- **My trips** on the server (`data/beta/trips.json`).
+  - Saving a trip on the phone records it there, visible to friends by default, with a "Visible to friends" toggle
+    on Saved trips. Deleting it on the phone removes it.
+  - A save the server missed is retried at the next start. Trips saved before this existed were uploaded once, as
+    private.
+  - Saved trips also lists trips from your other devices. Limit: 200 per person.
+- **Friends' trips:** a friend's visible trips, opened read-only.
+  - It shows that one route option (map line, days as planned, campsites and water, gaps and sources), its GPX, and
+    "Save a copy", which makes it a plan of your own marked "Copied from {name}".
+  - `shareable_candidate` leaves out what was phrased against the planner's own request: the suggestion, day targets,
+    constraint misses, notes about targets and daily limits. A copy's request is rebuilt only from the route itself.
+- **Hiding is immediate:** a private trip, a deleted trip, an unfriend or a removal from the beta all give "No trip
+  …", the same as a trip that never existed. Every `/api/runs` route is still owner-only.
+- **Display names** come from `Tailscale-User-Name` (`data/beta/names.json`). The access log has route templates
+  only, never emails or trip ids.
+
+**Checked**
+- Python 932 passed, 30 skipped; web 263 passed; tsc clean.
+- Two people in Chromium on a throwaway beta server:
+  - the owner planned an Acadia day hike, recorded it and sent a request;
+  - the friend accepted, saw "Owner: Acadia day hike", opened "Owner's trip" and downloaded `Acadia_day_hike.gpx`;
+  - the friend got a 404 on the owner's run, and "Save a copy" opened a copy marked "Copied from Owner";
+  - no policy violations.
+
+  This check found and fixed one bug: an email typed while the Friends lists loaded was wiped by the redraw.
+
+**Known gaps**
+- Trips moved to newer trail data are replaced in My trips. If that replace call fails, the old entry lingers there
+  until deleted.
+- The day split shown to friends is the planned one. Camps moved on the owner's phone stay on that phone.

@@ -256,8 +256,9 @@ notices --region <id> [--refresh]` prints what the server would show.
 The app can be shared with a few friends over Tailscale, with the laptop as the server. Each request carries the
 friend's Tailscale login, so there are no accounts or passwords. The app keeps its own allowlist in `.env`. Each
 person's trips, plans and chat are private to them, with limits per person, and changes must come from the app's own
-page. A LaunchAgent keeps the server running, from its own copy of `main`. Setup, adding and removing friends, and
-the access log: `docs/beta.md`.
+page. A LaunchAgent keeps the server running, from its own copy of `main`. People who accept each other as friends
+see each other's saved trips (that one route option, its GPX, and "Save a copy"), unless a trip is marked private.
+Setup, adding and removing friends, friends' trips and the access log: `docs/beta.md`.
 
 ## Development
 

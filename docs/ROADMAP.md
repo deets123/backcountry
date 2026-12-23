@@ -156,8 +156,10 @@ Destination: web and phones, later the app stores, with offline use of saved tri
    **Private beta** (built 2026-12-22, branch `private-beta`; `docs/superpowers/specs/2026-12-22-private-beta-design.md`):
    friends over Tailscale from the owner's laptop, each request tied to their Tailscale login. It adds an allowlist,
    private runs, plans and chat, per-person limits, cross-site and host checks, an access log, and a LaunchAgent
-   running a separate server copy (`docs/beta.md`). **Next: friends** who see each other's saved trips (mutual
-   request and accept, no directory; view, GPX and copy, never edit). The outline is in the beta design.
+   running a separate server copy (`docs/beta.md`).
+   **Friends** (built 2026-12-23, branch `friends`; `docs/superpowers/specs/2026-12-23-friends-design.md`): people
+   who accept each other see each other's saved trips: view, GPX and save a copy, never edit. Requests go by
+   Tailscale email, with no directory; trips are visible to friends by default, with a private toggle.
 5. **App-store packaging** (Capacitor), hosting, accounts.
 6. **Alerts and permit metadata** with provenance.
 

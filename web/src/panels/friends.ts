@@ -9,6 +9,9 @@ import { daysHtml, featuresHtml } from "./trip";
 
 const who = (p: Person) => p.name ?? p.login;
 
+// The email being typed: the view redraws when its lists arrive, and this keeps the text through that.
+let draft = "";
+
 function statusHtml(s: State): string {
   const status = [s.status, s.error].filter(Boolean).join(" ");
   return status ? `<p class="status${s.error ? " error" : ""}" id="status">${esc(status)}</p>` : "";
@@ -16,7 +19,7 @@ function statusHtml(s: State): string {
 
 export function renderFriends(s: State): string {
   const f = s.friends;
-  const add = `<form id="friend-form" class="row"><input type="email" id="friend-email" placeholder="Their Tailscale email" autocomplete="off" required>
+  const add = `<form id="friend-form" class="row"><input type="email" id="friend-email" placeholder="Their Tailscale email" autocomplete="off" required value="${esc(draft)}">
 <button type="submit" class="primary">Add a friend</button></form>
 <p class="note">They'll see your saved trips unless you mark them private.</p>`;
   if (!f) return `<h1>Friends</h1>${statusHtml(s)}${add}<p class="note">Loading…</p><button class="link" id="back-saved">Saved trips</button>`;
@@ -44,8 +47,10 @@ export function bindFriends(root: HTMLElement, actions: FriendsActions, confirm:
   root.querySelector<HTMLFormElement>("#friend-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const v = root.querySelector<HTMLInputElement>("#friend-email")!.value.trim();
+    draft = "";
     if (v) actions.request(v);
   });
+  root.querySelector<HTMLInputElement>("#friend-email")?.addEventListener("input", (e) => { draft = (e.target as HTMLInputElement).value; });
   const each = (attr: string, fn: (el: HTMLElement) => void) =>
     root.querySelectorAll<HTMLElement>(`[${attr}]`).forEach((b) => b.addEventListener("click", () => fn(b)));
   each("data-accept", (b) => actions.accept(b.dataset.accept!));
