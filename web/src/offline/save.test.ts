@@ -45,7 +45,7 @@ describe("saveTrip", () => {
     const progress: SaveProgress[] = [];
     const rec = await saveTrip(run, 1, "Bear Rocks Trailhead", (p) => progress.push(p), new AbortController().signal, d);
     expect(rec.complete).toBe(true); expect(rec.problems).toEqual([]);
-    expect(rec.tiles).toEqual({ cache: "trip-r1-1-20261014T120000Z", total: tiles.length, saved: tiles.length, missingByZoom: {} });
+    expect(rec.tiles).toEqual({ cache: "trip-r1-1-20261014T120000Z", total: tiles.length, saved: tiles.length, missingByZoom: {}, basemaps: ["topo", "satellite"] });
     expect(stored.get(rec.tiles.cache)!.size).toBe(tiles.length);
     expect(rec.bytes).toBe(100 * tiles.length);
     expect(rec.gpx.whole).toContain("/api/runs/r1/candidates/1.gpx"); expect(rec.gpx.days).toHaveLength(2);

@@ -15,12 +15,12 @@ const NO_PERMIT_LISTED = "Unknown. The sources we check don't say whether this t
 const matchedFirst = (list: Notice[]) => [...list.filter((n) => n.matched), ...list.filter((n) => !n.matched)];
 
 /** Every notice under its heading, this route's first. Permits is always there, even to say it's unknown. */
-export function groupsHtml(notices: Notice[] | undefined, newKeys: Set<string>, tag: "h2" | "h3" = "h2"): string {
+export function groupsHtml(notices: Notice[] | undefined, newKeys: Set<string>, tag: "h2" | "h3" = "h2", pending = false): string {
   const head = (t: string) => `<${tag}>${t}</${tag}>`;
   const groups = GROUPS.map(([title, kinds]) => {
     const mine = matchedFirst((notices ?? []).filter((n) => kinds.includes(n.kind)));
     if (mine.length) return `${head(title)}${noticesHtml(mine, newKeys)}`;
-    return title === "Permits" ? `${head(title)}<p>${NO_PERMIT_LISTED}</p>` : "";
+    return title === "Permits" ? `${head(title)}<p>${pending ? "Checking…" : NO_PERMIT_LISTED}</p>` : "";
   }).join("");
   const unknown = (notices ?? []).filter((n) => n.kind === "unknown");
   return `${groups}${head("Still unknown")}${notices ? noticesHtml(unknown) || `<p class="note">Water, trail conditions, and any permit or closure not listed here.</p>` : `<p>${NOT_CHECKED}</p>`}`;
@@ -52,7 +52,7 @@ export function renderBefore(s: State): string {
   if (!s.run || !c) return `${back}<p class="note">This trip isn't open any more.</p>`;
   return `${back}<p class="note">${esc(tripName(s.run, c))}</p>
 ${s.run.search.notices_pending ? `<p class="status" id="notices-status">Checking park notices…</p>` : ""}
-${groupsHtml(c.notices, new Set(s.noticesNew))}`;
+${groupsHtml(c.notices, new Set(s.noticesNew), "h2", !!s.run.search.notices_pending)}`;
 }
 
 export function bindBefore(root: HTMLElement, actions: { closeBefore(): void }): void {

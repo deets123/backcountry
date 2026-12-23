@@ -12,12 +12,15 @@ describe("basemaps", () => {
   it("builds a style with one visible raster layer", () => {
     const style = baseStyle("satellite");
     const layers = style.layers as { id: string; layout?: { visibility?: string } }[];
-    expect(layers.map((l) => l.id).sort()).toEqual(["base-hybrid", "base-satellite", "base-topo"]);
+    expect(layers.map((l) => l.id).sort()).toEqual(["base-satellite", "base-topo"]);
     expect(layers.find((l) => l.id === "base-satellite")?.layout?.visibility).toBe("visible");
     expect(layers.find((l) => l.id === "base-topo")?.layout?.visibility).toBe("none");
     const src = (style.sources as Record<string, { maxzoom?: number; attribution?: string }>)["topo"];
     expect(src?.maxzoom).toBe(16);
     expect(src?.attribution).toBe(ATTRIBUTION);
+  });
+  it("never asks for the layer USGS retired on November 16, 2026", () => {
+    expect(JSON.stringify(BASEMAPS)).not.toContain("ImageryTopo");
   });
   it("cycles candidate colors", () => {
     expect(candidateColor(1)).toBe("#d32f2f");

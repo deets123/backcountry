@@ -42,10 +42,12 @@ describe("store", () => {
     const storage = new MemoryStorage();
     storage.setItem("backcountry.v1", JSON.stringify({ region: "dolly_sods", basemap: "topo" }));
     const s = createStore(loadPersisted(storage));
-    expect(s.get().basemap).toBe("hybrid");
+    expect(s.get().basemap).toBe("satellite");
     expect(s.get().region).toBe("dolly_sods");
     persist(s, storage);
     s.set({ basemap: "topo" });
     expect(loadPersisted(storage).basemap).toBe("topo");
+    storage.setItem("backcountry.v1", JSON.stringify({ look: 2, basemap: "hybrid" }));  // USGS retired that layer in November 2026
+    expect(loadPersisted(storage).basemap).toBeUndefined();
   });
 });

@@ -6,7 +6,7 @@ import type { SaveProgress } from "./offline/save";
 import type { TripUpdate } from "./panels/update";
 
 export type View = "plan" | "compare" | "trip" | "before" | "saved" | "friends" | "friend-trip";
-export type Basemap = "topo" | "hybrid" | "satellite";
+export type Basemap = "topo" | "satellite";
 export type Gps = { mode: "off" } | { mode: "waiting" } | { mode: "on"; fix: Fix; where: Where | null } | { mode: "error"; message: string };
 
 export interface State {
@@ -48,7 +48,7 @@ export interface State {
 
 export const INITIAL: State = {
   regions: [], region: null, trailheads: [], form: DEFAULT_FORM, run: null, selected: 1, view: "plan", status: "",
-  error: null, busy: false, basemap: "hybrid", sheet: "half",
+  error: null, busy: false, basemap: "satellite", sheet: "half",
   saved: [], savedId: null, campsM: null, gps: { mode: "off" }, saving: null, tilesMissing: false, junctions: false, offline: false, updateReady: false, mapNote: null,
   chat: [], chatBusy: false, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
@@ -93,7 +93,7 @@ export function loadPersisted(storage: Storage = localStorage): Partial<State> {
     const out: Partial<State> = {};
     if (typeof saved.region === "string") out.region = saved.region;
     if (saved.form && typeof saved.form === "object") out.form = { ...DEFAULT_FORM, ...saved.form };
-    if (saved.look === LOOK && (saved.basemap === "topo" || saved.basemap === "hybrid" || saved.basemap === "satellite")) out.basemap = saved.basemap;
+    if (saved.look === LOOK && (saved.basemap === "topo" || saved.basemap === "satellite")) out.basemap = saved.basemap;
     return out;
   } catch { return {}; }
 }

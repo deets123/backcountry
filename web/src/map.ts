@@ -26,6 +26,8 @@ export interface TripMap {
   setTrip(c: Candidate | null, popupHtml?: (f: RouteFeature) => string): void;
   setJunctions(c: Candidate | null, show: boolean): void;
   setPosition(fix: Fix | null): void;
+  /** Start points show while planning and are hidden on a trip's map. */
+  showStarts(show: boolean): void;
   setCampDrag(onDrop: ((index: number, lon: number, lat: number) => void) | null): void;
   onMove(fn: (view: Box, zoom: number) => void): void;
   project(lon: number, lat: number): [number, number];
@@ -34,6 +36,7 @@ export interface TripMap {
 
 const INK = "#14251F", OTHER_DAY = "#B9C4BF";
 
+const CREDIT_MS = 6000;
 const DRAG_MIN_PX = 12;  // a camp marker moved less than this on screen snaps back: a touch that wobbled
 
 function removeAll(map: MLMap, prefix: string) {
@@ -60,6 +63,12 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
     map.addControl({ onAdd: () => wrap, onRemove: () => wrap.remove() }, "top-left");
   }
   map.addControl(new maplibregl.AttributionControl(), "top-left");  // top-left: never under the bottom sheet
+  // On a phone the credit is shown in full first, then folds into its (i) button so the map can be seen.
+  setTimeout(() => {
+    const credit = container.querySelector(".maplibregl-ctrl-attrib.maplibregl-compact");
+    credit?.classList.remove("maplibregl-compact-show");
+    credit?.removeAttribute("open");
+  }, CREDIT_MS);
   const ready = new Promise<void>((resolve) => map.once("load", () => resolve()));
   const thMarkers: maplibregl.Marker[] = [];
   const destMarkers: maplibregl.Marker[] = [];
@@ -74,6 +83,7 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
   let trip: { c: Candidate; popupHtml?: (f: RouteFeature) => string } | null = null;
   let day: number | null = null;
   let inset = 0;
+  let startsShown = true;
   const padding = () => ({ top: 60, left: 36, right: 36, bottom: 36 + inset });
   const lineColor = (): ExpressionSpecification => (day === null ? ["get", "color"] : ["case", ["==", ["get", "day"], day], ["get", "color"], OTHER_DAY]);
   let campDrop: ((index: number, lon: number, lat: number) => void) | null = null;
@@ -138,10 +148,12 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
         removeAll(map, TRAILS);
         if (!fc) return;
         map.addSource(TRAILS, { type: "geojson", data: fc });
+        // under the route: the trails can arrive after a trip opened from its address
+        const above = [`${CANDS}-dim`, `${TRIP}-casing`].find((l) => map.getLayer(l));
         map.addLayer({ id: `${TRAILS}-road`, type: "line", source: TRAILS, filter: ["==", ["get", "is_road"], true],
-          paint: { "line-color": "#6d4c41", "line-width": 1.5, "line-dasharray": [3, 2], "line-opacity": 0.7 } });
+          paint: { "line-color": "#6d4c41", "line-width": 1.5, "line-dasharray": [3, 2], "line-opacity": 0.7 } }, above);
         map.addLayer({ id: `${TRAILS}-trail`, type: "line", source: TRAILS, filter: ["==", ["get", "is_road"], false],
-          paint: { "line-color": "#5d4037", "line-width": 1.5, "line-opacity": 0.8 } });
+          paint: { "line-color": "#5d4037", "line-width": 1.5, "line-opacity": 0.8 } }, above);
       });
     },
     setDestination(d) {
@@ -162,12 +174,20 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
           const el = badge("TH", INK, `${th.name ?? th.id}${th.verified ? "" : " (unverified)"}`, () => onPick(th));
           thMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([th.lon!, th.lat!]).addTo(map));
         }
+        api.showStarts(startsShown);
         starts = usable.filter((t) => t.source !== "yaml");
         if (!starts.length) return;
         map.addSource(STARTS, { type: "geojson", data: { type: "FeatureCollection", features: starts.map((th, i) => ({
           type: "Feature", geometry: { type: "Point", coordinates: [th.lon!, th.lat!] }, properties: { i, name: th.name ?? th.id } })) } });
-        map.addLayer({ id: `${STARTS}-dots`, type: "circle", source: STARTS, paint: {
+        map.addLayer({ id: `${STARTS}-dots`, type: "circle", source: STARTS, layout: { visibility: startsShown ? "visible" : "none" }, paint: {
           "circle-radius": 5, "circle-color": "#78909c", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+      });
+    },
+    showStarts(show) {
+      startsShown = show;
+      ready.then(() => {
+        for (const m of thMarkers) m.getElement().style.display = show ? "" : "none";
+        if (map.getLayer(`${STARTS}-dots`)) map.setLayoutProperty(`${STARTS}-dots`, "visibility", show ? "visible" : "none");
       });
     },
     onMapTap(fn) { tapHandler = fn; },

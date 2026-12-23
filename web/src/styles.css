@@ -133,9 +133,9 @@ ul.notices li:last-child { border-bottom: 0; }
 .day { padding-bottom: 14px; } .day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin-top: 12px; } .day-head h2 { margin: 0; }
 .profile { width: 100%; height: 84px; display: block; margin-top: 8px; } .profile .you { stroke: var(--ink); stroke-width: 3; vector-effect: non-scaling-stroke; }
 .height { margin: 4px 0 0; }
-details > summary { min-height: 44px; padding: 10px 0; font-weight: 600; }
+.panel details > summary { min-height: 44px; padding: 10px 0; font-weight: 600; }
 .stops { list-style: none; margin: 8px 0; padding: 0; } .stops > li { border-bottom: 1px solid var(--line); }
-.stop { display: grid; grid-template-columns: 66px 1fr; min-height: 44px; padding: 10px 0; font-weight: 400; list-style: none; } .stop::-webkit-details-marker { display: none; }
+.panel .stop { display: grid; grid-template-columns: 66px 1fr; min-height: 44px; padding: 10px 0; font-weight: 400; list-style: none; } .stop::-webkit-details-marker { display: none; }
 .stop .mi { font-size: 14px; line-height: 23px; color: var(--soft); } .stop .note { display: block; }
 .stop-camp .stop, .stop-end .stop { font-weight: 700; } .stop-camp .note { font-weight: 400; }
 summary.stop > span:last-child { text-decoration: underline; text-decoration-color: #A9B6B0; text-underline-offset: 4px; }

@@ -41,6 +41,7 @@ describe("the Before you go page", () => {
   it("says it is checking while the park's notices are pending", () => {
     const s = state([unknown]); s.run!.search.notices_pending = true;
     expect(renderBefore(s)).toContain("Checking park notices…");
+    expect(text(renderBefore(s))).not.toContain("don't say whether this trip needs one");  // not known yet: the sources haven't answered
   });
   it("goes back to the trip", () => {
     const root = dom(renderBefore(state([unknown]))), closeBefore = vi.fn();

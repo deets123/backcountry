@@ -4,8 +4,7 @@ import type { Basemap } from "./store";
 const USGS = "https://basemap.nationalmap.gov/arcgis/rest/services";
 export const BASEMAPS: Record<Basemap, { name: string; url: string }> = {
   topo: { name: "USGS Topo", url: `${USGS}/USGSTopo/MapServer/tile/{z}/{y}/{x}` },
-  hybrid: { name: "USGS Imagery + Topo", url: `${USGS}/USGSImageryTopo/MapServer/tile/{z}/{y}/{x}` },
-  satellite: { name: "USGS Imagery (satellite)", url: `${USGS}/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}` },
+  satellite: { name: "USGS Aerial", url: `${USGS}/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}` },
 };
 export const ATTRIBUTION = "Base map: USGS The National Map | Trail data © OpenStreetMap contributors, ODbL";
 export const CANDIDATE_COLORS = ["#d32f2f", "#1976d2", "#388e3c", "#f57c00", "#7b1fa2"];

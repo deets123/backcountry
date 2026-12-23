@@ -93,7 +93,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     const s = store.get();
     const rec = s.savedId ? s.saved.find((t) => t.id === s.savedId) : undefined;
     const offline = s.offline || win?.navigator.onLine === false;
-    const note = rec && lastView && onTrip(s.view) && offline ? coverageNote(rec.box, lastView.view, lastView.zoom, s.basemap) : null;
+    const note = rec && lastView && onTrip(s.view) && offline ? coverageNote(rec.box, lastView.view, lastView.zoom, s.basemap, rec.tiles.basemaps ?? ["topo"]) : null;
     if (note !== s.mapNote) store.set({ mapNote: note });
   }
 
@@ -635,6 +635,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   }
   function syncMap(s: State) {
     map?.setDay(s.day);
+    map?.showStarts(!onTrip(s.view) && s.view !== "friend-trip");
     if (s.view === "friend-trip") {  // drawn from the friend's trip, never from your own run
       map?.clearCandidates(); map?.setJunctions(null, false); map?.setCampDrag(null); map?.setTrip(tripOnMap(s), evidenceHtml);
       return;

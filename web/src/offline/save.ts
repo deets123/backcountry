@@ -4,7 +4,7 @@
 import { getTrails, gpxUrl } from "../api";
 import type { Run, TrailFeatureCollection } from "../types";
 import { getTrip, putTrip, type SavedTrip } from "./db";
-import { tileList, tripBox, type Box, type Tile } from "./tiles";
+import { SAVED_BASEMAPS, tileList, tripBox, type Box, type Tile } from "./tiles";
 
 export const CONCURRENCY = 4;
 export interface SaveProgress { done: number; total: number; failed: number }
@@ -108,7 +108,7 @@ export async function saveTrip(run: Run, n: number, startName: string, onProgres
     const persisted = await deps.persist().catch(() => false);
     const rec: SavedTrip = {
       id: tripId(run, n), savedAt: deps.now().toISOString(), startName, run, index: n, campsM,
-      gpx: { whole, days }, trails, box, tiles: { cache: cacheName, total: tiles.length, saved, missingByZoom: missing },
+      gpx: { whole, days }, trails, box, tiles: { cache: cacheName, total: tiles.length, saved, missingByZoom: missing, basemaps: SAVED_BASEMAPS },
       bytes, persisted, complete: problems.length === 0, problems,
     };
     await putTrip(rec);

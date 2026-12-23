@@ -1298,3 +1298,39 @@ Runbook: the "Friends seeing each other's trips" section of `docs/beta.md`.
   - `names.json` is read on every request;
   - copies have no per-person cap beyond the request rate limit;
   - "Save a copy" doesn't load notices or fit the map.
+
+## Redesign milestone 1: look, tabs, addresses and the trip page (2026-12-23; branch `redesign-web`)
+
+Design: `docs/superpowers/specs/2026-12-23-redesign-design.md`. Plan:
+`docs/superpowers/plans/2026-12-23-redesign-m1-trip-pages.md`. Only the web app changed; the server is the same.
+
+**Built**
+- **The Aerial look:** USGS aerial imagery by default, the National Park typeface (self-hosted, OFL), one color per day.
+- **The trip page:** the trip's name from its trails, miles, climbing and difficulty, then a button for each day. Picking a
+  day zooms the map to it, greys the rest and lists its stops by mile. Campsites within half a mile share a line, and
+  each stop opens to its evidence.
+- **Before you go** is its own page, grouped, and always says when a permit is unknown. Closures and permits on the route
+  itself also show on the trip page.
+- **Tabs** (Explore, Saved, Friends in the beta) and full pages for Saved and Friends.
+- **Addresses:** every page has one, so reload, the phone's back button and scroll position work, offline too for saved trips.
+- Results show trips by name. "Candidate", "penalty" and "waypoint pairs" are gone from the app.
+
+**Found while checking: USGS retired the "Imagery + Topo" map on November 16, 2026.** Every tile is a 404. The app now uses
+plain aerial imagery and saves that with each trip, next to Topo. Until this branch is merged, the running beta shows a blank map
+for that layer, and trips saved with it are marked incomplete. **Still to fix:** `src/backcountry/export.py` uses the
+retired layer for the command line's HTML preview maps.
+
+**Checked**
+- Web 379 unit tests and 18 browser tests passed; Python 937 passed, 30 skipped (unchanged code).
+- Real trips from Dolly Sods, Zion and Shenandoah opened from their addresses on this server, at phone and desktop sizes, with no
+  page errors. Zion's current closure of the road to the West Rim Trailhead showed on the trip page.
+
+**Interim, on purpose**
+- No Stats tab (milestone 5) and no Start hike (milestone 2): "Show my location" and "Camp here" are still on the trip page.
+- Explore is today's planning form, restyled. The feed is milestone 4. Chat keeps its place at the end of a page until milestone 3.
+
+**Known gaps**
+- Not checked on a real phone yet.
+- Trips saved before this need saving again to get aerial imagery offline; until then they have Topo.
+- Before you go lists every permit Recreation.gov has for a park, including canyoneering ones that don't concern the trip. The ones
+  about the route come first.

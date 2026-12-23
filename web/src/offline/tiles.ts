@@ -8,11 +8,11 @@ export type Box = [number, number, number, number]; // west, south, east, north
 export interface Tile { url: string; z: number; basemap: Basemap }
 
 export const ZOOMS = [12, 13, 14, 15, 16];
-export const SAVED_BASEMAPS: Basemap[] = ["topo", "hybrid"];
+export const SAVED_BASEMAPS: Basemap[] = ["topo", "satellite"];
 export const MARGIN_M = 805; // 0.5 mi
 const M_PER_DEG = 111195.08;
 // Average tile sizes measured on Dolly Sods at z12-16 (2026-10-14); only used for the "about" estimate.
-const BYTES_PER_TILE: Record<Basemap, number> = { topo: 10_000, hybrid: 31_000, satellite: 31_000 };
+const BYTES_PER_TILE: Record<Basemap, number> = { topo: 10_000, satellite: 31_000 };
 
 export function tripBox(c: Candidate, marginM = MARGIN_M): Box | null {
   const co = c.geometry.coordinates;
@@ -54,8 +54,8 @@ export function megabytes(bytes: number): string {
 
 /** What a saved trip's map can't show in this view, judged from the tiles that were saved. MapLibre draws
  * 256 px raster tiles at tile zoom round(zoom + 1), and above the highest saved zoom it stretches those. */
-export function coverageNote(box: Box, view: Box, zoom: number, basemap: Basemap): string | null {
-  if (!SAVED_BASEMAPS.includes(basemap)) return "Satellite imagery isn't saved for offline use: switch the base map to USGS Topo or Imagery + Topo.";
+export function coverageNote(box: Box, view: Box, zoom: number, basemap: Basemap, saved: Basemap[] = SAVED_BASEMAPS): string | null {
+  if (!saved.includes(basemap)) return "Aerial imagery isn't saved with this trip: switch the base map to USGS Topo, or save the trip again when online.";
   const tz = Math.round(zoom + 1);
   if (tz < ZOOMS[0]!) return "Map not saved at this zoom: zoom in to see the saved map.";
   const z = Math.min(tz, ZOOMS[ZOOMS.length - 1]!);

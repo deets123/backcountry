@@ -1,12 +1,15 @@
 // Saved trips in IndexedDB (the browser's on-device database), written without a library.
 // Tiles live in Cache Storage under `trip-<id>`; this record says which cache is the trip's.
 import type { Run, TrailFeatureCollection } from "../types";
+import type { Basemap } from "../store";
 import type { Box } from "./tiles";
 
 export interface SavedTrip {
   id: string; savedAt: string; startName: string; run: Run; index: number; campsM: number[] | null;
   gpx: { whole: string | null; days: (string | null)[] }; trails: TrailFeatureCollection; box: Box;
-  tiles: { cache: string; total: number; saved: number; missingByZoom: Record<string, number> };
+  /** `basemaps`: which maps were saved. Missing on trips saved before the redesign, which hold Topo and a layer USGS
+   * has since retired. */
+  tiles: { cache: string; total: number; saved: number; missingByZoom: Record<string, number>; basemaps?: Basemap[] };
   bytes: number; persisted: boolean; complete: boolean; problems: string[];
   /** When levels were last fetched for a trip saved before they existed (offline/levels.ts); new saves carry them. */
   levelsRefreshedAt?: string;
