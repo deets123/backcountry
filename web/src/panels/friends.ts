@@ -6,6 +6,7 @@ import type { State } from "../store";
 import { currentCandidate } from "../selectors";
 import type { Candidate, FriendTripView, Person, Run } from "../types";
 import { esc, kindName, knownGapsHtml } from "./common";
+import { noticesHtml } from "./notices";
 import { daysHtml, featuresHtml } from "./trip";
 
 const who = (p: Person) => p.name ?? p.login;
@@ -98,6 +99,7 @@ export function renderFriendTrip(s: State): string {
 <p><b>${esc(v.name)}</b>: ${esc(kindName(c.kind))}, ${miles(c.length_m)}${c.gain_ft == null ? "" : `, +${feet(c.gain_ft)}`}</p>
 ${statusHtml(s)}
 <div class="row"><button class="primary" id="copy-trip">Save a copy</button><button class="link" id="back-friends">Friends</button></div>
+<h2>Before you go</h2>${c.notices ? noticesHtml(c.notices) : `<p class="note">Permits and closures weren't checked when this trip was planned.</p>`}
 <h2>Days</h2><p class="note">Day split as planned.</p>${daysHtml(c, false)}
 <h2>Campsites and water along the route</h2>${featuresHtml(c)}
 <h2>Files</h2>${downloads(v)}

@@ -129,3 +129,15 @@ describe("opening a friend's trip leaves your own plans alone", () => {
     expect(tripOnMap({ ...s, view: "compare" })).toBeNull();
   });
 });
+
+describe("a friend's trip shows its notices", () => {
+  it("lists the permits and closures that came with the route", () => {
+    const notices = [{ kind: "closure", text: "Trail closed for <repairs>", source: "nps", matched: true, applies_to: "Bear Trail", links: [] },
+      { kind: "unknown", text: "Other permits: unknown", source: "", matched: false, applies_to: null, links: [] }];
+    const html = renderFriendTrip({ ...INITIAL, view: "friend-trip", me, friendTrip: view({ candidate: cand({ notices } as unknown as Partial<Candidate>) }) });
+    expect(html).toContain("Before you go"); expect(html).toContain("Trail closed for &lt;repairs&gt;"); expect(html).toContain("Other permits: unknown");
+  });
+  it("says when notices weren't checked", () => {
+    expect(renderFriendTrip({ ...INITIAL, view: "friend-trip", me, friendTrip: view() })).toContain("Permits and closures weren't checked");
+  });
+});

@@ -89,3 +89,15 @@ describe("who sees a trip after it's updated to newer data", () => {
     expect(visibleAfterUpdate([], "old-1")).toBe(false);
   });
 });
+
+describe("a private trip whose update didn't reach the server", () => {
+  it("is retried as private, not with the server's default", async () => {
+    const down = deps({ put: vi.fn(async () => { throw new Error("offline"); }) });
+    await recordReplace("old-1", trip("new-1"), down.d, false);
+    const pending = down.stored.at(-1)!;
+    expect(pending.server).toBe("pending");
+    const up = deps({ listTrips: vi.fn(async () => [pending]) });
+    await syncOnStart(up.d);
+    expect(up.d.put).toHaveBeenCalledWith("new-1", { name: "Start new-1", visible: false });
+  });
+});

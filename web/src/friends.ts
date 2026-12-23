@@ -34,7 +34,11 @@ async function send(rec: SavedTrip, deps: SyncDeps, visible?: boolean): Promise<
 
 /** After a save on this phone: tell the server (new trips are visible to friends unless `visible` says otherwise). */
 export async function recordSave(rec: SavedTrip, deps: SyncDeps, visible?: boolean): Promise<SavedTrip> {
-  const out: SavedTrip = { ...rec, server: (await send(rec, deps, visible)) ? "done" : "pending" };
+  const sent = await send(rec, deps, visible);
+  const { serverVisible: _old, ...rest } = rec;
+  // a retry must ask for the same visibility: a private trip's update is never re-sent as the default (visible)
+  const out: SavedTrip = sent ? { ...rest, server: "done" }
+    : { ...rest, server: "pending", ...(visible === undefined ? {} : { serverVisible: visible }) };
   await deps.putTrip(out);
   return out;
 }
@@ -69,8 +73,9 @@ export async function syncOnStart(deps: SyncDeps): Promise<number> {
   let sent = 0;
   for (const rec of await deps.listTrips()) {
     if (rec.server === "done") continue;
-    if (await send(rec, deps, rec.server === undefined ? false : undefined)) {
-      await deps.putTrip({ ...rec, server: "done" });
+    if (await send(rec, deps, rec.server === undefined ? false : rec.serverVisible)) {
+      const { serverVisible: _v, ...rest } = rec;
+      await deps.putTrip({ ...rest, server: "done" });
       sent++;
     }
   }

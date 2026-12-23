@@ -15,6 +15,8 @@ export interface SavedTrip {
   /** Private beta: whether "My trips" on the server has this trip ("pending" = not yet; retried when online).
    * Missing on trips saved before friends existed: uploaded once, as private. */
   server?: "done" | "pending";
+  /** With "pending": who should see it, when that was chosen (a private trip's update); sent with the retry. */
+  serverVisible?: boolean;
 }
 
 const DB = "backcountry", STORE = "trips", VERSION = 1;
