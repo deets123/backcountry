@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
-import { recordDelete, recordReplace, recordSave, syncOnStart, visibleAfterUpdate, type SyncDeps } from "./friends";
+import { initBeta, recordDelete, recordReplace, recordSave, syncOnStart, visibleAfterUpdate, type SyncDeps } from "./friends";
 import type { SavedTrip } from "./offline/db";
 
 const trip = (id: string, server?: "done" | "pending"): SavedTrip =>
@@ -12,6 +12,7 @@ function deps(over: Partial<SyncDeps> = {}) {
   const d: SyncDeps = {
     put: vi.fn(async () => ({})), del: vi.fn(async () => ({ ok: true })),
     putTrip: vi.fn(async (r: SavedTrip) => { stored.push(r); }), listTrips: vi.fn(async () => []),
+    getTrip: vi.fn(async (id: string) => trip(id)),
     deletes: { list: () => [...gone], add: (id: string) => { gone.add(id); }, remove: (id: string) => { gone.delete(id); } }, ...over,
   };
   return { d, stored, gone };
@@ -108,5 +109,32 @@ describe("a trip deleted offline, then saved again", () => {
     d.deletes.add("r-1");
     await recordSave(trip("r-1"), d);
     expect(gone.has("r-1")).toBe(false);
+  });
+});
+
+describe("start-up sync while the trip changes", () => {
+  it("marks the trip as it is now, keeping changes made during the upload", async () => {
+    const now = { ...trip("p-1", "pending"), campsM: [1200] } as SavedTrip;
+    const { d, stored } = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]), getTrip: vi.fn(async () => now) });
+    await syncOnStart(d);
+    expect(stored).toEqual([{ ...now, server: "done" }]);
+  });
+  it("doesn't bring back a trip deleted during the upload", async () => {
+    const { d, stored } = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]), getTrip: vi.fn(async () => undefined) });
+    await syncOnStart(d);
+    expect(stored).toEqual([]);
+  });
+});
+
+describe("starting the friends side once the server answers", () => {
+  it("learns who is signed in and syncs, in beta mode only", async () => {
+    const { d } = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]) });
+    const seen: unknown[] = [];
+    const after = vi.fn(async () => {});
+    await initBeta({ getMe: async () => ({ beta: true, login: "a@x.com", name: null }), setMe: (m) => seen.push(m), sync: d, after });
+    expect(seen).toHaveLength(1); expect(d.put).toHaveBeenCalled(); expect(after).toHaveBeenCalledWith(1);
+    const off = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]) });
+    await initBeta({ getMe: async () => ({ beta: false, login: null, name: null }), setMe: () => {}, sync: off.d, after });
+    expect(off.d.put).not.toHaveBeenCalled();
   });
 });

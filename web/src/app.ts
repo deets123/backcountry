@@ -3,7 +3,7 @@ import { acceptFriend, ApiError, areaStatus, cancelPlan, cancelRequest, chat, co
   openArea, search, startPlan, updateCheck, updateTrip } from "./api";
 import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
-import { recordDelete, recordReplace, recordSave, storedDeletes, syncOnStart, visibleAfterUpdate, type SyncDeps } from "./friends";
+import { initBeta, recordDelete, recordReplace, recordSave, storedDeletes, visibleAfterUpdate, type SyncDeps } from "./friends";
 import { locate, type Fix } from "./gps";
 import { createMap, type TripMap } from "./map";
 import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
@@ -58,7 +58,13 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let lastTarget: Target | null = null;  // the last area opened, for "Try again"
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
 
-  const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips, deletes: storedDeletes(storage) };
+  const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips, getTrip, deletes: storedDeletes(storage) };
+
+  /** Who is signed in and, in beta mode, the start-up sync: when the server first answers, at boot or later. */
+  function startBeta() {
+    initBeta({ getMe, setMe: (me) => store.set({ me }), sync, after: async (sent) => { if (sent) await refreshSaved(); await refreshMyTrips(); } })
+      .catch(() => { /* the note stays hidden */ });
+  }
   const inBeta = () => store.get().me?.beta === true;
 
   /** Private beta: the server's list of my trips (for the visible-to-friends toggles and other devices' trips). */
@@ -630,12 +636,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const { regions, recent_areas: recentAreas } = await getRegions(hasSaved ? BOOT_TIMEOUT_MS : BOOT_TIMEOUT_NO_SAVED_MS);
       store.set({ regions, recentAreas, offline: false, status: "" });
       void refreshTripLevels();
-      getMe().then(async (me) => {
-        store.set({ me });
-        if (!me.beta) return;
-        if (await syncOnStart(sync)) await refreshSaved();
-        await refreshMyTrips();
-      }).catch(() => { /* the note stays hidden */ });
+      startBeta();
       const saved = store.get().region;
       const known = (id: string) => regions.some((r) => r.id === id) || recentAreas.some((r) => r.id === id);
       const id = saved && known(saved) ? saved : regions[0]?.id;
@@ -646,7 +647,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (unreachable && hasSaved) {
         store.set({ offline: true, view: "saved", status: "", error: null });
         // If the server answers later (slow signal), planning comes back without leaving the saved trips.
-        getRegions().then(({ regions, recent_areas: recentAreas }) => { store.set({ regions, recentAreas, offline: false }); void refreshTripLevels(); })
+        getRegions().then(({ regions, recent_areas: recentAreas }) => { store.set({ regions, recentAreas, offline: false }); void refreshTripLevels(); startBeta(); })
           .catch(() => { /* still offline */ });
       }
       else store.set({ offline: unreachable, status: "", error: (e as Error).message, canRetryOpen: true });  // Try again re-connects

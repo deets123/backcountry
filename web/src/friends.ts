@@ -3,13 +3,15 @@
 // tried again next time the app starts online; a trip saved before friends existed is uploaded once, as private.
 import { ApiError } from "./api";
 import type { SavedTrip } from "./offline/db";
-import type { MyTrip } from "./types";
+import type { Me, MyTrip } from "./types";
 
 export interface SyncDeps {
   put: (tripId: string, body: { name: string; visible?: boolean }) => Promise<unknown>;
   del: (tripId: string) => Promise<unknown>;
   putTrip: (rec: SavedTrip) => Promise<void>;
   listTrips: () => Promise<SavedTrip[]>;
+  /** The trip as stored now (a start-up upload marks that, not the list it started from). */
+  getTrip: (id: string) => Promise<SavedTrip | undefined>;
   /** Trips deleted on this phone that the server hasn't heard about yet (kept on the phone, sent at next start). */
   deletes: { list(): string[]; add(id: string): void; remove(id: string): void };
 }
@@ -75,7 +77,9 @@ export async function syncOnStart(deps: SyncDeps): Promise<number> {
   for (const rec of await deps.listTrips()) {
     if (rec.server === "done") continue;
     if (await send(rec, deps, rec.server === undefined ? false : rec.serverVisible)) {
-      const { serverVisible: _v, ...rest } = rec;
+      const now = await deps.getTrip(rec.id);  // changed or deleted while the upload was in flight?
+      if (!now) { await recordDelete(rec.id, deps); continue; }  // deleted: it mustn't stay shared, or come back here
+      const { serverVisible: _v, ...rest } = now;
       await deps.putTrip({ ...rest, server: "done" });
       sent++;
     }
@@ -87,4 +91,14 @@ export async function syncOnStart(deps: SyncDeps): Promise<number> {
  * (the server's list hadn't loaded), so a private trip is never shared by an update. */
 export function visibleAfterUpdate(myTrips: MyTrip[] | null, oldId: string): boolean {
   return myTrips?.find((t) => t.trip_id === oldId)?.visible ?? false;
+}
+
+/** Once the server answers (at start, or later after an offline start): who is signed in, and in beta mode the
+ * start-up sync. `after` gets how many trips were sent (the caller refreshes its lists). */
+export async function initBeta(deps: { getMe: () => Promise<Me>; setMe: (me: Me) => void; sync: SyncDeps;
+  after: (sent: number) => Promise<void> }): Promise<void> {
+  const me = await deps.getMe();
+  deps.setMe(me);
+  if (!me.beta) return;
+  await deps.after(await syncOnStart(deps.sync));
 }
