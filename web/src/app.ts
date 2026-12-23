@@ -37,7 +37,7 @@ const DRAG_SNAP_M = 150; // a dropped camp must land this close to the route lin
 const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", "selected", "trailheads", "regions", "recentAreas",
   "saved", "savedId", "campsM", "gps", "saving", "offline", "updateReady", "mapNote", "tilesMissing", "junctions",
   "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination",
-  "me", "myTrips", "friends", "friendTrips", "friendTrip"];
+  "me", "myTrips", "friends", "friendTrips", "friendTrip", "day"];
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving"]); // updated in place in the trip view (patchTrip)
 const BOOT_TIMEOUT_MS = 5000; // with saved trips on the phone, don't wait longer than this for the server
 const BOOT_TIMEOUT_NO_SAVED_MS = 15_000; // without them, still don't leave a blank screen for ever
@@ -288,12 +288,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         const run = await runPlanJob({
           startPlan, getPlan, cancelPlan, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
           // the first trips found: shown while the search goes on (status stays busy; not saved)
-          onPartial: (partial) => store.set({ run: partial, selected: 1, view: "compare", savedId: null, campsM: null }),
+          onPartial: (partial) => store.set({ run: partial, selected: 1, view: "compare", savedId: null, campsM: null, day: null }),
         }, region, built.request, signal);
         const now = store.get();
         const untouched = now.form === formAtStart;  // the user may have gone back and edited while the search went on
         const left = now.run?.partial && now.view !== "compare";
-        store.set({ run, selected: 1, busy: false, savedId: null, campsM: null,
+        store.set({ run, selected: 1, busy: false, savedId: null, campsM: null, day: null,
           ...(untouched ? { form: fromRun(run) } : {}),
           ...(left ? { status: "The results are ready: see the last results." } : { view: "compare", status: "" }) });
       } catch (e) {
@@ -309,11 +309,21 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const rec = s.run ? s.saved.find((t) => t.id === tripId(s.run!, i)) : undefined;
       lastAlongM = null;
       store.set({ selected: i, view: "trip", sheet: "half", savedId: rec?.id ?? null, campsM: rec?.campsM ?? null, tilesMissing: false, status: "", error: null,
-        noticesNew: [] });
+        noticesNew: [], day: null });
       if (rec) void tilesPresent(rec).then((ok) => { if (!ok && openTripId(store.get()) === rec.id) store.set({ tilesMissing: true }); });
       void refreshTripNotices();
     },
-    backToCompare() { store.set({ view: "compare", status: "", error: null }); },
+    backToCompare() {
+      if (store.get().savedId) { void actions.showSaved(); return; }
+      store.set({ view: "compare", status: "", error: null });
+    },
+    pickDay(day: number | null) {
+      store.set({ day });
+      // the buttons stay in place under the finger: a long day scrolled down starts again at its top
+      const nav = panel.querySelector<HTMLElement>(".day-nav");
+      if (nav && nav.offsetTop < panel.scrollTop) panel.scrollTop = nav.offsetTop;
+      nav?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    },
     async replan() {
       const s = store.get(), run = s.run;
       if (!run) return store.set({ view: "plan" });
@@ -417,7 +427,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       try {
         const { run_id } = await copyFriendTrip(v.owner.login, v.trip_id);
         const run = await getRun(run_id);
-        store.set({ run, selected: 1, savedId: null, campsM: null, friendTrip: null, view: "trip", error: null,
+        store.set({ run, selected: 1, savedId: null, campsM: null, friendTrip: null, view: "trip", day: null, error: null,
           status: "Saved a copy to your plans. Tap Save for offline to keep it on this phone." });
       } catch (e) { store.set({ error: `Couldn't copy this trip: ${(e as Error).message}` }); }
     },
@@ -435,7 +445,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!m) return;
       try {
         const run = await getRun(m.run_id);
-        store.set({ run, selected: m.n, savedId: null, campsM: null, view: "trip", sheet: "half", status: "", error: null, tripUpdate: null });
+        store.set({ run, selected: m.n, savedId: null, campsM: null, view: "trip", sheet: "half", day: null, status: "", error: null, tripUpdate: null });
         void refreshTripNotices();
         const c = run.candidates[m.n - 1], box = c ? tripBox(c) : null;
         if (box) map?.fitBounds(box);
@@ -451,7 +461,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!rec) return store.set({ error: "That saved trip is gone." });
       lastAlongM = null;
       const tilesGone = !(await tilesPresent(rec));
-      store.set({ run: rec.run, selected: rec.index, savedId: rec.id, campsM: rec.campsM, view: "trip", sheet: "half", status: "", tilesMissing: tilesGone,
+      store.set({ run: rec.run, selected: rec.index, savedId: rec.id, campsM: rec.campsM, view: "trip", sheet: "half", day: null, status: "", tilesMissing: tilesGone,
         noticesNew: [], error: tilesGone ? "This trip's offline map was cleared by the browser. Tap Save again while online to get the map back." : null });
       void refreshTripNotices();
       map?.setTrails(rec.trails);
@@ -578,7 +588,10 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   function render() {
     const s = store.get();
     const banner = s.updateReady ? `<div class="warn" id="update">A new version of the app is ready. <button class="link" id="apply-update">Reload</button></div>` : "";
+    // What the user opened stays open when the same page is redrawn (park notices arriving, a save finishing).
+    const open = s.view === shownView ? [...panel.querySelectorAll<HTMLElement>("details[data-key][open]")].map((d) => d.dataset.key) : [];
     panel.innerHTML = banner + (renderers[s.view]?.(s) ?? "");
+    panel.querySelectorAll<HTMLDetailsElement>("details[data-key]").forEach((d) => { if (open.includes(d.dataset.key)) d.open = true; });
     binders[s.view]?.(panel);
     panel.querySelector("#apply-update")?.addEventListener("click", () => actions.applyUpdate());
     handle.parentElement!.className = `sheet sheet-${s.sheet}`;

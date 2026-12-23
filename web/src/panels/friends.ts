@@ -7,7 +7,7 @@ import { currentCandidate } from "../selectors";
 import type { Candidate, FriendTripView, Person, Run } from "../types";
 import { esc, kindName, knownGapsHtml } from "./common";
 import { noticesHtml } from "./notices";
-import { daysHtml, featuresHtml } from "./trip";
+import { bindDays, daysHtml, type DayActions } from "./days";
 
 const who = (p: Person) => p.name ?? p.login;
 
@@ -66,7 +66,7 @@ export function bindFriends(root: HTMLElement, actions: FriendsActions, confirm:
 /** Opening a friend's trip: only the view and the trip change. Your own run, selection and form stay as they were,
  * so "Back to the last results" and "Change the settings" still mean yours. */
 export function openFriendTripPatch(v: FriendTripView): Partial<State> {
-  return { friendTrip: v, view: "friend-trip", sheet: "half", status: "", error: null };
+  return { friendTrip: v, view: "friend-trip", sheet: "half", day: null, status: "", error: null };
 }
 
 /** The one route the map draws as a trip: the friend's in their trip's view, the open candidate in the trip view. */
@@ -100,16 +100,16 @@ export function renderFriendTrip(s: State): string {
 ${statusHtml(s)}
 <div class="row"><button class="primary" id="copy-trip">Save a copy</button><button class="link" id="back-friends">Friends</button></div>
 <h2>Before you go</h2>${c.notices ? noticesHtml(c.notices) : `<p class="note">Permits and closures weren't checked when this trip was planned.</p>`}
-<h2>Days</h2><p class="note">Day split as planned.</p>${daysHtml(c, false)}
-<h2>Campsites and water along the route</h2>${featuresHtml(c)}
+<h2>Days</h2><p class="note">Day split as planned.</p>${daysHtml(c, s.day, { editable: false, markerM: null })}
 <h2>Files</h2>${downloads(v)}
 ${knownGapsHtml(v.known_gaps)}
 <p class="note">Data: ${sources}.</p>`;
 }
 
-export interface FriendTripActions { copyTrip(): void; showFriends(): void }
+export interface FriendTripActions extends DayActions { copyTrip(): void; showFriends(): void }
 
 export function bindFriendTrip(root: HTMLElement, actions: FriendTripActions): void {
+  bindDays(root, actions);
   root.querySelector("#copy-trip")?.addEventListener("click", () => actions.copyTrip());
   root.querySelector("#back-friends")?.addEventListener("click", () => actions.showFriends());
 }

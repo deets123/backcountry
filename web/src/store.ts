@@ -42,6 +42,8 @@ export interface State {
   friendTrips: FriendTripItem[] | null;
   /** The friend's trip open in the "friend-trip" view. */
   friendTrip: FriendTripView | null;
+  /** The day picked on the trip page; null shows them all. */
+  day: number | null;
 }
 
 export const INITIAL: State = {
@@ -51,7 +53,7 @@ export const INITIAL: State = {
   chat: [], chatBusy: false, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
   destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
-  myTrips: null, friends: null, friendTrips: null, friendTrip: null,
+  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null,
 };
 
 type Listener = (next: State, prev: State) => void;
