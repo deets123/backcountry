@@ -158,3 +158,33 @@ def test_serve_beta_refuses_other_hosts():
 
     r = CliRunner().invoke(cli.app, ["serve", "--beta", "--host", "0.0.0.0"])
     assert r.exit_code != 0 and "127.0.0.1" in r.output
+
+
+# --- Task 6: the access log ---------------------------------------------------------------------------------------
+
+
+def test_access_log_has_who_what_status_and_nothing_else(beta, grid):
+    rid = beta.plan("a@x.com", grid)["run_id"]
+    beta.get(f"/api/runs/{rid}/candidates/1.gpx?day=1", as_="a@x.com")
+    beta.post("/api/chat", {"run_id": rid, "candidate": 1, "message": "secret words"}, as_="a@x.com")
+    beta.get("/api/regions", as_="stranger@x.com")
+    beta.get("/api/regions")
+    beta.get("/nope", as_="a@x.com")
+    text = (beta.settings.logs_dir / "access.log").read_text()
+    assert " a@x.com POST /api/regions/{region_id}/generate 200 " in text
+    assert " a@x.com GET /api/runs/{run_id}/candidates/{n}.gpx " in text
+    assert rid not in text and "day=1" not in text and "secret words" not in text
+    assert " stranger@x.com GET /api/regions 403 " in text and "refused=not-allowed" in text
+    assert " - GET /api/regions 401 " in text and "refused=no-identity" in text
+    assert " a@x.com GET (none) 404 " in text
+    assert all(len(line.split()) >= 6 for line in text.splitlines())
+
+
+def test_no_access_log_when_beta_is_off(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from backcountry.api.app import create_app
+
+    c = TestClient(create_app(Settings(runs_dir=tmp_path / "runs", logs_dir=tmp_path / "logs"), web_dist=tmp_path / "no"))
+    c.get("/api/me")
+    assert not (tmp_path / "logs" / "access.log").exists()

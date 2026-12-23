@@ -137,6 +137,7 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
         return JSONResponse(status_code=500, content={"error": f"Something went wrong on the server (error {error_id}). Try again."})
 
     web_dist = REPO_ROOT / "web" / "dist" if web_dist is None else web_dist
+    app.state.web_mounted = web_dist.exists()
     if web_dist.exists():
         app.mount("/", StaticFiles(directory=str(web_dist), html=True), name="web")  # after the API routes
     else:

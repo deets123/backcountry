@@ -12,6 +12,11 @@ data/nps/*
 !data/nps/.gitkeep
 data/ridb/*
 !data/ridb/.gitkeep
+# private beta: per-person records and the access log (docs/beta.md)
+data/beta/*
+!data/beta/.gitkeep
+data/logs/*
+!data/logs/.gitkeep
 out/
 
 # Python / tooling

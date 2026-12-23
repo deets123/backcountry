@@ -212,6 +212,58 @@ def limited(request) -> str | None:
     return None if user is None or is_owner(request.app.state.settings, user) else user
 
 
+# --- the access log ------------------------------------------------------------------------------------------------
+
+_loggers: dict = {}
+
+
+def access_logger(logs_dir: Path):
+    """logs_dir/access.log, rotated at 5 MB with 5 kept: one line per request, who/what/status only."""
+    import logging
+    from logging.handlers import RotatingFileHandler
+
+    path = Path(logs_dir) / "access.log"
+    if path not in _loggers:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        logger = logging.getLogger(f"backcountry.access.{len(_loggers)}")
+        logger.propagate, logger.level = False, logging.INFO
+        handler = RotatingFileHandler(path, maxBytes=5_000_000, backupCount=5)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        logger.addHandler(handler)
+        _loggers[path] = logger
+    return _loggers[path]
+
+
+def _route_of(request) -> str:
+    """The matched route's template (/api/runs/{run_id}), never the path itself: ids and queries stay out. A refused
+    request never reached the router, so its route is looked up the same way."""
+    from starlette.routing import Match, Mount
+
+    route = request.scope.get("route")
+    if route is None:
+        from backcountry.api.endpoints import router  # the API's own routes (FastAPI wraps them in the app)
+
+        route = next((r for r in router.routes if r.matches(request.scope)[0] == Match.FULL), None)
+        if route is None and not request.url.path.startswith("/api/"):
+            return "(static)" if request.app.state.web_mounted else "(none)"
+    if route is None:
+        return "(none)"
+    if isinstance(route, Mount):
+        return "(static)"
+    return getattr(route, "path", "(none)")
+
+
+def _log_line(request, status: int, started: float) -> str:
+    from datetime import datetime, timezone
+
+    when = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    who = getattr(request.state, "user", None) or "-"
+    refused = getattr(request.state, "refused", None)
+    route = _route_of(request)
+    ms = round((time.monotonic() - started) * 1000)
+    return f"{when} {who} {request.method} {route} {status} {ms}ms" + (f" refused={refused}" if refused else "")
+
+
 def install(app, settings) -> None:
     """Beta mode's middleware: every request needs an allowed Tailscale login and, when it changes something, has
     to come from the app's own page. Friends get REQUESTS_PER_MIN. Someone removed from the allowlist has their
@@ -229,16 +281,19 @@ def install(app, settings) -> None:
                 plans.cancel_user(login)
         known[0] = now
 
+    log = access_logger(settings.logs_dir or Path("data/logs"))
+
     @app.middleware("http")
     async def identity(request, call_next):
+        started = time.monotonic()
         removed()
         refused = check(settings, allowlist, request)
         if refused is None and not is_owner(settings, request.state.user) and not counters.hit(
                 request.state.user, "requests", REQUESTS_PER_MIN, 60.0):
             refused = _refusal(request, 429, TOO_MANY, "rate")
-        if refused is not None:
-            return refused
-        return await call_next(request)
+        response = refused if refused is not None else await call_next(request)
+        log.info(_log_line(request, response.status_code, started))
+        return response
 
 
 def install_headers(app) -> None:
