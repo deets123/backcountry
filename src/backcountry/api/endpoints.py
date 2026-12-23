@@ -215,7 +215,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None) -> dict:
+def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None, user: str | None = None) -> dict:
     """Plan and save a run. `on_snapshot(run)` gets the first trips found (not saved) while the search goes on;
     `stop()` true (the phone gave up) ends the search at its next check: the clock jumps past the deadline."""
     loaded = app.state.regions.get(region_id)
@@ -233,9 +233,11 @@ def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None
     if stop and stop():
         return {"run_id": "cancelled", "partial": True, "candidates": []}
     runs = app.state.runs
-    previous = runs.latest(region_id, req.trailhead) if runs else None
+    previous = runs.latest(region_id, req.trailhead, user, app.state.settings.owner) if runs else None
     run = run_payload(runs.new_id() if runs else "unsaved", loaded.region, result, loaded.raw, loaded.tg, _now(),
                       diff=None) | {"partial": False}
+    if user is not None:
+        run["owner"] = user
     if previous:
         run["diff"] = diff_markdown(_record(previous), _record(run))
     if runs:
@@ -247,15 +249,15 @@ def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None
 def generate(region_id: str, request: Request, body: dict):
     req = GenerateRequest.from_dict(body)
     with request.app.state.plans.slot():
-        return _plan(request.app, region_id, req)
+        return _plan(request.app, region_id, req, user=beta.user_of(request))
 
 
 @router.post("/regions/{region_id}/plans")
 def start_plan(region_id: str, request: Request, body: dict):
     """Start planning in the background (settings are checked first); poll /plans/{job_id}."""
     req = GenerateRequest.from_dict(body)
-    app = request.app
-    return {"job_id": app.state.plans.start(lambda on_snapshot, stop: _plan(app, region_id, req, on_snapshot, stop),
+    app, user = request.app, beta.user_of(request)
+    return {"job_id": app.state.plans.start(lambda on_snapshot, stop: _plan(app, region_id, req, on_snapshot, stop, user),
                                             region=region_id)}
 
 
@@ -308,9 +310,17 @@ def difficulty(request: Request, body: dict):
     return rate_saved(prof, terrain, nights, [float(m) for m in camps] if nights else None)
 
 
+def _run_for(request: Request, run_id: str) -> dict:
+    """A saved run the person asking may see. Someone else's run is "not found", exactly like a missing one."""
+    run = request.app.state.runs.load(run_id)
+    if not beta.can_see(request.app.state.settings, beta.user_of(request), run):
+        raise NotFound(f"No run {run_id!r}")
+    return run
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: str, request: Request):
-    return request.app.state.runs.load(run_id)
+    return _run_for(request, run_id)
 
 
 # --- park notices (permits, fees, closures, rules) ----------------------------------------------------
@@ -427,6 +437,8 @@ def update_trip(run_id: str, request: Request, body: dict):
     runs = request.app.state.runs
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     new = run_payload(runs.new_id(), loaded.region, result, loaded.raw, loaded.tg, now, diff=None)
+    if beta.user_of(request) is not None:
+        new["owner"] = beta.user_of(request)
     runs.save(new, pending=True)  # kept only if the user accepts it (POST /runs/{id}/keep)
     return {"ok": True, "run": new, "changes": trip_changes(c, new["candidates"][0])}
 
@@ -435,7 +447,7 @@ def update_trip(run_id: str, request: Request, body: dict):
 
 
 def _candidate(request: Request, run_id: str, n: int) -> tuple[dict, dict]:
-    run = request.app.state.runs.load(run_id)
+    run = _run_for(request, run_id)
     if not 1 <= n <= len(run["candidates"]):
         raise NotFound(f"Run {run_id} has {len(run['candidates'])} candidates; there is no candidate {n}")
     return run, run["candidates"][n - 1]
@@ -474,6 +486,7 @@ def candidate_geojson(run_id: str, n: int, request: Request):
 @router.post("/runs/{run_id}/keep")
 def keep_run(run_id: str, request: Request):
     """The user accepted a reviewed update: its run stays (pending ones are cleaned up after a day)."""
+    _run_for(request, run_id)
     request.app.state.runs.keep(run_id)
     return {"ok": True}
 

@@ -3,7 +3,7 @@
 import json
 import logging
 import os
-import random
+import secrets
 import re
 import threading
 import time
@@ -277,7 +277,7 @@ class RegionStore:
             return {k[0] for k in self._loaded}
 
 
-_RUN_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{4}$")
+_RUN_ID = re.compile(r"^\d{8}T\d{6}Z-(?:[0-9a-f]{4}|[A-Za-z0-9_-]{12})$")  # old ids, and unguessable ones
 
 
 class RunStore:
@@ -289,7 +289,7 @@ class RunStore:
 
     def new_id(self) -> str:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        return f"{stamp}-{random.randrange(16**4):04x}"
+        return f"{stamp}-{secrets.token_urlsafe(9)}"  # 72 random bits: ids can't be guessed
 
     def _write_atomic(self, path: Path, text: str) -> None:
         tmp = path.with_suffix(path.suffix + ".tmp")
@@ -313,7 +313,8 @@ class RunStore:
             self._write_atomic(path, json.dumps(run))
             index = self._index()
             index[run["run_id"]] = {"region": run["region"], "trailhead": run["request"]["trailhead"],
-                                    "cut": run.get("data_cut"), **({"pending_review": True} if pending else {})}
+                                    "cut": run.get("data_cut"), "owner": run.get("owner"),
+                                    **({"pending_review": True} if pending else {})}
             self._write_atomic(self.runs_dir / "index.json", json.dumps(index))
         return path
 
@@ -356,13 +357,15 @@ class RunStore:
             raise NotFound(f"No run {run_id!r}")
         return json.loads(path.read_text())
 
-    def latest(self, region_id: str, trailhead: str) -> dict | None:
-        """The most recent saved run for this region + trailhead (for the diff); unreadable files are skipped."""
+    def latest(self, region_id: str, trailhead: str, user: str | None = None, default_owner: str | None = None) -> dict | None:
+        """The most recent saved run for this region + trailhead (for the diff); unreadable files are skipped.
+        With `user` (beta mode), only that person's runs; runs with no owner are `default_owner`'s."""
         if not self.runs_dir.exists():
             return None
         index = self._index()
         candidates = sorted((rid for rid, meta in index.items()
-                             if meta.get("region") == region_id and meta.get("trailhead") == trailhead), reverse=True)
+                             if meta.get("region") == region_id and meta.get("trailhead") == trailhead
+                             and (user is None or (meta.get("owner") or default_owner) == user)), reverse=True)
         for rid in candidates:
             try:
                 return self.load(rid)

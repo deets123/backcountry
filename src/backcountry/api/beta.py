@@ -185,3 +185,19 @@ def install_headers(app) -> None:
         for k, v in SECURITY_HEADERS.items():
             response.headers.setdefault(k, v)
         return response
+
+
+# --- who may see a run -------------------------------------------------------------------------------------------
+
+
+def owner_of(settings, run_or_meta: dict) -> str | None:
+    """A run's owner; runs saved before the beta have none and belong to the owner of this server."""
+    return normalize_login(run_or_meta.get("owner")) or normalize_login(settings.owner)
+
+
+def can_see(settings, user: str | None, run: dict) -> bool:
+    """The one rule for run access. Beta off (no user): everyone. Beta on: only the run's owner.
+    (Friends seeing each other's shared trips will change only this function.)"""
+    if user is None:
+        return True
+    return owner_of(settings, run) == normalize_login(user)
