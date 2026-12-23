@@ -249,3 +249,57 @@ def add_cut(settings, area_id: str, date: str, mutate=None) -> None:
     if mutate:
         mutate(doc["response"]["elements"])
     (d / f"extract_{date.replace('-', '')}T000000Z.json").write_text(_json.dumps(doc))
+
+
+# --- private beta: an app as friends reach it through `tailscale serve` -----------------------------------------
+
+BETA_OWNER, BETA_HOST = "me@x.com", "box.ts.net"
+
+
+class BetaClient:
+    """A TestClient at https://box.ts.net that sends the Tailscale login `tailscale serve` would add."""
+
+    def __init__(self, settings, dem_fetch=None):
+        from fastapi.testclient import TestClient
+
+        from backcountry.api.app import create_app
+
+        self.settings = settings
+        self.app = create_app(settings, web_dist=settings.runs_dir / "no-web", dem_fetch=dem_fetch)
+        self.c = TestClient(self.app, base_url=f"https://{BETA_HOST}", raise_server_exceptions=False)
+
+    def call(self, method: str, path: str, as_: str | None = None, headers: dict | None = None, **kw):
+        h = ({"Tailscale-User-Login": as_} if as_ else {}) | (headers or {})
+        return self.c.request(method.upper(), path, headers=h, **kw)
+
+    def get(self, path, as_=None, **kw):
+        return self.call("get", path, as_, **kw)
+
+    def post(self, path, body=None, as_=None, **kw):
+        return self.call("post", path, as_, json=body, **kw)
+
+    def plan(self, as_: str, grid, **extra) -> dict:
+        """A saved run on the synthetic grid, made by `as_`."""
+        r = self.post("/api/regions/dolly_sods/generate", {"trailhead": str(grid.ids["g00"]), "total": "2.4-5.1"} | extra, as_=as_)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+
+@pytest.fixture
+def beta_settings(tmp_path, grid):
+    """Beta settings over the synthetic grid cached as 'dolly_sods'; friends a@x.com and b@x.com."""
+    import json as _json
+
+    from backcountry.api.store import Settings
+
+    raw_dir = tmp_path / "raw" / "dolly_sods"
+    raw_dir.mkdir(parents=True)
+    (raw_dir / "overpass_20260101T000000Z.json").write_text(_json.dumps(grid.doc()))
+    return Settings(raw_dir=tmp_path / "raw", runs_dir=tmp_path / "runs", regions_dir=None, beta=True, owner=BETA_OWNER,
+                    users=frozenset({"a@x.com", "b@x.com"}), host=BETA_HOST, beta_dir=tmp_path / "beta",
+                    logs_dir=tmp_path / "logs")
+
+
+@pytest.fixture
+def beta(beta_settings):
+    return BetaClient(beta_settings)

@@ -3,7 +3,7 @@
 import json
 import logging
 import os
-import random
+import secrets
 import re
 import threading
 import time
@@ -15,9 +15,9 @@ from pathlib import Path
 from backcountry import ingest
 from backcountry.chat.models import read_env
 from backcountry.graph import build_graph, qa_summary
-from backcountry.region import AREAS_DIR, REGIONS_DIR, REPO_ROOT, load_region, region_path
+from backcountry.region import AREAS_DIR, HOME_ROOT, REGIONS_DIR, load_region, region_path
 
-ENV_FILE = REPO_ROOT / ".env"  # git-ignored; the same file the chat reads (the real environment wins)
+ENV_FILE = HOME_ROOT / ".env"  # git-ignored; the same file the chat reads (the real environment wins)
 
 
 class NotFound(KeyError):
@@ -41,6 +41,14 @@ class Settings:
     nps_dir: Path | None = None    # per-park cache of alerts, things to do and park entries (data/nps)
     ridb_key: str | None = None    # Recreation.gov data service key (BACKCOUNTRY_RIDB_API_KEY); None: its listings off
     ridb_dir: Path | None = None   # per-area cache of Recreation.gov permits and tickets (data/ridb)
+    # private beta (docs/beta.md): friends over Tailscale, each request tied to a Tailscale login
+    beta: bool = False             # BACKCOUNTRY_BETA=1 or `serve --beta`; off: everything behaves as before
+    owner: str | None = None       # BACKCOUNTRY_OWNER: the owner's Tailscale login (always allowed; old runs are theirs)
+    users_file: Path | None = None  # the .env the allowlist (BACKCOUNTRY_USERS) is re-read from
+    users: frozenset = frozenset()  # a fixed allowlist when there is no users_file (tests)
+    host: str | None = None        # BACKCOUNTRY_HOST: the laptop's ts.net name
+    beta_dir: Path | None = None   # per-person records (data/beta)
+    logs_dir: Path | None = None   # the access log (data/logs)
 
     @classmethod
     def default(cls) -> "Settings":
@@ -58,12 +66,16 @@ class Settings:
         except ValueError as e:
             bad = next(k for k, v in env.items() if v and not v.replace(".", "", 1).isdigit())
             raise SystemExit(f"BACKCOUNTRY_AREA_{bad.upper()} must be a number; got {env[bad]!r}") from e
-        return cls(raw_dir=ingest.RAW_DIR, runs_dir=REPO_ROOT / "data" / "runs", regions_dir=REGIONS_DIR,
+        owner = (get("BACKCOUNTRY_OWNER") or "").strip().lower() or None
+        return cls(raw_dir=ingest.RAW_DIR, runs_dir=HOME_ROOT / "data" / "runs", regions_dir=REGIONS_DIR,
                    areas_dir=AREAS_DIR, osm_dir=usdata.OSM_DIR, area_limits=limits or None,
                    prepared_gb=float(get("BACKCOUNTRY_PREPARED_GB") or 8.0),
                    plan_jobs=int(get("BACKCOUNTRY_PLAN_JOBS") or 2),
-                   nps_key=get("BACKCOUNTRY_NPS_API_KEY"), nps_dir=REPO_ROOT / "data" / "nps",
-                   ridb_key=get("BACKCOUNTRY_RIDB_API_KEY"), ridb_dir=REPO_ROOT / "data" / "ridb")
+                   nps_key=get("BACKCOUNTRY_NPS_API_KEY"), nps_dir=HOME_ROOT / "data" / "nps",
+                   ridb_key=get("BACKCOUNTRY_RIDB_API_KEY"), ridb_dir=HOME_ROOT / "data" / "ridb",
+                   beta=get("BACKCOUNTRY_BETA") in ("1", "true", "yes"), owner=owner, users_file=ENV_FILE,
+                   host=(get("BACKCOUNTRY_HOST") or "").strip().lower() or None,
+                   beta_dir=HOME_ROOT / "data" / "beta", logs_dir=HOME_ROOT / "data" / "logs")
 
     @property
     def areas(self) -> Path:
@@ -167,8 +179,9 @@ class RegionStore:
             })
         return out
 
-    def recent_areas(self, limit: int = 8) -> list[dict]:
-        """Generated areas that have trail data, most recently opened first."""
+    def recent_areas(self, limit: int = 8, only: set[str] | None = None) -> list[dict]:
+        """Generated areas that have trail data, most recently opened first; `only`: just these ids (beta mode:
+        the areas this person opened)."""
         def mtime(p):
             try:
                 return p.stat().st_mtime
@@ -177,6 +190,8 @@ class RegionStore:
         paths = sorted(self.settings.areas.glob("*.yaml"), key=mtime, reverse=True)
         out = []
         for p in paths:
+            if only is not None and p.stem not in only:
+                continue
             try:
                 region = load_region(p.stem, Path("/nonexistent"), self.settings.areas)
             except (FileNotFoundError, ValueError, KeyError):
@@ -265,7 +280,7 @@ class RegionStore:
             return {k[0] for k in self._loaded}
 
 
-_RUN_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{4}$")
+_RUN_ID = re.compile(r"^\d{8}T\d{6}Z-(?:[0-9a-f]{4}|[A-Za-z0-9_-]{12})$")  # old ids, and unguessable ones
 
 
 class RunStore:
@@ -277,7 +292,7 @@ class RunStore:
 
     def new_id(self) -> str:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        return f"{stamp}-{random.randrange(16**4):04x}"
+        return f"{stamp}-{secrets.token_urlsafe(9)}"  # 72 random bits: ids can't be guessed
 
     def _write_atomic(self, path: Path, text: str) -> None:
         tmp = path.with_suffix(path.suffix + ".tmp")
@@ -301,7 +316,8 @@ class RunStore:
             self._write_atomic(path, json.dumps(run))
             index = self._index()
             index[run["run_id"]] = {"region": run["region"], "trailhead": run["request"]["trailhead"],
-                                    "cut": run.get("data_cut"), **({"pending_review": True} if pending else {})}
+                                    "cut": run.get("data_cut"), **({"owner": run["owner"]} if run.get("owner") else {}),
+                                    **({"pending_review": True} if pending else {})}
             self._write_atomic(self.runs_dir / "index.json", json.dumps(index))
         return path
 
@@ -344,13 +360,15 @@ class RunStore:
             raise NotFound(f"No run {run_id!r}")
         return json.loads(path.read_text())
 
-    def latest(self, region_id: str, trailhead: str) -> dict | None:
-        """The most recent saved run for this region + trailhead (for the diff); unreadable files are skipped."""
+    def latest(self, region_id: str, trailhead: str, user: str | None = None, default_owner: str | None = None) -> dict | None:
+        """The most recent saved run for this region + trailhead (for the diff); unreadable files are skipped.
+        With `user` (beta mode), only that person's runs; runs with no owner are `default_owner`'s."""
         if not self.runs_dir.exists():
             return None
         index = self._index()
         candidates = sorted((rid for rid, meta in index.items()
-                             if meta.get("region") == region_id and meta.get("trailhead") == trailhead), reverse=True)
+                             if meta.get("region") == region_id and meta.get("trailhead") == trailhead
+                             and (user is None or (meta.get("owner") or default_owner) == user)), reverse=True)
         for rid in candidates:
             try:
                 return self.load(rid)

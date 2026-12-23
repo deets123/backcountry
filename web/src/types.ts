@@ -6,6 +6,9 @@ export type SearchResult =
   /** A short name touching areas share ("Zion": the park and nearby wilderness), opened together. */
   | { kind: "group"; refs: string[]; name: string; type_label: string; state: string | null;
       bbox: [number, number, number, number]; center: [number, number] };
+/** Who is signed in: in the private beta, the friend's Tailscale login and name (GET /api/me). */
+export interface Me { beta: boolean; login: string | null; name: string | null }
+
 export interface RecentArea { id: string; name: string; type_label: string | null; state: string | null; bbox: Region["bbox"] }
 export interface AreaStatus {
   status: "ready" | "preparing" | "queued" | "trails" | "failed" | "unknown"; message: string | null; name?: string; bbox?: Region["bbox"];

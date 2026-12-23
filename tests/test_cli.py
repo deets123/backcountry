@@ -235,7 +235,7 @@ def test_route_avoid_flag(tmp_path, monkeypatch, grid):
 
 def test_serve_command_exists_and_delegates_to_uvicorn(monkeypatch):
     calls = []
-    monkeypatch.setattr(cli, "_run_server", lambda host, port: calls.append((host, port)))
+    monkeypatch.setattr(cli, "_run_server", lambda host, port, beta=False: calls.append((host, port)))
     result = runner.invoke(app, ["serve", "--host", "0.0.0.0", "--port", "8123"])
     assert result.exit_code == 0, result.output
     assert calls == [("0.0.0.0", 8123)]
@@ -322,7 +322,7 @@ def test_notices_command_says_the_parks_list_isnt_cached_yet(tmp_path, monkeypat
     monkeypatch.setenv("BACKCOUNTRY_NPS_API_KEY", "k")
     monkeypatch.delenv("BACKCOUNTRY_RIDB_API_KEY", raising=False)
     monkeypatch.setattr(store, "ENV_FILE", tmp_path / "no.env")
-    monkeypatch.setattr(store, "REPO_ROOT", tmp_path)  # an empty data/nps: no parks list cached
+    monkeypatch.setattr(store, "HOME_ROOT", tmp_path)  # an empty data/nps: no parks list cached
     _cache(tmp_path, monkeypatch, grid.doc())
     result = runner.invoke(app, ["notices", "--region", "dolly_sods"])
     assert result.exit_code == 0, result.output

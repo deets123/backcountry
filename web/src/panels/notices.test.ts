@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Notice, NoticeKind, ParkNotices } from "../types";
-import { chipsHtml, noticeKey, noticesHtml, parkLineHtml, refreshNotices } from "./notices";
+import { ApiError } from "../api";
+import { chipsHtml, noticeKey, noticesHtml, parkLineHtml, refreshNotices, whilePreparing } from "./notices";
 
 const n = (kind: NoticeKind, text: string, matched = false, links: string[] = []): Notice => ({
   kind, text, applies_to: matched ? "trail: X" : "park", matched,
@@ -139,5 +140,29 @@ describe("review leftovers on the park line", () => {
     const both: ParkNotices = { ...recOnly, configured: true, park: { code: "zion", name: "Zion National Park" }, checked_at: "2026-12-13T10:00:00Z",
       rec: { ...recOnly.rec!, error: "HTTP Error 503" } };
     expect(parkLineHtml(both, false)).toContain("could not refresh");
+  });
+});
+
+describe("whilePreparing", () => {
+  const preparing = () => new ApiError("This trip's area is being set up again. Try again in a minute or two.", 503);
+  it("asks again while the trip's area is being set up again, saying so", async () => {
+    let calls = 0, t = 0;
+    const said: string[] = [];
+    const out = await whilePreparing(async () => { if (++calls < 3) throw preparing(); return "notices"; },
+      { wait: async (ms) => { t += ms; }, now: () => t, onWait: (m) => said.push(m) });
+    expect(out).toEqual({ value: "notices", waited: true });
+    expect(calls).toBe(3);
+    expect(said[0]).toContain("being set up again");
+  });
+  it("passes other errors straight on, and gives up after two minutes", async () => {
+    await expect(whilePreparing(async () => { throw new ApiError("No run", 404); },
+      { wait: async () => {}, now: () => 0, onWait: () => {} })).rejects.toThrow("No run");
+    let t = 0;
+    await expect(whilePreparing(async () => { throw preparing(); },
+      { wait: async (ms) => { t += ms; }, now: () => t, onWait: () => {} })).rejects.toThrow("being set up again");
+    expect(t).toBeGreaterThanOrEqual(120_000);
+  });
+  it("answers at once when the area is ready", async () => {
+    expect(await whilePreparing(async () => 1, { wait: async () => {}, now: () => 0, onWait: () => {} })).toEqual({ value: 1, waited: false });
   });
 });

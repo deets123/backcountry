@@ -1,5 +1,5 @@
 import { DEFAULT_FORM, type FormState } from "./request";
-import type { ChatMessage, Destination, Finish, ParkNotices, RecentArea, Region, Run, SearchResult, Trailhead } from "./types";
+import type { ChatMessage, Destination, Finish, Me, ParkNotices, RecentArea, Region, Run, SearchResult, Trailhead } from "./types";
 import type { Fix, Where } from "./gps";
 import type { SavedTrip } from "./offline/db";
 import type { SaveProgress } from "./offline/save";
@@ -34,6 +34,8 @@ export interface State {
   noticesNew: string[];
   /** The plan screen's park-notices sheet is open (kept across re-renders). */
   parkNoticesOpen: boolean;
+  /** Who is signed in (private beta), from /api/me; null until known. */
+  me: Me | null;
 }
 
 export const INITIAL: State = {
@@ -42,7 +44,7 @@ export const INITIAL: State = {
   saved: [], savedId: null, campsM: null, gps: { mode: "off" }, saving: null, tilesMissing: false, junctions: false, offline: false, updateReady: false, mapNote: null,
   chat: [], chatBusy: false, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
-  destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false,
+  destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
 };
 
 type Listener = (next: State, prev: State) => void;

@@ -12,8 +12,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from backcountry.api.area_worker import AreaWorker, Busy, NoIndex, NoRoom
-from backcountry.api.endpoints import park_names, router
+from backcountry.api import beta
+from backcountry.api.area_worker import AreaWorker, Busy, NoIndex, NoRoom, Preparing
+from backcountry.api.endpoints import OldData, park_names, router
 from backcountry.api.plan_jobs import PlanJobs
 from backcountry.api.store import NotFound, RegionStore, RunStore, Settings
 from backcountry.chat.models import ChatModel, ModelBadOutput, ModelTimeout, ModelUnavailable, model_from_env
@@ -32,7 +33,9 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     """The API, plus the built web app at / when web/dist exists (so a phone gets both from one address).
     `dem_fetch`, `nps_fetch` and `ridb_fetch` replace the USGS, National Park Service and Recreation.gov downloads (tests)."""
     settings = settings or Settings.default()
-    app = FastAPI(title="Backcountry route engine", version="0.2")
+    docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.beta else {}
+    app = FastAPI(title="Backcountry route engine", version="0.2", **docs)
+    app.state.allowlist = app.state.counters = None  # beta mode sets these (api.beta.install)
     app.state.settings = settings
     app.state.regions = RegionStore(settings)
     app.state.runs = RunStore(settings.runs_dir) if settings.runs_dir else None
@@ -75,6 +78,15 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
             return JSONResponse(status_code=413, content={"error": "That request is too big (over 1 MB)."})
         return await call_next(request)
 
+    app.state.recent = None
+    if settings.beta:
+        recent = app.state.recent = beta.RecentAreas((settings.beta_dir or Path("data/beta")) / "recent.json")
+        app.state.areas.pins = lambda meta: beta.owner_of(settings, meta) == beta.normalize_login(settings.owner)
+        app.state.areas.protected = lambda: recent.opened_since(beta.normalize_login(settings.owner), 7 * 86400)
+        beta.install(app, settings)  # runs before the body limit: strangers are turned away first
+        beta.install_headers(app)  # outermost: every response gets the security headers (beta only: the local
+        # API docs load scripts from a CDN, which the policy would block)
+
     @app.exception_handler(RequestError)
     def bad_request(request: Request, exc: RequestError):
         return JSONResponse(status_code=400, content={"error": str(exc), "field": exc.field})
@@ -99,6 +111,18 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     def no_room(request: Request, exc: NoRoom):
         return JSONResponse(status_code=507, content={"error": str(exc)})
 
+    @app.exception_handler(beta.Removed)
+    def removed(request: Request, exc: beta.Removed):
+        return JSONResponse(status_code=403, content={"error": str(exc)})
+
+    @app.exception_handler(OldData)
+    def old_data(request: Request, exc: OldData):
+        return JSONResponse(status_code=409, content={"error": str(exc)})
+
+    @app.exception_handler(Preparing)
+    def preparing(request: Request, exc: Preparing):
+        return JSONResponse(status_code=503, content={"error": str(exc)})
+
     @app.exception_handler(NoIndex)
     def no_index(request: Request, exc: NoIndex):
         return JSONResponse(status_code=503, content={"error": str(exc)})
@@ -122,6 +146,7 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
         return JSONResponse(status_code=500, content={"error": f"Something went wrong on the server (error {error_id}). Try again."})
 
     web_dist = REPO_ROOT / "web" / "dist" if web_dist is None else web_dist
+    app.state.web_mounted = web_dist.exists()
     if web_dist.exists():
         app.mount("/", StaticFiles(directory=str(web_dist), html=True), name="web")  # after the API routes
     else:

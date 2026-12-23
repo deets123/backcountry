@@ -17,9 +17,11 @@ from pathlib import Path
 from backcountry import areas, ingest, osm_index, usdata
 from backcountry.region import load_region
 
-DEFAULT_LIMITS = {"max_queue": 3, "per_hour": 6, "disk_gb": 40.0, "min_free_gb": 3.0}
+DEFAULT_LIMITS = {"max_queue": 3, "per_hour": 20, "disk_gb": 40.0, "min_free_gb": 3.0}
 FAILED = "Couldn't get the trail data ready for this area. Try again later."
 ELEVATION = "Adding elevation…"
+YOURS_PREPARING = "You already have an area being set up. It'll be ready in about a minute; then you can open another."
+ACTIVE = ("queued", "preparing", "trails")
 log = logging.getLogger("backcountry.api")
 
 
@@ -33,6 +35,10 @@ class NoRoom(RuntimeError):
 
 class NoIndex(RuntimeError):
     """This server has no US index built (HTTP 503)."""
+
+
+class Preparing(RuntimeError):
+    """A saved trip's area was removed to make room and is being set up again (HTTP 503)."""
 
 
 def _dir_bytes(path: Path) -> int:
@@ -51,6 +57,9 @@ class AreaWorker:
         self._thread: threading.Thread | None = None
         self._index_path: Path | None = None
         self.in_use = lambda: set()  # areas with a plan being worked on (the app wires the plan jobs in)
+        self.pins = lambda meta: True  # does this saved run keep its area on disk? (beta: only the owner's runs)
+        self.protected = lambda: set()  # areas never evicted (beta: the owner's, opened in the last week)
+        self._inflight: dict[str, str] = {}  # friend -> the new area they have being set up (one at a time)
 
     # --- the index ------------------------------------------------------------------------------------------
 
@@ -111,19 +120,31 @@ class AreaWorker:
         finally:
             con.close()
 
-    def request(self, spec: areas.AreaSpec) -> dict:
+    def _busy_for(self, user: str | None, area_id: str) -> bool:
+        mine = self._inflight.get(user) if user else None
+        if mine is None or mine == area_id:
+            return False
+        if self.status.get(mine, {}).get("status") in ACTIVE:
+            return True
+        del self._inflight[user]
+        return False
+
+    def request(self, spec: areas.AreaSpec, user: str | None = None) -> dict:
         """Ready if the area has a cut of the current index with its elevation. Trails without elevation (the
         server stopped mid-way) get only their elevation. An area opened before a refresh gets a new cut (quick:
         its elevation is cached; not counted against the hourly cap), or opens on its older cut when the queue
-        is full. A new area is queued within the limits."""
+        is full. A new area is queued within the limits. `user` (a friend in beta mode) may have one area being
+        set up at a time; areas already ready never count."""
         with self._lock:
             current = self.status.get(spec.id)
-            if current and current["status"] in ("queued", "preparing", "trails"):
+            if current and current["status"] in ACTIVE:
                 return current
             cuts, date = self._cuts(spec.id), self._index_date()
             if cuts and (date is None or date in cuts):
                 if self._ready(spec.id):
                     return self._set(spec, "ready")
+                if self._busy_for(user, spec.id):
+                    raise Busy(YOURS_PREPARING)
                 st = self._set(spec, "trails", ELEVATION)
             else:
                 now = time.monotonic()
@@ -133,6 +154,8 @@ class AreaWorker:
                     if cuts:
                         return self._set(spec, "ready")  # usable on its older data; refreshed on a later open
                     raise Busy("The server is busy setting up other areas. Try again in a few minutes.")
+                if self._busy_for(user, spec.id):
+                    raise Busy(YOURS_PREPARING)
                 if not cuts:
                     if len(self._started) >= self.limits["per_hour"]:
                         raise Busy("Lots of new areas were opened in the last hour. Try again later, or pick one opened recently.")
@@ -141,6 +164,8 @@ class AreaWorker:
                         raise NoRoom("The server's disk is nearly full, so no new areas can be set up right now.")
                     self._started.append(now)
                 st = self._set(spec, "queued")
+            if user:
+                self._inflight[user] = spec.id
             self._queue.put(spec)
         self._ensure_thread()
         return st
@@ -151,13 +176,20 @@ class AreaWorker:
         cuts, date = self._cuts(area_id), self._index_date()
         if date is None or not cuts or date in cuts:
             return None
+        self.request(self.spec_of(area_id))  # a known area: never Busy, at worst left for a later open
+        return date
+
+    def spec_of(self, area_id: str) -> areas.AreaSpec:
+        """The spec of an area already on disk (its yaml), to set it up again."""
         region = load_region(area_id, Path("/nonexistent"), self.settings.areas)
         a = region.area or {}
-        spec = areas.AreaSpec(id=region.id, name=a.get("name") or region.name, type_label=a.get("type_label") or "Area",
+        return areas.AreaSpec(id=region.id, name=a.get("name") or region.name, type_label=a.get("type_label") or "Area",
                               state=a.get("state"), bbox=region.bbox, osm=a.get("osm"), capped=bool(a.get("capped")),
                               members=tuple(tuple(m) for m in a.get("members") or ()))
-        self.request(spec)  # a known area: never Busy, at worst left for a later open
-        return date
+
+    def evicted(self, area_id: str) -> bool:
+        """An area whose trail data was removed to make room (its yaml kept, for the saved trips that use it)."""
+        return (self.settings.areas / f"{area_id}.yaml").exists() and not self._cuts(area_id)
 
     def _set(self, spec, status: str, message: str | None = None) -> dict:
         st = {"area_id": spec.id, "name": spec.display_name, "status": status,
@@ -181,8 +213,10 @@ class AreaWorker:
 
     # --- disk budget ----------------------------------------------------------------------------------------
 
-    def _referenced(self) -> set[str]:
-        return {meta.get("region") for meta in (self.runs._index().values() if self.runs else [])}
+    def _referenced(self, pinning_only: bool = True) -> set[str]:
+        """Areas saved runs use; `pinning_only`: only runs that keep their area on disk (`pins`)."""
+        return {meta.get("region") for meta in (self.runs._index().values() if self.runs else [])
+                if not pinning_only or self.pins(meta)}
 
     def _referenced_cuts(self) -> dict[str, set[str]]:
         """Region -> the extract dates saved trips were planned on (those cuts must stay)."""
@@ -216,16 +250,19 @@ class AreaWorker:
         if self._usage() <= budget:
             return
         keep = (self._referenced() | areas.prepared_ids(self.settings.areas) | self.store.loaded_ids() | self.in_use()
-                | {k for k, st in self.status.items() if st["status"] in ("queued", "preparing", "trails")})
+                | self.protected() | {k for k, st in self.status.items() if st["status"] in ACTIVE})
+        used_by_others = self._referenced(pinning_only=False) - keep  # e.g. friends' trips: set up again if reopened
         raw = self.settings.raw_dir or ingest.RAW_DIR
         for p in self._area_ids():
-            if p.stem in keep:
+            if p.stem in keep or (p.stem in used_by_others and not (raw / p.stem).exists()):
                 continue
             shutil.rmtree(raw / p.stem, ignore_errors=True)
-            p.unlink(missing_ok=True)
+            if p.stem not in used_by_others:
+                p.unlink(missing_ok=True)
             self.status.pop(p.stem, None)
             self.store.forget(p.stem)
-            log.info("removed unused area %s to stay within the disk budget", p.stem)
+            log.info("removed %s area %s to stay within the disk budget",
+                     "the trail data of" if p.stem in used_by_others else "unused", p.stem)
             if self._usage() <= budget:
                 return
         if self._usage() > budget:

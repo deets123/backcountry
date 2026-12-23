@@ -19,10 +19,10 @@ from pathlib import Path
 import certifi
 
 from backcountry.ingest import USER_AGENT, FetchError
-from backcountry.region import REPO_ROOT
+from backcountry.region import HOME_ROOT, REPO_ROOT
 
 GEOFABRIK_US_URL = "https://download.geofabrik.de/north-america/us-latest.osm.pbf"
-OSM_DIR = Path(os.environ.get("BACKCOUNTRY_OSM_DIR") or REPO_ROOT / "data" / "osm")
+OSM_DIR = Path(os.environ.get("BACKCOUNTRY_OSM_DIR") or HOME_ROOT / "data" / "osm")
 CHUNK = 8 * 1024 * 1024
 # Node coordinates while building: the US has ~1.3 billion nodes, too many for RAM on a laptop, so they go in a
 # disk file (~16 bytes per node) next to the index, deleted afterwards. "{dir}" is the index folder.

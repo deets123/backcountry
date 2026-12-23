@@ -11,7 +11,8 @@ from fastapi.responses import Response
 
 from backcountry import ingest
 from backcountry import osm_index
-from backcountry.api.area_worker import Busy, NoIndex
+from backcountry.api import beta
+from backcountry.api.area_worker import Busy, NoIndex, Preparing
 from backcountry.api.store import NotFound
 from backcountry.chat.service import chat_turn, start_names, trail_names
 from backcountry.destination import check_ref, trail_distances
@@ -37,9 +38,49 @@ def _regions(request: Request):
     return request.app.state.regions
 
 
+@router.get("/me")
+def me(request: Request):
+    """Who is signed in (beta mode: their Tailscale login and name); the app shows it in the menu."""
+    login = beta.user_of(request)
+    name = beta.decode_value(request.headers.get("tailscale-user-name")) if login else None
+    return {"beta": bool(request.app.state.settings.beta), "login": login, "name": name}
+
+
 @router.get("/regions")
 def regions(request: Request):
-    return {"regions": _regions(request).summaries(), "recent_areas": _regions(request).recent_areas()}
+    user, recent = beta.user_of(request), request.app.state.recent
+    only = None if user is None or recent is None or beta.is_owner(request.app.state.settings, user) else recent.ids(user)
+    return {"regions": _regions(request).summaries(), "recent_areas": _regions(request).recent_areas(only=only)}
+
+
+def _opened(request: Request, area_id: str) -> None:
+    """Beta mode: remember who opened which area (their recent list; the owner's are kept on disk)."""
+    if request.app.state.recent is not None:
+        request.app.state.recent.record(beta.user_of(request), area_id)
+
+
+class OldData(RuntimeError):
+    """A saved trip's trail data (its cut) is gone and only newer data is on the server (HTTP 409)."""
+
+
+AREA_AGAIN = "This trip's area is being set up again. Try again in a minute or two."
+
+
+def _run_region(request: Request, run: dict, cut: str | None = None):
+    """A saved trip's area. If its trail data was removed to make room (a friend's trip), it is queued to be set
+    up again, fairly, and the answer says so (503) instead of failing."""
+    try:
+        return _regions(request).get(run["region"], cut)
+    except NotFound:
+        worker = request.app.state.areas
+        if worker.evicted(run["region"]):
+            worker.request(worker.spec_of(run["region"]), user=beta.limited(request))
+            raise Preparing(AREA_AGAIN)
+        if cut and (request.app.state.settings.areas / f"{run['region']}.yaml").exists():
+            # set up again on the current index: the older trail data this trip was planned on is gone
+            raise OldData(f"This trip was planned on trail data from {cut}, which is no longer on the server. "
+                          "Update the trip to the newer trail data to keep using it here.")
+        raise
 
 
 @contextmanager
@@ -64,6 +105,7 @@ def trailheads(region_id: str, request: Request, destination: str | None = None)
     if destination is not None:
         check_ref(destination)
     loaded = _regions(request).get(region_id)
+    _opened(request, region_id)  # picking an area (from the recent list too) is a visit
     out = [dict(t) for t in loaded.trailheads()]  # a copy: the list is kept with the loaded area
     if destination is not None:
         with _index_for(request.app, destination) as con:
@@ -142,7 +184,8 @@ def open_area(request: Request, body: dict):
         spec = worker.spec_for(body)
     except ValueError as e:
         raise RequestError("area", str(e)) from e
-    st = worker.request(spec)
+    st = worker.request(spec, user=beta.limited(request))
+    _opened(request, st["area_id"])
     return {k: st[k] for k in ("area_id", "name", "status", "message", "bbox")}
 
 
@@ -206,7 +249,14 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None) -> dict:
+def _still_allowed(app, user: str | None) -> None:
+    """Removed from the beta while their plan ran: nothing is saved or returned for them."""
+    allowlist = app.state.allowlist
+    if user is not None and allowlist is not None and not allowlist.allowed(user):
+        raise beta.Removed(beta.not_shared(user))
+
+
+def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None, user: str | None = None) -> dict:
     """Plan and save a run. `on_snapshot(run)` gets the first trips found (not saved) while the search goes on;
     `stop()` true (the phone gave up) ends the search at its next check: the clock jumps past the deadline."""
     loaded = app.state.regions.get(region_id)
@@ -223,10 +273,13 @@ def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None
                            park=_park(app, loaded), **search_kw)
     if stop and stop():
         return {"run_id": "cancelled", "partial": True, "candidates": []}
+    _still_allowed(app, user)
     runs = app.state.runs
-    previous = runs.latest(region_id, req.trailhead) if runs else None
+    previous = runs.latest(region_id, req.trailhead, user, app.state.settings.owner) if runs else None
     run = run_payload(runs.new_id() if runs else "unsaved", loaded.region, result, loaded.raw, loaded.tg, _now(),
                       diff=None) | {"partial": False}
+    if user is not None:
+        run["owner"] = user
     if previous:
         run["diff"] = diff_markdown(_record(previous), _record(run))
     if runs:
@@ -237,27 +290,31 @@ def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None
 @router.post("/regions/{region_id}/generate")
 def generate(region_id: str, request: Request, body: dict):
     req = GenerateRequest.from_dict(body)
-    with request.app.state.plans.slot():
-        return _plan(request.app, region_id, req)
+    _regions(request)._region(region_id)  # a region that exists (404 otherwise), before anything is recorded
+    _opened(request, region_id)
+    with request.app.state.plans.slot(beta.limited(request)):
+        return _plan(request.app, region_id, req, user=beta.user_of(request))
 
 
 @router.post("/regions/{region_id}/plans")
 def start_plan(region_id: str, request: Request, body: dict):
     """Start planning in the background (settings are checked first); poll /plans/{job_id}."""
     req = GenerateRequest.from_dict(body)
-    app = request.app
-    return {"job_id": app.state.plans.start(lambda on_snapshot, stop: _plan(app, region_id, req, on_snapshot, stop),
-                                            region=region_id)}
+    _regions(request)._region(region_id)  # a region that exists (404 otherwise), before anything is recorded
+    _opened(request, region_id)
+    app, user = request.app, beta.user_of(request)
+    return {"job_id": app.state.plans.start(lambda on_snapshot, stop: _plan(app, region_id, req, on_snapshot, stop, user),
+                                            region=region_id, user=user, limited=beta.limited(request) is not None)}
 
 
 @router.get("/plans/{job_id}")
 def plan_status(job_id: str, request: Request):
-    return request.app.state.plans.get(job_id)
+    return request.app.state.plans.get(job_id, beta.user_of(request))
 
 
 @router.delete("/plans/{job_id}")
 def cancel_plan(job_id: str, request: Request):
-    request.app.state.plans.cancel(job_id)
+    request.app.state.plans.cancel(job_id, beta.user_of(request))
     return {"ok": True}
 
 
@@ -299,9 +356,17 @@ def difficulty(request: Request, body: dict):
     return rate_saved(prof, terrain, nights, [float(m) for m in camps] if nights else None)
 
 
+def _run_for(request: Request, run_id: str) -> dict:
+    """A saved run the person asking may see. Someone else's run is "not found", exactly like a missing one."""
+    run = request.app.state.runs.load(run_id)
+    if not beta.can_see(request.app.state.settings, beta.user_of(request), run):
+        raise NotFound(f"No run {run_id!r}")
+    return run
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: str, request: Request):
-    return request.app.state.runs.load(run_id)
+    return _run_for(request, run_id)
 
 
 # --- park notices (permits, fees, closures, rules) ----------------------------------------------------
@@ -344,7 +409,7 @@ def run_notices(run_id: str, request: Request, candidate: int = 1):
     """A stored trip's "Before you go" re-matched against the park's current data: its own OpenStreetMap notices are
     kept as planned; the park's are matched again to its trails, start, finish, destination and camps."""
     run, c = _candidate(request, run_id, candidate)
-    loaded = _regions(request).get(run["region"])
+    loaded = _run_region(request, run)
     park = _park(request.app, loaded)
     osm = [n for n in c.get("notices") or [] if (n.get("source") or {}).get("name") == "OpenStreetMap"]
     keys = set((c.get("route") or {}).get("keys") or [])  # the trip's own ways, when the area still has them
@@ -376,7 +441,7 @@ def _candidate_n(value) -> int:
 def update_check(run_id: str, request: Request, candidate: int = 1):
     """Is there newer trail data for this saved trip's area? Changes nothing."""
     run, c = _candidate(request, run_id, candidate)
-    loaded = _regions(request).get(run["region"])
+    loaded = _run_region(request, run)
     have, latest = _version_of(run), _latest_of(loaded)
     pending = request.app.state.areas.newer_data(run["region"]) if loaded.region.generated else None
     latest = max(latest, pending or latest)  # a refreshed index: its cut is being made now
@@ -389,7 +454,7 @@ def update_trip(run_id: str, request: Request, body: dict):
     """Follow the saved route on the newest data and plan it the same way; returns the new run and what changed.
     The old run is never modified; the phone keeps the old trip unless the user accepts."""
     run, c = _candidate(request, run_id, _candidate_n(body.get("candidate")))
-    loaded = _regions(request).get(run["region"])
+    loaded = _run_region(request, run)
     pending = request.app.state.areas.newer_data(run["region"]) if loaded.region.generated else None
     if pending and pending > _latest_of(loaded):
         return {"ok": False, "message": "The newer trail data for this area is still being set up. Try again in a minute. "
@@ -405,7 +470,7 @@ def update_trip(run_id: str, request: Request, body: dict):
         return {"ok": False, "message": f"The route no longer follows the same trails in the newer data (missing: {names}). "
                                         "Your trip is unchanged."}
     req = GenerateRequest.from_dict(run["request"])
-    with request.app.state.plans.slot():
+    with request.app.state.plans.slot(beta.limited(request)):
         result = plan_route(loaded.region, loaded.raw, loaded.tg, req, followed["route"], c["kind"],
                             (c.get("route") or {}).get("stem_keys") or (), dem=loaded.dem,
                             raw_dir=request.app.state.settings.raw_dir,
@@ -417,7 +482,10 @@ def update_trip(run_id: str, request: Request, body: dict):
         result.report["finish"] = run["search"]["finish"] | {"node": result.report["finish"]["node"]}
     runs = request.app.state.runs
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _still_allowed(request.app, beta.user_of(request))
     new = run_payload(runs.new_id(), loaded.region, result, loaded.raw, loaded.tg, now, diff=None)
+    if beta.user_of(request) is not None:
+        new["owner"] = beta.user_of(request)
     runs.save(new, pending=True)  # kept only if the user accepts it (POST /runs/{id}/keep)
     return {"ok": True, "run": new, "changes": trip_changes(c, new["candidates"][0])}
 
@@ -426,7 +494,7 @@ def update_trip(run_id: str, request: Request, body: dict):
 
 
 def _candidate(request: Request, run_id: str, n: int) -> tuple[dict, dict]:
-    run = request.app.state.runs.load(run_id)
+    run = _run_for(request, run_id)
     if not 1 <= n <= len(run["candidates"]):
         raise NotFound(f"Run {run_id} has {len(run['candidates'])} candidates; there is no candidate {n}")
     return run, run["candidates"][n - 1]
@@ -465,19 +533,31 @@ def candidate_geojson(run_id: str, n: int, request: Request):
 @router.post("/runs/{run_id}/keep")
 def keep_run(run_id: str, request: Request):
     """The user accepted a reviewed update: its run stays (pending ones are cleaned up after a day)."""
+    _run_for(request, run_id)
     request.app.state.runs.keep(run_id)
     return {"ok": True}
 
 
 @router.post("/chat")
 def chat(request: Request, body: dict):
-    slots = request.app.state.chat_slots
-    if not slots.acquire(blocking=False):
-        raise Busy("The chat is answering other questions right now. Try again in a moment.")
+    friend, counters = beta.limited(request), getattr(request.app.state, "counters", None)
+    if friend is not None and counters is not None:
+        if not counters.acquire_chat(friend):
+            raise Busy(beta.CHAT_BUSY)
+        if not counters.hit(friend, "chat", beta.CHATS_PER_DAY, 86400.0):
+            counters.release_chat(friend)
+            raise Busy(beta.CHAT_DAY)
     try:
-        return _chat(request, body)
+        slots = request.app.state.chat_slots
+        if not slots.acquire(blocking=False):
+            raise Busy("The chat is answering other questions right now. Try again in a moment.")
+        try:
+            return _chat(request, body)
+        finally:
+            slots.release()
     finally:
-        slots.release()
+        if friend is not None and counters is not None:
+            counters.release_chat(friend)
 
 
 def _chat(request: Request, body: dict):
@@ -496,5 +576,5 @@ def _chat(request: Request, body: dict):
     if not isinstance(history, list):
         raise RequestError("history", "history must be a list of messages")
     run, _ = _candidate(request, run_id, n)
-    loaded = _regions(request).get(run["region"], run.get("data_cut"))
+    loaded = _run_region(request, run, run.get("data_cut"))
     return chat_turn(request.app.state.chat_model(), run, n, message, history, trail_names(loaded.tg), start_names(loaded.region))

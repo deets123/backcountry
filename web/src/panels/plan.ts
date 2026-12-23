@@ -152,7 +152,8 @@ ${s.elevationPending ? `<p class="status">Adding elevation…</p>` : ""}
 ${s.error && s.canRetryOpen ? `<button type="button" id="retry-open">Try again</button>` : ""}
 <button class="primary" id="generate"${s.busy || s.elevationPending ? " disabled" : ""}>${s.busy ? "Searching…" : "Find trips"}</button>
 <div class="status${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>
-${s.run ? `<button class="link" id="back-to-compare">Back to the last results</button>` : ""}`;
+${s.run ? `<button class="link" id="back-to-compare">Back to the last results</button>` : ""}
+${s.me?.beta && (s.me.name || s.me.login) ? `<p class="note" id="signed-in">Signed in as ${esc(s.me.name || s.me.login || "")} (Tailscale)</p>` : ""}`;
 }
 
 /** Redraw only the one-way finishes (they arrive after the start or miles change), leaving the rest alone. */

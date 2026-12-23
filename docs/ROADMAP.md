@@ -153,6 +153,11 @@ Destination: web and phones, later the app stores, with offline use of saved tri
    chat may only restate a notice. **Recreation.gov permits and tickets** (built 2026-12-13, branch `ridb`;
    `docs/superpowers/specs/2026-12-13-recreation-gov-permits-design.md`): booking pages for the permits and tickets an
    area needs, Forest Service and BLM lands included.
+   **Private beta** (built 2026-12-22, branch `private-beta`; `docs/superpowers/specs/2026-12-22-private-beta-design.md`):
+   friends over Tailscale from the owner's laptop, each request tied to their Tailscale login. It adds an allowlist,
+   private runs, plans and chat, per-person limits, cross-site and host checks, an access log, and a LaunchAgent
+   running a separate server copy (`docs/beta.md`). **Next: friends** who see each other's saved trips (mutual
+   request and accept, no directory; view, GPX and copy, never edit). The outline is in the beta design.
 5. **App-store packaging** (Capacitor), hosting, accounts.
 6. **Alerts and permit metadata** with provenance.
 

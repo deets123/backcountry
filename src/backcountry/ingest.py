@@ -24,9 +24,9 @@ from pathlib import Path
 
 import certifi
 
-from backcountry.region import REPO_ROOT, Region
+from backcountry.region import HOME_ROOT, REPO_ROOT, Region
 
-RAW_DIR = Path(os.environ.get("BACKCOUNTRY_RAW_DIR") or REPO_ROOT / "data" / "raw")  # env: e.g. a git worktree using the main checkout's cache
+RAW_DIR = Path(os.environ.get("BACKCOUNTRY_RAW_DIR") or HOME_ROOT / "data" / "raw")  # env: e.g. a git worktree using the main checkout's cache
 RETRY_WAIT_S = 30.0  # one polite retry after a server-side timeout/overload
 
 

@@ -278,3 +278,16 @@ describe("the park-notices sheet", () => {
     expect(store.get().parkNoticesOpen).toBe(true);
   });
 });
+
+describe("signed-in note", () => {
+  it("shows who is signed in only in beta mode", () => {
+    expect(renderPlan({ ...INITIAL, me: { beta: true, login: "a@x.com", name: "Ann" } })).toContain("Signed in as Ann (Tailscale)");
+    expect(renderPlan({ ...INITIAL, me: { beta: true, login: "a@x.com", name: null } })).toContain("Signed in as a@x.com (Tailscale)");
+    expect(renderPlan({ ...INITIAL, me: { beta: false, login: null, name: null } })).not.toContain("Signed in as");
+    expect(renderPlan({ ...INITIAL, me: null })).not.toContain("Signed in as");
+  });
+
+  it("escapes the name", () => {
+    expect(renderPlan({ ...INITIAL, me: { beta: true, login: "a@x.com", name: "<b>x" } })).toContain("Signed in as &lt;b&gt;x");
+  });
+});

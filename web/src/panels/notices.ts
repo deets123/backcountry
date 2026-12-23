@@ -1,3 +1,4 @@
+import { ApiError } from "../api";
 // "Before you go": permits, fees, closures and rules, each quoted from its source with its date. Nothing here concludes
 // anything; source text is always escaped and links are shown only when they are http(s).
 import type { SavedTrip } from "../offline/db";
@@ -95,4 +96,20 @@ export async function refreshNotices(run: Run, n: number, rec: SavedTrip | null,
   // the offline copy never says "Checking…": only a live view polls
   if (rec && deps.put) await deps.put({ ...rec, run: { ...updated, search: { ...updated.search, notices_pending: false } } });
   return { run: updated, noticesNew, pending: r.pending };
+}
+
+/** Ask again while the server says this trip's area is being set up again (HTTP 503: it was removed to make room
+ * and is queued), saying so, every `everyMs` up to `giveUpMs`. Any other error, or the last 503, is passed on. */
+export async function whilePreparing<T>(ask: () => Promise<T>, deps: { wait(ms: number): Promise<void>; now(): number; onWait(message: string): void },
+  everyMs = 5_000, giveUpMs = 120_000): Promise<{ value: T; waited: boolean }> {
+  const started = deps.now();
+  let waited = false;
+  for (;;) {
+    try { return { value: await ask(), waited }; } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 503 || deps.now() - started >= giveUpMs) throw e;
+      waited = true;
+      deps.onWait(e.message);
+      await deps.wait(everyMs);
+    }
+  }
 }

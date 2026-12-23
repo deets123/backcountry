@@ -1183,3 +1183,65 @@ opens are still set by the USGS download, which varies with their servers more t
 body with HTTP 200, or a 504), and the code asked once and reported "USGS has no … products": a park's first open would
 have failed on a phone the same way. `tnm_search` now asks up to 5 times with a short backoff, returns a genuinely
 empty answer (total 0) at once, and after five failures says USGS didn't answer, never that it has no data.
+
+## Private beta: friends over Tailscale (2026-12-22; branch `private-beta`)
+
+Design: `docs/superpowers/specs/2026-12-22-private-beta-design.md`. Plan: `docs/superpowers/plans/2026-12-22-private-beta.md`.
+Runbook: `docs/beta.md`.
+
+**Built**
+- **Beta mode** (`BACKCOUNTRY_BETA=1` or `serve --beta`): off by default, and with it off nothing changes.
+  `serve --beta` listens only on 127.0.0.1 and needs `BACKCOUNTRY_OWNER` and `BACKCOUNTRY_HOST`.
+- **Identity** comes from `Tailscale-User-Login`, which `tailscale serve` adds and strips from incoming requests.
+  - The login is RFC 2047 decoded and lowercased.
+  - No login gets 401, including on the laptop. A login not on the allowlist gets 403, and the message never names
+    the owner.
+  - The allowlist (`BACKCOUNTRY_USERS` plus the owner) is re-read from `.env` within a second of an edit. Removing
+    someone also cancels their running plans.
+- **Edge checks:**
+  - the `Host` must be the ts.net name or a loopback name;
+  - POSTs must be JSON;
+  - an `Origin`, when present, must be the app's own;
+  - every response has CSP, nosniff, no-referrer and DENY framing;
+  - the API docs pages are off in beta mode.
+- **Runs belong to whoever planned them.** One rule, `beta.can_see`, is used by every run route, and someone else's
+  run is "not found". Runs saved before the beta belong to the owner. Run ids are now unguessable (72 random bits),
+  and old ids still load. "What changed since last time" compares only with your own runs.
+- **Limits per friend** (the owner is held only by the global limits):
+  - 1 plan at a time;
+  - chat 1 at a time and 150 a day;
+  - 120 requests a minute;
+  - 1 new area being set up at a time.
+
+  The global cap on new areas went from 6 to 20 an hour.
+- **Areas stay shared**, since they're public trail data. Each friend's "recent areas" list shows only theirs, while
+  the owner still sees all. Only the owner's runs keep an area on disk, and the owner's areas opened in the last week
+  are never evicted. A friend's trip whose area was evicted answers "being set up again" (503) and queues it, fairly.
+- **Access log** at `data/logs/access.log`: who, method, route template, status and time. No ids, queries, bodies or
+  keys.
+- **Web app:** a "Signed in as … (Tailscale)" note on the plan screen, and refusals keep the server's wording.
+- **`backcountry beta install | uninstall | update | status`:** a separate server copy at `.worktrees/server`
+  (detached at `origin/main`) reads `data/` and `.env` from the main checkout through `BACKCOUNTRY_HOME`. Its
+  LaunchAgent is `com.backcountry.server`, and only that one is touched.
+
+**Checked**
+- Python 890 passed, 30 skipped; web 239 passed.
+- In Chromium under the CSP, with the login added only for the app's own address (as `serve` does): 25 USGS tiles
+  loaded, Acadia opened and a day hike planned 3 trips, with no policy violations.
+
+**Not done here (the owner's steps, in `docs/beta.md`):**
+- the Tailscale admin console (MagicDNS, HTTPS, the access rule, sharing);
+- `tailscale serve --bg 8000`;
+- `backcountry beta install`;
+- `sudo pmset -c sleep 0`.
+
+The LaunchAgent and the server copy were tested with every outside command faked; they haven't been run for real
+yet.
+
+**Known gaps and open questions**
+- Tailscale's documentation doesn't say whether people you share a machine with count toward the free plan's 6
+  users. The runbook assumes at most 5 friends.
+- The per-person counters live in memory, so a restart resets them.
+- A process on the laptop can reach 127.0.0.1:8000 directly and claim any login. That's accepted, because it could
+  read `data/` anyway.
+- A friend can tell that *someone* opened an area (it opens instantly), but not who.
