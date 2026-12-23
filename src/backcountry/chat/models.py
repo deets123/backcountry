@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Protocol
 
-from backcountry.region import REPO_ROOT
+from backcountry.region import HOME_ROOT
 
 DEFAULT_LLM = "ollama:qwen3:14b"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
@@ -149,7 +149,7 @@ class FakeModel:
         return answer
 
 
-def read_env(path: Path = REPO_ROOT / ".env", environ: dict | None = None) -> dict:
+def read_env(path: Path = HOME_ROOT / ".env", environ: dict | None = None) -> dict:
     """KEY=VALUE lines from a .env file (blank lines and # comments ignored); the real environment wins."""
     environ = dict(os.environ) if environ is None else environ
     out = {}

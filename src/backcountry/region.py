@@ -9,8 +9,10 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 REGIONS_DIR = REPO_ROOT / "regions"
+# Where data/ and .env live. A separate server checkout (backcountry beta install) points this at the main checkout.
+HOME_ROOT = Path(os.environ.get("BACKCOUNTRY_HOME") or REPO_ROOT)
 # Areas generated from the local US index (backcountry.areas); git-ignored, never hand-edited.
-AREAS_DIR = Path(os.environ.get("BACKCOUNTRY_AREAS_DIR") or REPO_ROOT / "data" / "areas")
+AREAS_DIR = Path(os.environ.get("BACKCOUNTRY_AREAS_DIR") or HOME_ROOT / "data" / "areas")
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
 

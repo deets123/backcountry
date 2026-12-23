@@ -15,9 +15,9 @@ from pathlib import Path
 from backcountry import ingest
 from backcountry.chat.models import read_env
 from backcountry.graph import build_graph, qa_summary
-from backcountry.region import AREAS_DIR, REGIONS_DIR, REPO_ROOT, load_region, region_path
+from backcountry.region import AREAS_DIR, HOME_ROOT, REGIONS_DIR, load_region, region_path
 
-ENV_FILE = REPO_ROOT / ".env"  # git-ignored; the same file the chat reads (the real environment wins)
+ENV_FILE = HOME_ROOT / ".env"  # git-ignored; the same file the chat reads (the real environment wins)
 
 
 class NotFound(KeyError):
@@ -41,6 +41,14 @@ class Settings:
     nps_dir: Path | None = None    # per-park cache of alerts, things to do and park entries (data/nps)
     ridb_key: str | None = None    # Recreation.gov data service key (BACKCOUNTRY_RIDB_API_KEY); None: its listings off
     ridb_dir: Path | None = None   # per-area cache of Recreation.gov permits and tickets (data/ridb)
+    # private beta (docs/beta.md): friends over Tailscale, each request tied to a Tailscale login
+    beta: bool = False             # BACKCOUNTRY_BETA=1 or `serve --beta`; off: everything behaves as before
+    owner: str | None = None       # BACKCOUNTRY_OWNER: the owner's Tailscale login (always allowed; old runs are theirs)
+    users_file: Path | None = None  # the .env the allowlist (BACKCOUNTRY_USERS) is re-read from
+    users: frozenset = frozenset()  # a fixed allowlist when there is no users_file (tests)
+    host: str | None = None        # BACKCOUNTRY_HOST: the laptop's ts.net name
+    beta_dir: Path | None = None   # per-person records (data/beta)
+    logs_dir: Path | None = None   # the access log (data/logs)
 
     @classmethod
     def default(cls) -> "Settings":
@@ -58,12 +66,16 @@ class Settings:
         except ValueError as e:
             bad = next(k for k, v in env.items() if v and not v.replace(".", "", 1).isdigit())
             raise SystemExit(f"BACKCOUNTRY_AREA_{bad.upper()} must be a number; got {env[bad]!r}") from e
-        return cls(raw_dir=ingest.RAW_DIR, runs_dir=REPO_ROOT / "data" / "runs", regions_dir=REGIONS_DIR,
+        owner = (get("BACKCOUNTRY_OWNER") or "").strip().lower() or None
+        return cls(raw_dir=ingest.RAW_DIR, runs_dir=HOME_ROOT / "data" / "runs", regions_dir=REGIONS_DIR,
                    areas_dir=AREAS_DIR, osm_dir=usdata.OSM_DIR, area_limits=limits or None,
                    prepared_gb=float(get("BACKCOUNTRY_PREPARED_GB") or 8.0),
                    plan_jobs=int(get("BACKCOUNTRY_PLAN_JOBS") or 2),
-                   nps_key=get("BACKCOUNTRY_NPS_API_KEY"), nps_dir=REPO_ROOT / "data" / "nps",
-                   ridb_key=get("BACKCOUNTRY_RIDB_API_KEY"), ridb_dir=REPO_ROOT / "data" / "ridb")
+                   nps_key=get("BACKCOUNTRY_NPS_API_KEY"), nps_dir=HOME_ROOT / "data" / "nps",
+                   ridb_key=get("BACKCOUNTRY_RIDB_API_KEY"), ridb_dir=HOME_ROOT / "data" / "ridb",
+                   beta=get("BACKCOUNTRY_BETA") in ("1", "true", "yes"), owner=owner, users_file=ENV_FILE,
+                   host=(get("BACKCOUNTRY_HOST") or "").strip().lower() or None,
+                   beta_dir=HOME_ROOT / "data" / "beta", logs_dir=HOME_ROOT / "data" / "logs")
 
     @property
     def areas(self) -> Path:
