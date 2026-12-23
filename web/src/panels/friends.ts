@@ -3,10 +3,10 @@
 import { friendGpxUrl } from "../api";
 import { feet, miles } from "../format";
 import type { State } from "../store";
-import { currentCandidate } from "../selectors";
+import { currentCandidate, onTrip } from "../selectors";
 import type { Candidate, FriendTripView, Person, Run } from "../types";
 import { esc, kindName, knownGapsHtml } from "./common";
-import { noticesHtml } from "./notices";
+import { groupsHtml } from "./before";
 import { bindDays, daysHtml, type DayActions } from "./days";
 
 const who = (p: Person) => p.name ?? p.login;
@@ -72,7 +72,7 @@ export function openFriendTripPatch(v: FriendTripView): Partial<State> {
 /** The one route the map draws as a trip: the friend's in their trip's view, the open candidate in the trip view. */
 export function tripOnMap(s: State): Candidate | null {
   if (s.view === "friend-trip") return s.friendTrip ? friendRun(s.friendTrip).candidates[0]! : null;
-  return s.view === "trip" ? currentCandidate(s) : null;
+  return onTrip(s.view) ? currentCandidate(s) : null;
 }
 
 /** The shared option as a run the map can draw. "shared" runs are never refreshed, updated or saved. */
@@ -99,7 +99,7 @@ export function renderFriendTrip(s: State): string {
 <p><b>${esc(v.name)}</b>: ${esc(kindName(c.kind))}, ${miles(c.length_m)}${c.gain_ft == null ? "" : `, +${feet(c.gain_ft)}`}</p>
 ${statusHtml(s)}
 <div class="row"><button class="primary" id="copy-trip">Save a copy</button><button class="link" id="back-friends">Friends</button></div>
-<h2>Before you go</h2>${c.notices ? noticesHtml(c.notices) : `<p class="note">Permits and closures weren't checked when this trip was planned.</p>`}
+<h2>Before you go</h2>${groupsHtml(c.notices, new Set(), "h3")}
 <h2>Days</h2><p class="note">Day split as planned.</p>${daysHtml(c, s.day, { editable: false, markerM: null })}
 <h2>Files</h2>${downloads(v)}
 ${knownGapsHtml(v.known_gaps)}

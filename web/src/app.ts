@@ -11,6 +11,7 @@ import { refreshLevels } from "./offline/levels";
 import { saveTrip, tripId } from "./offline/save";
 import { afterFailedPlan, runPlanJob } from "./planjob";
 import { coverageNote } from "./offline/tiles";
+import { bindBefore, renderBefore } from "./panels/before";
 import { bindChat } from "./panels/chat";
 import { bindCompare, renderCompare, startLabel } from "./panels/compare";
 import { refreshNotices, whilePreparing } from "./panels/notices";
@@ -25,7 +26,7 @@ import { bindTrip, patchTrip, renderTrip } from "./panels/trip";
 import { fromRun, toRequest, type FormState } from "./request";
 import { campHereIndex, campsOf, moveCamp } from "./resplit";
 import { RouteLine } from "./routeline";
-import { currentCandidate, openTripId, planRegion, runBox } from "./selectors";
+import { currentCandidate, onTrip, openTripId, planRegion, runBox } from "./selectors";
 import { nextSheet } from "./sheet";
 import { createStore, loadPersisted, persist, type Basemap, type State, type Store } from "./store";
 import type { Box } from "./offline/tiles";
@@ -90,7 +91,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     const s = store.get();
     const rec = s.savedId ? s.saved.find((t) => t.id === s.savedId) : undefined;
     const offline = s.offline || win?.navigator.onLine === false;
-    const note = rec && lastView && s.view === "trip" && offline ? coverageNote(rec.box, lastView.view, lastView.zoom, s.basemap) : null;
+    const note = rec && lastView && onTrip(s.view) && offline ? coverageNote(rec.box, lastView.view, lastView.zoom, s.basemap) : null;
     if (note !== s.mapNote) store.set({ mapNote: note });
   }
 
@@ -137,7 +138,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     const ask = ++noticesRefreshAsk, started = Date.now(), n = s.selected, runId = run.run_id;
     for (;;) {
       const cur = store.get();
-      if (ask !== noticesRefreshAsk || cur.run?.run_id !== runId || cur.selected !== n || cur.view !== "trip") return;
+      if (ask !== noticesRefreshAsk || cur.run?.run_id !== runId || cur.selected !== n || !onTrip(cur.view)) return;
       const rec = cur.savedId ? cur.saved.find((t) => t.id === cur.savedId) ?? null : null;
       let out, waited = false;
       try {
@@ -317,6 +318,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (store.get().savedId) { void actions.showSaved(); return; }
       store.set({ view: "compare", status: "", error: null });
     },
+    openBefore() { store.set({ view: "before" }); },
+    closeBefore() { store.set({ view: "trip" }); },
     pickDay(day: number | null) {
       store.set({ day });
       // the buttons stay in place under the finger: a long day scrolled down starts again at its top
@@ -574,12 +577,13 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     applyUpdate() { pendingUpdate?.(); },
   };
 
-  const renderers: Record<string, (s: State) => string> = { plan: renderPlan, compare: renderCompare, trip: renderTrip, saved: renderSaved,
+  const renderers: Record<string, (s: State) => string> = { plan: renderPlan, compare: renderCompare, trip: renderTrip, before: renderBefore, saved: renderSaved,
     friends: renderFriends, "friend-trip": renderFriendTrip };
   const binders: Record<string, (root: HTMLElement) => void> = {
     plan: (root) => bindPlan(root, store, actions),
     compare: (root) => { bindCompare(root, store, actions); bindChat(root, actions); },
     trip: (root) => { bindTrip(root, store, actions); bindChat(root, actions); },
+    before: (root) => bindBefore(root, actions),
     saved: (root) => bindSaved(root, actions),
     friends: (root) => bindFriends(root, actions, (q) => win?.confirm(q) ?? false),
     "friend-trip": (root) => bindFriendTrip(root, actions),
@@ -604,7 +608,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       return;
     }
     if (!s.run || s.view === "saved" || s.view === "friends") { map?.clearCandidates(); map?.setTrip(null); map?.setJunctions(null, false); return; }
-    if (s.view === "trip") {
+    if (onTrip(s.view)) {
       const c = tripOnMap(s);
       map?.clearCandidates(); map?.setJunctions(c, s.junctions);
       map?.setCampDrag(s.savedId && c?.plan ? (i, lon, lat) => void actions.moveCampTo(i, lon, lat) : null);

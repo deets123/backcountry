@@ -5,7 +5,7 @@ import type { SavedTrip } from "./offline/db";
 import type { SaveProgress } from "./offline/save";
 import type { TripUpdate } from "./panels/update";
 
-export type View = "plan" | "compare" | "trip" | "saved" | "friends" | "friend-trip";
+export type View = "plan" | "compare" | "trip" | "before" | "saved" | "friends" | "friend-trip";
 export type Basemap = "topo" | "hybrid" | "satellite";
 export type Gps = { mode: "off" } | { mode: "waiting" } | { mode: "on"; fix: Fix; where: Where | null } | { mode: "error"; message: string };
 

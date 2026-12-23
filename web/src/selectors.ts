@@ -1,15 +1,20 @@
 // The trip as shown: the selected candidate, with the user's moved camps applied (memoized, since
 // withCamps re-cuts the whole route and the trip view re-renders on every GPS fix).
 import { withCamps } from "./resplit";
-import type { State } from "./store";
+import type { State, View } from "./store";
 import { tripBox } from "./offline/tiles";
 import type { Candidate, Region, Run } from "./types";
 
 let memo: { run: State["run"]; selected: number; campsM: number[]; out: Candidate } | null = null;
 
-/** The id of the trip open in the trip view (`<run_id>-<n>`), or null. */
+/** A trip is open: its own page, or its Before you go page. */
+export function onTrip(view: View): boolean {
+  return view === "trip" || view === "before";
+}
+
+/** The id of the trip open on the trip or Before you go page (`<run_id>-<n>`), or null. */
 export function openTripId(s: State): string | null {
-  return s.view === "trip" && s.run && s.run.candidates[s.selected - 1] ? `${s.run.run_id}-${s.selected}` : null;
+  return onTrip(s.view) && s.run && s.run.candidates[s.selected - 1] ? `${s.run.run_id}-${s.selected}` : null;
 }
 
 export function currentCandidate(s: State): Candidate | null {

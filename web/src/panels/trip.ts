@@ -7,11 +7,11 @@ import { currentCandidate } from "../selectors";
 import type { State, Store } from "../store";
 import { startName, tripName } from "../tripname";
 import type { Candidate, Run } from "../types";
+import { beforeSummary, routeNoticesHtml } from "./before";
 import { renderChat } from "./chat";
 import { esc, kindName, knownGapsHtml, levelName, notesHtml } from "./common";
 import { segmentNames, startLabel } from "./compare";
 import { bindDays, daysHtml, patchDayMarkers, type DayActions } from "./days";
-import { noticesHtml } from "./notices";
 import { bindUpdate, renderUpdate, type UpdateActions } from "./update";
 
 function downloadsHtml(run: Run, c: Candidate): string {
@@ -81,14 +81,6 @@ export function shuttleHtml(c: Candidate): string {
 <p class="note">Check road conditions; backcountry roads may be closed or need high clearance. Drive time here: unknown.</p>`;
 }
 
-/** Permits, fees, closures and rules quoted from their sources, ending with the unknown line; "Checking…" while the
- * park's notices are still being fetched; a plain note for trips saved before notices existed. */
-function beforeYouGoHtml(c: Candidate, run: Run, s: State): string {
-  const pending = run.search.notices_pending ? `<p class="status" id="notices-status">Checking park notices…</p>` : "";
-  if (!c.notices) return `${pending}<p class="note">Permits and closures weren't checked when this trip was planned. Open it online to check.</p>`;
-  return `${pending}${noticesHtml(c.notices, new Set(s.noticesNew))}`;
-}
-
 /** Where you are along the route, for the elevation; null when off it or not looking. */
 function markerOf(s: State): number | null {
   const where = s.gps.mode === "on" ? s.gps.where : null;
@@ -134,8 +126,9 @@ ${saved ? savedLineHtml(saved, run) : ""}
 ${saved && s.tripUpdate?.id === saved.id ? renderUpdate(s.tripUpdate) : ""}
 ${s.mapNote ? `<p class="note" id="map-note">${esc(s.mapNote)}</p>` : ""}
 ${notesHtml(c.notes)}
+${routeNoticesHtml(c.notices, new Set(s.noticesNew))}
 ${daysHtml(c, s.day, { editable: saved !== null, markerM: markerOf(s) })}
-<h2>Before you go</h2>${beforeYouGoHtml(c, run, s)}
+<button class="nav-row" id="open-before"><span><b>Before you go</b><span class="note">${beforeSummary(c.notices, !!run.search.notices_pending)}</span></span><span aria-hidden="true">›</span></button>
 ${shuttleHtml(c)}
 <h2>On the trail</h2>${gpsHtml(s, c, saved)}
 ${hasJunctions ? `<label><input type="checkbox" id="junctions"${s.junctions ? " checked" : ""}> Show trail junctions on the map</label>` : ""}
@@ -172,7 +165,7 @@ export function patchTrip(root: HTMLElement, prev: State, s: State): boolean {
 
 export interface TripActions extends UpdateActions, DayActions {
   backToCompare(): void; replan(): void; showJunctions(show: boolean): void; save(): void; cancelSave(): void;
-  toggleGps(): void; campHere(): void; resetCamps(): void; downloadSaved(which: string): void;
+  toggleGps(): void; openBefore(): void; campHere(): void; resetCamps(): void; downloadSaved(which: string): void;
 }
 
 export function bindTrip(root: HTMLElement, _store: Store, actions: TripActions): void {
@@ -182,6 +175,7 @@ export function bindTrip(root: HTMLElement, _store: Store, actions: TripActions)
   bindDays(root, actions);
   on("#to-chat", () => { root.querySelector("#chat")?.scrollIntoView(); root.querySelector<HTMLElement>("#chat-input")?.focus({ preventScroll: true }); });
   on("#to-files", () => { const f = root.querySelector<HTMLDetailsElement>("#files"); if (f) { f.open = true; f.scrollIntoView(); } });
+  on("#open-before", () => actions.openBefore());
   on("#replan", () => actions.replan());
   on("#save-offline", () => actions.save());
   on("#save-cancel", () => actions.cancelSave());
