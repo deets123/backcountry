@@ -125,3 +125,77 @@ test("the map credit shows in full, then folds away on a phone, and opens again"
   await page.locator(".maplibregl-ctrl-attrib-button").click();
   await expect(words).toBeVisible();
 });
+
+type Win = { backcountry: { store: { get(): { region: string; form: { trailhead: string }; run: { partial?: boolean; run_id: string } | null; status: string } } } };
+const state = (page: Page) => page.evaluate(() => { const s = (window as unknown as Win).backcountry.store.get(); return { region: s.region, start: s.form.trailhead, status: s.status, partial: !!s.run?.partial }; });
+
+test("a reload on Explore keeps a recent area and its start", async ({ page }) => {
+  await page.route("**/api/regions", async (route) => {
+    const body = await (await route.fetch()).json();
+    body.recent_areas = [{ id: "area-x", name: "Area X", type_label: null, state: null, bbox: body.regions[0].bbox }];
+    await route.fulfill({ json: body });
+  });
+  const opened: string[] = [];
+  await page.route(/\/api\/regions\/[^/]+\/(trailheads|trails|notices)/, async (route) => {
+    const url = route.request().url();
+    if (url.endsWith("/trailheads")) opened.push(url.split("/regions/")[1]!);
+    await new Promise((r) => setTimeout(r, 300));  // still loading when the address is opened
+    await route.continue({ url: url.replace("area-x", "dolly_sods") });
+  });
+  await page.addInitScript(() => localStorage.setItem("backcountry.v1", JSON.stringify({ region: "area-x", form: { trailhead: "123" }, look: 2, basemap: "topo" })));
+  await page.goto("/#/explore");
+  await expect(page.locator("#generate")).toBeVisible();
+  await page.waitForTimeout(1200);
+  expect(await state(page)).toMatchObject({ region: "area-x", start: "123" });
+  expect(opened).toEqual(["area-x/trailheads"]);  // loaded once
+});
+
+test("results that finish while you're elsewhere can be opened, and Back keeps the trip you were on", async ({ page }) => {
+  let release = () => {}; const held = new Promise<void>((r) => { release = r; });
+  let done: { run: { run_id: string } } | null = null;
+  await page.route(/\/api\/plans\/[0-9a-f]+$/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const body = done ?? await (await route.fetch()).json();
+    if (body.status !== "done") return route.fulfill({ json: body });
+    done = body;
+    let free = false; void held.then(() => { free = true; }); await Promise.resolve(); await Promise.resolve();
+    await route.fulfill({ json: free ? body : { ...body, status: "searching", run: { ...body.run, run_id: "partial", partial: true } } });
+  });
+  await page.goto("/");
+  const options = page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option");
+  await expect(options).not.toHaveCount(0);
+  await page.selectOption('select[name="trailhead"]', (await options.first().getAttribute("value"))!);
+  await page.fill('input[name="total"]', "2.4-5.1"); await page.fill('input[name="nights"]', "1"); await page.fill('input[name="daily"]', "0.5-4"); await page.fill('input[name="maxGainDay"]', "");
+  await page.click("#generate");
+  await expect(page.locator("#open-trip")).toBeDisabled({ timeout: 30_000 });
+  await page.click('[data-tab="explore"]');
+  release();
+  await expect(page.locator("#status")).toContainText("The results are ready", { timeout: 20_000 });
+  await page.click("#back-to-compare");
+  await expect(page.locator("#open-trip")).toBeEnabled();
+  await page.locator(".card").nth(2).click(); await page.click("#open-trip"); await expect(page.locator(".facts")).toBeVisible();
+  await page.waitForTimeout(500);  // its notices are refreshed, which replaces the run
+  await page.click("#back-compare");
+  await expect(page.locator(".card.selected")).toHaveAttribute("data-index", "3");
+});
+
+test("Back works at once on a saved trip while the newer-data check is slow", async ({ page }) => {
+  await results(page);
+  await page.click("#open-trip"); await page.click("#save-offline");
+  await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
+  await page.route(/\/api\/runs\/[^/]+\/update/, async (route) => { await new Promise((r) => setTimeout(r, 6000)); await route.continue().catch(() => {}); });
+  await page.reload();
+  await expect(page.locator("#saved-line")).toBeVisible();
+  await page.click("#open-before"); await page.click("#close-before");
+  await expect(page.locator(".facts")).toBeVisible({ timeout: 2000 });
+});
+
+test("picking another day while scrolled down starts at the top of that day", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await results(page);
+  await page.click("#open-trip"); await page.click('[data-day="1"]');
+  await page.locator("#panel").evaluate((el) => { const s = document.createElement("style"); s.textContent = ".stops { min-height: 900px; }"; document.head.append(s); el.scrollTop = 700; });
+  await page.click('[data-day="2"]');
+  const nav = (await page.locator(".day-nav").boundingBox())!, head = (await page.locator('section[data-index="2"] h2').boundingBox())!;
+  expect(head.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1); expect(head.y).toBeLessThan(nav.y + nav.height + 40);
+});

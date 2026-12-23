@@ -59,6 +59,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let lastView: { view: Box; zoom: number } | null = null;
   let lastTarget: Target | null = null;  // the last area opened, for "Try again"
   let results: Run | null = null;  // the last search's results: opening a saved trip changes `run`, not this
+  let loadingRegion: string | null = null;  // the area whose trails are on their way: nobody needs to pick it again
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
 
   const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips, getTrip, deletes: storedDeletes(storage) };
@@ -218,6 +219,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       store.set({ region: id, trailheads: [], run: null, savedId: null, campsM: null, view: "plan", status: "Loading trails…", error: null, busy: false,
         searchQuery: "", searchResults: null, searchError: null, elevationPending: false, canRetryOpen: false, finishes: null,
         form: moved ? { ...s0.form, trailhead: "", finish: "" } : s0.form });
+      loadingRegion = id;
       map?.setInset(panelCovers());
       map?.fitBounds([b.west, b.south, b.east, b.north]);
       void loadParkNotices(id);
@@ -232,6 +234,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         const f = store.get().form;
         if (f.type === "one_way" && f.trailhead) void loadFinishes();
       } catch (e) { if (seq === openSeq) store.set({ status: "", error: (e as Error).message }); }
+      finally { if (seq === openSeq) loadingRegion = null; }
     },
     setQuery(q: string) { store.set({ searchQuery: q }); },
     async searchAreas(q: string) {
@@ -297,6 +300,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         const now = store.get();
         const untouched = now.form === formAtStart;  // the user may have gone back and edited while the search went on
         const left = now.run?.partial && now.view !== "compare";
+        results = run;
         store.set({ run, selected: 1, busy: false, savedId: null, campsM: null, day: null,
           ...(untouched ? { form: fromRun(run) } : {}),
           ...(left ? { status: "The results are ready: see the last results." } : { view: "compare", status: "" }) });
@@ -319,10 +323,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     },
     /** The trip page's Back: where the user came from; without that, Saved for a saved trip, else the results. */
     back() {
-      nav.back(() => { if (store.get().savedId || !results) void actions.showSaved(); else actions.backToCompare(); });
+      nav.back(() => { if (store.get().savedId) void actions.showSaved(); else actions.backToCompare(); });
     },
     backToCompare() {
-      if (results && store.get().run !== results) store.set({ run: results, selected: 1, savedId: null, campsM: null, day: null });
+      // by id: a refresh of its notices replaces the run, and the picked trip stays picked
+      const now = store.get().run;
+      if (results && !now?.partial && now?.run_id !== results.run_id) store.set({ run: results, selected: 1, savedId: null, campsM: null, day: null });
       store.set({ view: "compare", status: "", error: null });
     },
     /** A trip from a run already in hand (an address, or one from another device). */
@@ -335,9 +341,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     pickDay(day: number | null) {
       store.set({ day });
       fitTrip(true);
-      // the buttons stay in place under the finger: a long day scrolled down starts again at its top
-      const nav = panel.querySelector<HTMLElement>(".day-nav");
-      if (nav && nav.offsetTop < panel.scrollTop) panel.scrollTop = nav.offsetTop;
+      // The buttons stick to the top, so measure the days below them: a long day scrolled down starts again at its top.
+      const nav = panel.querySelector<HTMLElement>(".day-nav"), days = panel.querySelector<HTMLElement>(".days");
+      if (nav && days) {
+        const above = panel.getBoundingClientRect().top + nav.offsetHeight - days.getBoundingClientRect().top;
+        if (above > 0) panel.scrollTop -= above;
+      }
       nav?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
     },
     async replan() {
@@ -419,7 +428,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // --- friends (private beta) ---
     async showFriends() {
       store.set({ view: "friends", status: "", error: null, friendTrip: null });
-      await refreshFriends();
+      void refreshFriends();
     },
     async request(login: string) { await friendCall(() => requestFriend(login), "Request sent."); },
     async accept(login: string) { await friendCall(() => acceptFriend(login), ""); },
@@ -464,7 +473,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     },
     toPlan() {
       const s = store.get();
-      if (!s.trailheads.length && s.regions.length) { void actions.pickRegion(s.regions.some((r) => r.id === s.region) ? s.region! : s.regions[0]!.id); return; }
+      if (loadingRegion) { store.set({ view: "plan", error: null }); return; }  // it's on its way, and says so
+      const known = [...s.regions, ...s.recentAreas].map((x) => x.id);
+      if (!s.trailheads.length && known.length) { void actions.pickRegion(s.region && known.includes(s.region) ? s.region : known[0]!); return; }
       store.set({ view: "plan", status: "", error: null });
     },
     async openSaved(id: string) {
@@ -477,7 +488,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       void refreshTripNotices();
       map?.setTrails(rec.trails);
       store.set({ tripUpdate: null });
-      await offerUpdate(rec);
+      void offerUpdate(rec);
     },
     // Newer trail data for the open saved trip: each step waits for the user's tap (panels/update.ts).
     async reviewUpdate() {
@@ -616,11 +627,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   }
   // Before the render below: it notes how far down the old page was scrolled, for coming back to it.
   const nav = createNav(win ?? window, store, (r) => openRoute(r, {
-    store, results: () => results, getRun, openSaved: actions.openSaved, openRun: actions.openRun, openFriendTrip: actions.openFriendTrip,
+    store, results: () => results ?? store.get().run, getRun, openSaved: actions.openSaved, openRun: actions.openRun, openFriendTrip: actions.openFriendTrip,
     showExplore: actions.toPlan, showResults: actions.backToCompare, showSaved: actions.showSaved, showFriends: actions.showFriends,
     inBeta: async () => (store.get().me ?? await getMe().catch(() => null))?.beta === true,
   }), panel);
-  store.subscribe((s, prev) => { if (s.view === "compare" && s.run && s.run !== prev.run) results = s.run; });
+  store.subscribe((s, prev) => { if (s.view === "compare" && s.run && !s.run.partial && s.run !== prev.run) results = s.run; });
   /** The part of the map the panel covers: on a phone, everything below the panel's top edge. */
   function panelCovers(): number {
     if (!win || win.innerWidth >= 900) return 0;

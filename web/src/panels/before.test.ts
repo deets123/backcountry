@@ -30,7 +30,7 @@ describe("the Before you go page", () => {
   });
   it("says when nothing was checked, and still that the permit is unknown", () => {
     const t = text(renderBefore(state(undefined)));
-    expect(t).toContain("Permits and closures weren't checked when this trip was planned. Open it online to check."); expect(t).toContain("PermitsUnknown.");
+    expect(t).toContain("Permits and closures weren't checked when this trip was planned. Open it online to check."); expect(t).toContain("PermitsUnknown. Not checked when this trip was planned."); expect(t).not.toContain("The sources we check");
   });
   it("keeps the source, date, link and what's new, and escapes the text", () => {
     const n = notice("permit", "<script>x</script> needed", true, { links: ["https://www.nps.gov/zion"] });

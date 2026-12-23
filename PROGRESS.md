@@ -1321,9 +1321,14 @@ for that layer, and trips saved with it are marked incomplete. **Still to fix:**
 retired layer for the command line's HTML preview maps.
 
 **Checked**
-- Web 379 unit tests and 18 browser tests passed; Python 937 passed, 30 skipped (unchanged code).
+- Web 382 unit tests and 22 browser tests passed; Python 937 passed, 30 skipped (unchanged code).
 - Real trips from Dolly Sods, Zion and Shenandoah opened from their addresses on this server, at phone and desktop sizes, with no
   page errors. Zion's current closure of the road to the West Rim Trailhead showed on the trip page.
+
+- An independent review of the whole branch found five problems in Back, reload and results; each was reproduced with a failing test,
+  then fixed: ids with `_` had no address (about 1 trip in 6), a reload on Explore switched area, finished results could be
+  unreachable, Back waited for the newer-data check, and picking a day while scrolled down hid its top. A sixth: Before you go said the
+  sources were checked when they weren't.
 
 **Interim, on purpose**
 - No Stats tab (milestone 5) and no Start hike (milestone 2): "Show my location" and "Camp here" are still on the trip page.
@@ -1331,6 +1336,10 @@ retired layer for the command line's HTML preview maps.
 
 **Known gaps**
 - Not checked on a real phone yet.
+- A reload on the results page lands on Explore: its address doesn't say which search it was.
+- From the independent review, not fixed yet: a trip saved before this branch opens offline on aerial, which it doesn't have (a
+  note says to switch to Topo), and it isn't offered "Save again"; reloading a trip from another area can draw the planning
+  area's trail lines instead of the trip's (the route itself is right); the tab buttons lose keyboard focus when the page redraws.
 - Trips saved before this need saving again to get aerial imagery offline; until then they have Topo.
 - Before you go lists every permit Recreation.gov has for a park, including canyoneering ones that don't concern the trip. The ones
   about the route come first.

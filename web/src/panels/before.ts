@@ -20,7 +20,7 @@ export function groupsHtml(notices: Notice[] | undefined, newKeys: Set<string>, 
   const groups = GROUPS.map(([title, kinds]) => {
     const mine = matchedFirst((notices ?? []).filter((n) => kinds.includes(n.kind)));
     if (mine.length) return `${head(title)}${noticesHtml(mine, newKeys)}`;
-    return title === "Permits" ? `${head(title)}<p>${pending ? "Checking…" : NO_PERMIT_LISTED}</p>` : "";
+    return title === "Permits" ? `${head(title)}<p>${pending ? "Checking…" : notices ? NO_PERMIT_LISTED : "Unknown. Not checked when this trip was planned."}</p>` : "";
   }).join("");
   const unknown = (notices ?? []).filter((n) => n.kind === "unknown");
   return `${groups}${head("Still unknown")}${notices ? noticesHtml(unknown) || `<p class="note">Water, trail conditions, and any permit or closure not listed here.</p>` : `<p>${NOT_CHECKED}</p>`}`;

@@ -9,7 +9,8 @@ export type Route = { page: "explore" } | { page: "results" } | { page: "saved" 
   | ({ page: "trip" } & TripRef) | ({ page: "before" } & TripRef)
   | { page: "friend-trip"; owner: string; tripId: string };
 
-const RUN_ID = /^[A-Za-z0-9-]{1,64}$/, TRIP_ID = /^[A-Za-z0-9-]{1,70}$/, N = /^[1-9]\d?$/;
+// The server's ids are URL-safe base64, so _ and - both occur (store.py).
+const RUN_ID = /^[A-Za-z0-9_-]{1,64}$/, TRIP_ID = /^[A-Za-z0-9_-]{1,70}$/, N = /^[1-9]\d?$/;
 
 /** The page an address names, or null when it isn't one of ours. */
 export function parseRoute(hash: string): Route | null {
