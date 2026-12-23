@@ -1,7 +1,8 @@
-import { ApiError, areaStatus, cancelPlan, chat, difficulty, getFinishes, getMe, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
+import { ApiError, areaStatus, cancelPlan, chat, deleteMyTrip, difficulty, getFinishes, getMe, getMyTrips, putMyTrip, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
   openArea, search, startPlan, updateCheck, updateTrip } from "./api";
 import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
+import { recordDelete, recordReplace, recordSave, syncOnStart, type SyncDeps } from "./friends";
 import { locate, type Fix } from "./gps";
 import { createMap, type TripMap } from "./map";
 import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
@@ -52,6 +53,15 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let lastView: { view: Box; zoom: number } | null = null;
   let lastTarget: Target | null = null;  // the last area opened, for "Try again"
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
+
+  const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips };
+  const inBeta = () => store.get().me?.beta === true;
+
+  /** Private beta: the server's list of my trips (for the visible-to-friends toggles and other devices' trips). */
+  async function refreshMyTrips() {
+    if (!inBeta()) return;
+    try { store.set({ myTrips: await getMyTrips() }); } catch { /* the toggles stay as they were */ }
+  }
 
   function updateMapNote() {
     const s = store.get();
@@ -339,7 +349,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const name = before?.startName ?? startLabel(s.run.request.trailhead, s.trailheads);
       store.set({ saving: { id, done: 0, total: 0, failed: 0 }, error: null, status: "" });
       try {
-        const rec = await saveTrip(s.run, s.selected, name, (p) => store.set({ saving: { id, ...p } }), saveAbort.signal, undefined, before?.campsM ?? null);
+        let rec = await saveTrip(s.run, s.selected, name, (p) => store.set({ saving: { id, ...p } }), saveAbort.signal, undefined, before?.campsM ?? null);
+        if (inBeta()) { rec = await recordSave(rec, sync); await refreshMyTrips(); }
         await refreshSaved();
         // The save took a while: only mark the trip on screen as saved if it is still this one.
         const open = openTripId(store.get()) === rec.id;
@@ -396,6 +407,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
             new AbortController().signal, undefined, campsM),
           remove: deleteTrip,
         });
+        if (inBeta()) {
+          const visible = store.get().myTrips?.find((t) => t.trip_id === rec.id)?.visible ?? true;
+          await recordReplace(rec.id, saved, sync, visible);
+          await refreshMyTrips();
+        }
         await refreshSaved();
         store.set({ saving: null, tripUpdate: null });
         await actions.openSaved(saved.id);
@@ -407,6 +423,10 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     async deleteSaved(id: string) {
       if (!win?.confirm("Delete this saved trip and its offline map?")) return;
       await deleteTrip(id);
+      if (inBeta()) {
+        if (!(await recordDelete(id, sync))) store.set({ error: "Couldn't remove it from My trips; try again from Friends." });
+        await refreshMyTrips();
+      }
       await refreshSaved();
       if (store.get().savedId === id) store.set({ savedId: null, campsM: null });
     },
@@ -533,7 +553,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const { regions, recent_areas: recentAreas } = await getRegions(hasSaved ? BOOT_TIMEOUT_MS : BOOT_TIMEOUT_NO_SAVED_MS);
       store.set({ regions, recentAreas, offline: false, status: "" });
       void refreshTripLevels();
-      getMe().then((me) => store.set({ me })).catch(() => { /* the note stays hidden */ });
+      getMe().then(async (me) => {
+        store.set({ me });
+        if (!me.beta) return;
+        if (await syncOnStart(sync)) await refreshSaved();
+        await refreshMyTrips();
+      }).catch(() => { /* the note stays hidden */ });
       const saved = store.get().region;
       const known = (id: string) => regions.some((r) => r.id === id) || recentAreas.some((r) => r.id === id);
       const id = saved && known(saved) ? saved : regions[0]?.id;
