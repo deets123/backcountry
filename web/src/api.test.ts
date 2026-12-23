@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, chat, generate, getMe, getRegionNotices, getRegions, getRunNotices, gpxUrl } from "./api";
+import { acceptFriend, ApiError, cancelRequest, chat, copyFriendTrip, declineFriend, deleteMyTrip, friendGpxUrl, generate, getFriends,
+  getFriendTrip, getFriendTrips, getMe, getMyTrips, getRegionNotices, getRegions, getRunNotices, gpxUrl, putMyTrip, requestFriend, setTripVisible,
+  unfriend } from "./api";
 
 function respond(status: number, body: unknown, json = true) {
   return vi.fn(async () => new Response(json ? JSON.stringify(body) : String(body), {
@@ -97,5 +99,53 @@ describe("park notices", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err.message).toBe("Open this app through Tailscale.");
     expect(err.status).toBe(401);
+  });
+});
+
+describe("friends and my trips", () => {
+  const calls = (f: ReturnType<typeof respond>) => f.mock.calls.map((c) => {
+    const [url, init] = c as unknown as [string, RequestInit | undefined];
+    return [url, init?.method ?? "GET", init?.body ? JSON.parse(init.body as string) : null];
+  });
+
+  it("sends friend requests and answers them as JSON", async () => {
+    const f = respond(200, { ok: true });
+    vi.stubGlobal("fetch", f);
+    await requestFriend("a@x.com");
+    await acceptFriend("a@x.com"); await declineFriend("a@x.com"); await cancelRequest("a@x.com"); await unfriend("a@x.com");
+    expect(calls(f)).toEqual([
+      ["/api/friends/requests", "POST", { login: "a@x.com" }],
+      ["/api/friends/requests/a%40x.com/accept", "POST", {}],
+      ["/api/friends/requests/a%40x.com/decline", "POST", {}],
+      ["/api/friends/requests/a%40x.com", "DELETE", null],
+      ["/api/friends/a%40x.com", "DELETE", null],
+    ]);
+  });
+
+  it("records, hides and deletes my trips", async () => {
+    const f = respond(200, { ok: true });
+    vi.stubGlobal("fetch", f);
+    await putMyTrip("r-1", { name: "Loop" }); await setTripVisible("r-1", false); await deleteMyTrip("r-1"); await getMyTrips();
+    expect(calls(f)).toEqual([
+      ["/api/trips/r-1", "PUT", { name: "Loop" }],
+      ["/api/trips/r-1", "PATCH", { visible: false }],
+      ["/api/trips/r-1", "DELETE", null],
+      ["/api/trips", "GET", null],
+    ]);
+  });
+
+  it("reads and copies a friend's trip", async () => {
+    const f = respond(200, { run_id: "new" });
+    vi.stubGlobal("fetch", f);
+    await getFriends(); await getFriendTrips(); await getFriendTrip("a@x.com", "r-1");
+    expect(await copyFriendTrip("a@x.com", "r-1")).toEqual({ run_id: "new" });
+    expect(calls(f)).toEqual([
+      ["/api/friends", "GET", null],
+      ["/api/friends/trips", "GET", null],
+      ["/api/friends/trips/a%40x.com/r-1", "GET", null],
+      ["/api/friends/trips/a%40x.com/r-1/copy", "POST", {}],
+    ]);
+    expect(friendGpxUrl("a@x.com", "r-1", 2)).toBe("/api/friends/trips/a%40x.com/r-1.gpx?day=2");
+    expect(friendGpxUrl("a@x.com", "r-1")).toBe("/api/friends/trips/a%40x.com/r-1.gpx");
   });
 });

@@ -12,6 +12,9 @@ export interface SavedTrip {
   levelsRefreshedAt?: string;
   /** The newer data version the user chose not to update to ("Keep my trip"); asked again only for a newer one. */
   declinedCut?: string;
+  /** Private beta: whether "My trips" on the server has this trip ("pending" = not yet; retried when online).
+   * Missing on trips saved before friends existed: uploaded once, as private. */
+  server?: "done" | "pending";
 }
 
 const DB = "backcountry", STORE = "trips", VERSION = 1;
