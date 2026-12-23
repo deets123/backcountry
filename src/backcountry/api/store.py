@@ -313,7 +313,7 @@ class RunStore:
             self._write_atomic(path, json.dumps(run))
             index = self._index()
             index[run["run_id"]] = {"region": run["region"], "trailhead": run["request"]["trailhead"],
-                                    "cut": run.get("data_cut"), "owner": run.get("owner"),
+                                    "cut": run.get("data_cut"), **({"owner": run["owner"]} if run.get("owner") else {}),
                                     **({"pending_review": True} if pending else {})}
             self._write_atomic(self.runs_dir / "index.json", json.dumps(index))
         return path
