@@ -139,3 +139,43 @@ def test_recent_record_round_trips(tmp_path):
     again = RecentAreas(tmp_path / "recent.json", wall=lambda: t[0])
     assert again.ids("a@x.com") == {"x", "y"} and again.opened_since("a@x.com", 7 * 86400) == {"y"}
     assert again.ids("b@x.com") == set()
+
+
+def test_a_rebuilt_area_without_the_trips_old_data_says_to_update(areas_beta, tmp_path):
+    import json
+
+    c = areas_beta
+    area = _open(c, "relation/3003", "a@x.com").json()["area_id"]
+    c.app.state.areas.run_pending()
+    rid = _plan_in(c, area, "a@x.com")
+    path = c.settings.runs_dir / f"{rid}.json"
+    run = json.loads(path.read_text())
+    run["data_cut"] = "2026-09-01"  # planned before the index was refreshed
+    path.write_text(json.dumps(run))
+    w = c.app.state.areas
+    w.status.clear()
+    c.app.state.regions.forget(area)
+    w.limits["disk_gb"] = 0.0
+    try:
+        w._make_room()
+    except Exception:
+        pass
+    w.limits["disk_gb"] = 40.0
+    body = {"run_id": rid, "candidate": 1, "message": "hi"}
+    assert c.post("/api/chat", body, as_="a@x.com").status_code == 503  # being set up again
+    w.run_pending()
+    r = c.post("/api/chat", body, as_="a@x.com")
+    assert r.status_code == 409
+    assert r.json()["error"] == ("This trip was planned on trail data from 2026-09-01, which is no longer on the server. "
+                                 "Update the trip to the newer trail data to keep using it here.")
+
+
+def test_opening_an_area_from_the_recent_list_counts_as_a_visit(areas_beta):
+    c = areas_beta
+    area = _open(c, "relation/3004", "a@x.com").json()["area_id"]
+    c.app.state.areas.run_pending()
+    assert area not in c.app.state.areas.protected()
+    assert c.get(f"/api/regions/{area}/trailheads", as_="me@x.com").status_code == 200  # what pickRegion asks first
+    assert area in c.app.state.areas.protected()
+    assert c.get("/api/regions/no-such-area/trailheads", as_="me@x.com").status_code == 404
+    assert "no-such-area" not in c.app.state.recent.ids("me@x.com")

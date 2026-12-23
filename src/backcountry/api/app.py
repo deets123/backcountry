@@ -14,7 +14,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from backcountry.api import beta
 from backcountry.api.area_worker import AreaWorker, Busy, NoIndex, NoRoom, Preparing
-from backcountry.api.endpoints import park_names, router
+from backcountry.api.endpoints import OldData, park_names, router
 from backcountry.api.plan_jobs import PlanJobs
 from backcountry.api.store import NotFound, RegionStore, RunStore, Settings
 from backcountry.chat.models import ChatModel, ModelBadOutput, ModelTimeout, ModelUnavailable, model_from_env
@@ -113,6 +113,10 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     @app.exception_handler(beta.Removed)
     def removed(request: Request, exc: beta.Removed):
         return JSONResponse(status_code=403, content={"error": str(exc)})
+
+    @app.exception_handler(OldData)
+    def old_data(request: Request, exc: OldData):
+        return JSONResponse(status_code=409, content={"error": str(exc)})
 
     @app.exception_handler(Preparing)
     def preparing(request: Request, exc: Preparing):

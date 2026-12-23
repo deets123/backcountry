@@ -59,6 +59,10 @@ def _opened(request: Request, area_id: str) -> None:
         request.app.state.recent.record(beta.user_of(request), area_id)
 
 
+class OldData(RuntimeError):
+    """A saved trip's trail data (its cut) is gone and only newer data is on the server (HTTP 409)."""
+
+
 AREA_AGAIN = "This trip's area is being set up again. Try again in a minute or two."
 
 
@@ -69,10 +73,14 @@ def _run_region(request: Request, run: dict, cut: str | None = None):
         return _regions(request).get(run["region"], cut)
     except NotFound:
         worker = request.app.state.areas
-        if not worker.evicted(run["region"]):
-            raise
-        worker.request(worker.spec_of(run["region"]), user=beta.limited(request))
-        raise Preparing(AREA_AGAIN)
+        if worker.evicted(run["region"]):
+            worker.request(worker.spec_of(run["region"]), user=beta.limited(request))
+            raise Preparing(AREA_AGAIN)
+        if cut and (request.app.state.settings.areas / f"{run['region']}.yaml").exists():
+            # set up again on the current index: the older trail data this trip was planned on is gone
+            raise OldData(f"This trip was planned on trail data from {cut}, which is no longer on the server. "
+                          "Update the trip to the newer trail data to keep using it here.")
+        raise
 
 
 @contextmanager
@@ -97,6 +105,7 @@ def trailheads(region_id: str, request: Request, destination: str | None = None)
     if destination is not None:
         check_ref(destination)
     loaded = _regions(request).get(region_id)
+    _opened(request, region_id)  # picking an area (from the recent list too) is a visit
     out = [dict(t) for t in loaded.trailheads()]  # a copy: the list is kept with the loaded area
     if destination is not None:
         with _index_for(request.app, destination) as con:
