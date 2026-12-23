@@ -34,6 +34,7 @@ async function send(rec: SavedTrip, deps: SyncDeps, visible?: boolean): Promise<
 
 /** After a save on this phone: tell the server (new trips are visible to friends unless `visible` says otherwise). */
 export async function recordSave(rec: SavedTrip, deps: SyncDeps, visible?: boolean): Promise<SavedTrip> {
+  deps.deletes.remove(rec.id);  // saved again after a delete the server missed: that delete is obsolete
   const sent = await send(rec, deps, visible);
   const { serverVisible: _old, ...rest } = rec;
   // a retry must ask for the same visibility: a private trip's update is never re-sent as the default (visible)

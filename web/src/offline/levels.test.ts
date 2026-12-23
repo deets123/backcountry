@@ -68,3 +68,18 @@ describe("levels for saved trips", () => {
   });
 
 });
+
+describe("levels written while other changes land", () => {
+  it("adds the levels to the trip as it is now, keeping fields changed meanwhile", async () => {
+    const stored: SavedTrip[] = [];
+    const latest = { ...oldTrip(), server: "done" as const, campsM: [1200] };
+    await refreshLevels([oldTrip()], { difficulty: async () => answer, put: async (t) => { stored.push(t); }, now: () => "x", get: async () => latest });
+    expect(stored[0]!.server).toBe("done"); expect(stored[0]!.campsM).toEqual([1200]);
+    expect(stored[0]!.levelsRefreshedAt).toBe("x"); expect(stored[0]!.run.candidates[0]!.level).toBe("hard");
+  });
+  it("skips a trip deleted meanwhile", async () => {
+    const stored: SavedTrip[] = [];
+    await refreshLevels([oldTrip()], { difficulty: async () => answer, put: async (t) => { stored.push(t); }, now: () => "x", get: async () => undefined });
+    expect(stored).toEqual([]);
+  });
+});

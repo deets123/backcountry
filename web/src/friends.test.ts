@@ -101,3 +101,12 @@ describe("a private trip whose update didn't reach the server", () => {
     expect(up.d.put).toHaveBeenCalledWith("new-1", { name: "Start new-1", visible: false });
   });
 });
+
+describe("a trip deleted offline, then saved again", () => {
+  it("forgets the queued delete, so the next start doesn't remove it", async () => {
+    const { d, gone } = deps();
+    d.deletes.add("r-1");
+    await recordSave(trip("r-1"), d);
+    expect(gone.has("r-1")).toBe(false);
+  });
+});

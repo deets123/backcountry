@@ -167,7 +167,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
 
   /** Online: give trips saved before levels existed their levels (offline/levels.ts), then show them. */
   async function refreshTripLevels() {
-    const done = await refreshLevels(store.get().saved, { difficulty, put: putTrip, now: () => new Date().toISOString() });
+    const done = await refreshLevels(store.get().saved, { difficulty, put: putTrip, get: getTrip, now: () => new Date().toISOString() });
     if (done.length) await refreshSaved();
   }
 
