@@ -14,7 +14,9 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from backcountry.api import beta
 from backcountry.api.area_worker import AreaWorker, Busy, NoIndex, NoRoom, Preparing
+from backcountry.api import friends
 from backcountry.api.endpoints import OldData, park_names, router
+from backcountry.api.friends_routes import router as friends_router
 from backcountry.api.plan_jobs import PlanJobs
 from backcountry.api.store import NotFound, RegionStore, RunStore, Settings
 from backcountry.chat.models import ChatModel, ModelBadOutput, ModelTimeout, ModelUnavailable, model_from_env
@@ -80,7 +82,12 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
 
     app.state.recent = None
     if settings.beta:
-        recent = app.state.recent = beta.RecentAreas((settings.beta_dir or Path("data/beta")) / "recent.json")
+        beta_dir = settings.beta_dir or Path("data/beta")
+        recent = app.state.recent = beta.RecentAreas(beta_dir / "recent.json")
+        app.state.friends = friends.FriendStore(beta_dir / "friends.json")
+        app.state.trips = friends.TripStore(beta_dir / "trips.json")
+        app.state.names = friends.NameBook(beta_dir / "names.json")
+        app.include_router(friends_router)  # friends exist only in beta mode: with it off these routes are 404
         app.state.areas.pins = lambda meta: beta.owner_of(settings, meta) == beta.normalize_login(settings.owner)
         app.state.areas.protected = lambda: recent.opened_since(beta.normalize_login(settings.owner), 7 * 86400)
         beta.install(app, settings)  # runs before the body limit: strangers are turned away first
@@ -114,6 +121,10 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     @app.exception_handler(beta.Removed)
     def removed(request: Request, exc: beta.Removed):
         return JSONResponse(status_code=403, content={"error": str(exc)})
+
+    @app.exception_handler(friends.LimitError)
+    def over_limit(request: Request, exc: friends.LimitError):
+        return JSONResponse(status_code=400, content={"error": str(exc)})
 
     @app.exception_handler(OldData)
     def old_data(request: Request, exc: OldData):
