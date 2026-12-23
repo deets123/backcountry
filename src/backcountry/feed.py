@@ -221,3 +221,78 @@ class FeedRequest:
     def key(self) -> str:
         """The same settings give the same text (the cache key's settings part)."""
         return json.dumps(asdict(self), sort_keys=True)
+
+
+# --- pages -------------------------------------------------------------------------------------
+
+PAGE_SIZE = 10
+PER_PAGE_START = 2
+
+
+class Pages:
+    """Trips placed on pages as they are found. A placed trip never moves: new trips go on the last page or a new one.
+    A page holds at most `per_start` trips from one start; a trip that doesn't fit waits (best first) for the next
+    page. Trips are dicts with "start" and "rank"."""
+
+    def __init__(self, size: int = PAGE_SIZE, per_start: int = PER_PAGE_START):
+        self.size, self.per_start = size, per_start
+        self.pages: list[list[dict]] = []
+        self.waiting: list[dict] = []
+        self.done = False
+
+    def _fits(self, page: list[dict], trip: dict) -> bool:
+        return len(page) < self.size and sum(1 for x in page if x["start"] == trip["start"]) < self.per_start
+
+    def _fill(self, page: list[dict]) -> int:
+        placed = 0
+        for trip in list(self.waiting):
+            if self._fits(page, trip):
+                page.append(trip)
+                self.waiting.remove(trip)
+                placed += 1
+        return placed
+
+    def _open(self) -> list[dict]:
+        page: list[dict] = []
+        self.pages.append(page)
+        self._fill(page)
+        return page
+
+    def _wait(self, trip: dict) -> None:
+        at = next((i for i, w in enumerate(self.waiting) if w["rank"] > trip["rank"]), len(self.waiting))
+        self.waiting.insert(at, trip)
+
+    def add(self, trip: dict) -> None:
+        page = self.pages[-1] if self.pages else self._open()
+        while len(page) >= self.size:
+            page = self._open()
+        if self._fits(page, trip):
+            page.append(trip)
+        else:
+            self._wait(trip)
+
+    def finish(self, limit: int | None = None) -> None:
+        """No more trips are coming: place what waited. A new page is opened only while trips from at least two
+        starts wait, so the end of the feed is never a run of one trailhead's near-alternatives."""
+        while self.waiting:
+            if self.pages and self._fill(self.pages[-1]):
+                continue
+            if len({w["start"] for w in self.waiting}) < 2:
+                break
+            if not self._open():
+                break
+        self.waiting = []
+        if limit is not None:
+            keep = limit
+            for page in self.pages:
+                del page[keep:]
+                keep = max(0, keep - len(page))
+        self.pages = [p for p in self.pages if p]
+        self.done = True
+
+    def published(self) -> list[dict]:
+        return [trip for page in self.pages for trip in page]
+
+    def full_pages(self) -> int:
+        """Pages ready to read: full ones, or every page once the search is done."""
+        return len([p for p in self.pages if p]) if self.done else sum(1 for p in self.pages if len(p) >= self.size)

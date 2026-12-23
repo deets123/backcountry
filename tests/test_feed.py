@@ -7,7 +7,7 @@ import math
 from pyproj import Transformer
 from shapely.geometry import LineString, Point
 
-from backcountry.feed import (MAX_LINE_POINTS, MAX_PROFILE_POINTS, FeedRequest, card_line, card_profile, misses,
+from backcountry.feed import (MAX_LINE_POINTS, MAX_PROFILE_POINTS, FeedRequest, Pages, card_line, card_profile, misses,
                               trip_name)
 from backcountry.planning import RequestError
 
@@ -153,3 +153,56 @@ def test_same_settings_make_the_same_cache_key():
     a = FeedRequest.from_dict(BACKPACKING)
     b = FeedRequest.from_dict(dict(reversed(list(BACKPACKING.items()))) | {"levels": ["hard", "moderate"]})
     assert a.key() == b.key() and a.key() != FeedRequest.from_dict(BACKPACKING | {"nights": 3}).key()
+
+
+# --- pages ---------------------------------------------------------------------
+
+
+def t(start, rank):
+    return {"start": start, "rank": (0, rank), "id": f"{start}{rank}"}
+
+
+def ids(pages):
+    return [[x["id"] for x in p] for p in pages.pages]
+
+
+def test_at_most_two_trips_from_one_start_on_a_page():
+    p = Pages(size=4, per_start=2)
+    for tr in [t("a", 1), t("a", 2), t("a", 3), t("b", 1), t("c", 1), t("b", 2), t("c", 2)]:
+        p.add(tr)
+    assert ids(p) == [["a1", "a2", "b1", "c1"], ["a3", "b2", "c2"]]  # a3 waited for the next page
+
+
+def test_published_trips_never_move():
+    p = Pages(size=3, per_start=2)
+    seen = []
+    for tr in [t("a", 5), t("b", 9), t("a", 1), t("c", 0), t("d", 2), t("a", 0)]:
+        p.add(tr)
+        now = [x["id"] for x in p.published()]
+        assert now[:len(seen)] == seen  # only ever added after what was already there
+        seen = now
+
+
+def test_finish_places_what_waited_but_never_fills_a_page_from_one_start():
+    p = Pages(size=4, per_start=2)
+    for tr in [t("a", 1), t("a", 2), t("a", 3), t("a", 4), t("a", 5), t("b", 1)]:
+        p.add(tr)
+    p.finish()
+    assert ids(p) == [["a1", "a2", "b1"]]  # a3-a5 would make a page of one start only
+
+
+def test_finish_opens_a_page_when_two_starts_wait():
+    p = Pages(size=3, per_start=1)
+    for tr in [t("a", 1), t("a", 2), t("b", 1), t("b", 2), t("c", 1)]:
+        p.add(tr)
+    p.finish()
+    assert ids(p) == [["a1", "b1", "c1"], ["a2", "b2"]]
+
+
+def test_full_pages_and_the_cap():
+    p = Pages(size=2, per_start=2)
+    for i in range(5):
+        p.add(t(f"s{i}", 0))
+    assert p.full_pages() == 2 and len(p.published()) == 5
+    p.finish(limit=3)
+    assert len(p.published()) == 3 and p.full_pages() == 2  # done: the short last page counts
