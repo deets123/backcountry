@@ -25,7 +25,7 @@ import { bindTrip, patchTrip, renderTrip } from "./panels/trip";
 import { fromRun, toRequest, type FormState } from "./request";
 import { campHereIndex, campsOf, moveCamp } from "./resplit";
 import { RouteLine } from "./routeline";
-import { currentCandidate, openTripId } from "./selectors";
+import { currentCandidate, openTripId, planRegion, runBox } from "./selectors";
 import { nextSheet } from "./sheet";
 import { createStore, loadPersisted, persist, type Basemap, type State, type Store } from "./store";
 import type { Box } from "./offline/tiles";
@@ -275,7 +275,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const s = store.get();
       const built = override ? { request: override } : toRequest(s.form, s.trailheads, s.destination?.ref ?? null);
       if ("error" in built) return store.set({ error: built.error });
-      if (!s.region) return store.set({ error: "Pick a region first." });
+      // a chat proposal changes the open trip: it's planned in that trip's area (a copy may come from elsewhere)
+      const region = override ? planRegion(s) : s.region;
+      if (!region) return store.set({ error: "Pick a region first." });
       abort?.abort();
       abort = new AbortController();
       const timer = setTimeout(() => abort?.abort(), 120_000);
@@ -287,7 +289,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
           startPlan, getPlan, cancelPlan, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
           // the first trips found: shown while the search goes on (status stays busy; not saved)
           onPartial: (partial) => store.set({ run: partial, selected: 1, view: "compare", savedId: null, campsM: null }),
-        }, s.region, built.request, signal);
+        }, region, built.request, signal);
         const now = store.get();
         const untouched = now.form === formAtStart;  // the user may have gone back and edited while the search went on
         const left = now.run?.partial && now.view !== "compare";
@@ -315,7 +317,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     async replan() {
       const s = store.get(), run = s.run;
       if (!run) return store.set({ view: "plan" });
-      if (run.region !== s.region) await actions.pickRegion(run.region);  // a saved trip from another area
+      // a saved trip or a friend's copy from another area (not always in this phone's lists: its route's bounds do)
+      if (run.region !== s.region) await actions.pickRegion(run.region, runBox(run, s.selected) ?? undefined);
       const d = run.search.destination, ref = run.request.destination;
       const destination = d && ref ? { ref, name: d.name, center: d.center } : null;
       store.set({ view: "plan", form: fromRun(run), destination, finishes: null, status: "", error: null });

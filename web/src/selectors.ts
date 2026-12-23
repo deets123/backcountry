@@ -2,7 +2,8 @@
 // withCamps re-cuts the whole route and the trip view re-renders on every GPS fix).
 import { withCamps } from "./resplit";
 import type { State } from "./store";
-import type { Candidate } from "./types";
+import { tripBox } from "./offline/tiles";
+import type { Candidate, Region, Run } from "./types";
 
 let memo: { run: State["run"]; selected: number; campsM: number[]; out: Candidate } | null = null;
 
@@ -20,4 +21,17 @@ export function currentCandidate(s: State): Candidate | null {
   try { out = withCamps(c, s.campsM, undefined, s.run?.difficulty_rules); } catch { out = c; } // stored camps that don't fit this trip: show the engine's
   memo = { run: s.run, selected: s.selected, campsM: s.campsM, out };
   return out;
+}
+
+/** The bounds of a run's candidate `n`, as a region box: opening the area of a trip that came from elsewhere (a
+ * friend's copy) when it isn't in this phone's region or recent lists. */
+export function runBox(run: Run, n: number): Region["bbox"] | null {
+  const c = run.candidates[n - 1];
+  const b = c ? tripBox(c) : null;
+  return b ? { west: b[0], south: b[1], east: b[2], north: b[3] } : null;
+}
+
+/** The area a change to the open trip is planned in: the trip's own, else the one picked. */
+export function planRegion(s: State): string | null {
+  return s.run?.region ?? s.region;
 }
