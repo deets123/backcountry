@@ -252,3 +252,10 @@ def test_copied_record_index_is_one():
     c = _candidate(record={"index": 2, "penalty": 1.0})
     out = fr.copied_run(_run(c), 2, "20260102T000000Z-newnewnewnew", B, "Sam")
     assert out["candidates"][0]["record"]["index"] == 1
+
+
+def test_copied_run_keeps_the_difficulty_rules():
+    run = _run(_candidate()) | {"difficulty_rules": {"version": 3, "scales": {}}}
+    out = fr.copied_run(run, 2, "20260102T000000Z-newnewnewnew", B, "Sam")
+    assert out["difficulty_rules"] == {"version": 3, "scales": {}}
+    assert "difficulty_rules" not in fr.copied_run(_run(_candidate()), 2, "20260102T000000Z-newnewnewnew", B, "Sam")

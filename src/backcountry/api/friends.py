@@ -347,4 +347,6 @@ def copied_run(run: dict, n: int, new_id: str, owner: str, from_name: str) -> di
         "data_sources": run.get("data_sources", []), "data_cut": run.get("data_cut"),
         "known_gaps": run.get("known_gaps", []), "diff": None,
         "copied_from": {"name": from_name},
+        # the app's level table (not the planner's): lets moved camps on the copy be rated at once
+        **({"difficulty_rules": run["difficulty_rules"]} if run.get("difficulty_rules") else {}),
     }
