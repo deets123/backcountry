@@ -11,6 +11,7 @@ from fastapi.responses import Response
 
 from backcountry import ingest
 from backcountry import osm_index
+from backcountry.api import beta
 from backcountry.api.area_worker import Busy, NoIndex
 from backcountry.api.store import NotFound
 from backcountry.chat.service import chat_turn, start_names, trail_names
@@ -35,6 +36,14 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 def _regions(request: Request):
     return request.app.state.regions
+
+
+@router.get("/me")
+def me(request: Request):
+    """Who is signed in (beta mode: their Tailscale login and name); the app shows it in the menu."""
+    login = beta.user_of(request)
+    name = beta.decode_value(request.headers.get("tailscale-user-name")) if login else None
+    return {"beta": bool(request.app.state.settings.beta), "login": login, "name": name}
 
 
 @router.get("/regions")

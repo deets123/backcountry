@@ -78,3 +78,110 @@ class Allowlist:
     def allowed(self, login: str | None) -> bool:
         login = normalize_login(login)
         return bool(login) and login in self.members()
+
+
+def decode_value(raw: str | None) -> str | None:
+    """A Tailscale header value as text (RFC 2047 decoded, trimmed), case kept: for display names."""
+    if raw is None:
+        return None
+    text = raw.strip()
+    if "=?" in text:
+        try:
+            text = "".join(part.decode(enc or "utf-8") if isinstance(part, bytes) else part
+                           for part, enc in decode_header(text)).strip()
+        except (LookupError, UnicodeDecodeError, ValueError):
+            return None
+    return text or None
+
+
+# --- the edge: who is asking, and is the request really from this app ------------------------------------------
+
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob: https://basemap.nationalmap.gov; connect-src 'self' https://basemap.nationalmap.gov; "
+       "worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+SECURITY_HEADERS = {"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+                    "X-Frame-Options": "DENY"}
+NO_IDENTITY = "Open this app through Tailscale."
+NOT_FROM_APP = "That request didn't come from this app."
+WRONG_HOST = "Wrong address for this app."
+LOOPBACK = ("127.0.0.1", "localhost")
+
+
+def not_shared(login: str) -> str:
+    return (f"You're signed in to Tailscale as {login}, but this app hasn't been shared with that account. "
+            "Ask the person who runs it to add you.")
+
+
+def user_of(request) -> str | None:
+    """The signed-in login (beta mode), or None when beta mode is off."""
+    return getattr(request.state, "user", None)
+
+
+def _refusal(request, status: int, message: str, reason: str):
+    from html import escape
+
+    from starlette.responses import HTMLResponse, JSONResponse
+
+    request.state.refused = reason
+    if request.url.path.startswith("/api/"):
+        return JSONResponse(status_code=status, content={"error": message})
+    return HTMLResponse(status_code=status, content=(
+        "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+        f"<title>Backcountry</title></head><body><p>{escape(message)}</p></body></html>"))
+
+
+def _host_ok(settings, request) -> bool:
+    host = (request.headers.get("host") or "").lower()
+    name = host.rsplit(":", 1)[0] if not host.startswith("[") else host
+    return name in LOOPBACK or (settings.host is not None and host == settings.host)
+
+
+def _origin_ok(settings, request) -> bool:
+    origin = request.headers.get("origin")
+    if origin is None:
+        return True
+    expected = f"https://{settings.host}" if settings.host else f"{request.url.scheme}://{request.headers.get('host', '')}"
+    return origin.lower() == expected.lower()
+
+
+def check(settings, allowlist, request):
+    """None when the request may go on (request.state.user set), else the refusal to send."""
+    if not _host_ok(settings, request):
+        return _refusal(request, 400, WRONG_HOST, "wrong-host")
+    raw = request.headers.get("tailscale-user-login")
+    login = normalize_login(raw)
+    if login is None:
+        return _refusal(request, 401, NO_IDENTITY, "no-identity")
+    request.state.user = login
+    if not allowlist.allowed(login):
+        return _refusal(request, 403, not_shared(login), "not-allowed")
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if not _origin_ok(settings, request) or (request.method == "POST" and ctype != "application/json"):
+            return _refusal(request, 403, NOT_FROM_APP, "cross-site")
+    return None
+
+
+def install(app, settings) -> None:
+    """Beta mode's middleware: every request needs an allowed Tailscale login and, when it changes something, has
+    to come from the app's own page."""
+    allowlist = Allowlist(settings)
+    app.state.allowlist = allowlist
+
+    @app.middleware("http")
+    async def identity(request, call_next):
+        refused = check(settings, allowlist, request)
+        if refused is not None:
+            return refused
+        return await call_next(request)
+
+
+def install_headers(app) -> None:
+    """Security headers on every response, refusals included (harmless when the app runs locally)."""
+
+    @app.middleware("http")
+    async def headers(request, call_next):
+        response = await call_next(request)
+        for k, v in SECURITY_HEADERS.items():
+            response.headers.setdefault(k, v)
+        return response

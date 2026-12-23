@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
+from backcountry.api import beta
 from backcountry.api.area_worker import AreaWorker, Busy, NoIndex, NoRoom
 from backcountry.api.endpoints import park_names, router
 from backcountry.api.plan_jobs import PlanJobs
@@ -32,7 +33,9 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     """The API, plus the built web app at / when web/dist exists (so a phone gets both from one address).
     `dem_fetch`, `nps_fetch` and `ridb_fetch` replace the USGS, National Park Service and Recreation.gov downloads (tests)."""
     settings = settings or Settings.default()
-    app = FastAPI(title="Backcountry route engine", version="0.2")
+    docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.beta else {}
+    app = FastAPI(title="Backcountry route engine", version="0.2", **docs)
+    app.state.allowlist = None
     app.state.settings = settings
     app.state.regions = RegionStore(settings)
     app.state.runs = RunStore(settings.runs_dir) if settings.runs_dir else None
@@ -74,6 +77,10 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
                 not length and "chunked" in request.headers.get("transfer-encoding", "").lower()):
             return JSONResponse(status_code=413, content={"error": "That request is too big (over 1 MB)."})
         return await call_next(request)
+
+    if settings.beta:
+        beta.install(app, settings)  # runs before the body limit: strangers are turned away first
+    beta.install_headers(app)  # outermost: every response gets the security headers
 
     @app.exception_handler(RequestError)
     def bad_request(request: Request, exc: RequestError):

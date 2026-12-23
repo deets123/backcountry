@@ -75,3 +75,86 @@ def test_default_settings_read_beta_values(tmp_path):
     (tmp_path / ".env").write_text("BACKCOUNTRY_OWNER=Me@x.com\nBACKCOUNTRY_HOST=box.tail1234.ts.net\n")
     p = _paths_with_home(tmp_path, BACKCOUNTRY_BETA="1")
     assert p["beta"] is True and p["owner"] == "me@x.com" and p["host"] == "box.tail1234.ts.net"
+
+
+# --- Task 2: the edge -----------------------------------------------------------------------------------------
+
+
+def test_no_identity_is_401_even_from_loopback(beta):
+    r = beta.get("/api/regions")
+    assert r.status_code == 401 and r.json()["error"] == "Open this app through Tailscale."
+    local = beta.get("http://127.0.0.1:8000/api/regions")
+    assert local.status_code == 401
+
+
+def test_unknown_login_is_403_and_never_names_the_owner(beta):
+    r = beta.get("/api/regions", as_="stranger@x.com")
+    assert r.status_code == 403
+    assert r.json()["error"] == ("You're signed in to Tailscale as stranger@x.com, but this app hasn't been shared with "
+                                 "that account. Ask the person who runs it to add you.")
+    assert "me@x.com" not in r.text
+
+
+def test_html_pages_for_non_api_paths(beta):
+    r = beta.get("/")
+    assert r.status_code == 401 and r.headers["content-type"].startswith("text/html")
+    assert "Open this app through Tailscale." in r.text
+    r = beta.get("/", as_="<script>@x.com")
+    assert r.status_code == 403 and "<script>" not in r.text and "&lt;script&gt;" in r.text
+
+
+def test_allowed_login_case_insensitive_and_me(beta):
+    r = beta.get("/api/me", as_=" A@X.com", headers={"Tailscale-User-Name": "=?utf-8?q?Ann_M=C3=BCller?="})
+    assert r.status_code == 200 and r.json() == {"beta": True, "login": "a@x.com", "name": "Ann Müller"}
+
+
+def test_wrong_host_is_400(beta):
+    assert beta.get("/api/me", as_="a@x.com", headers={"host": "evil.example"}).status_code == 400
+    assert beta.get("http://127.0.0.1:8000/api/me", as_="a@x.com").status_code == 200
+    assert beta.get("http://localhost:8000/api/me", as_="a@x.com").status_code == 200
+
+
+def test_cross_site_posts_refused_same_origin_allowed(beta):
+    plain = beta.call("post", "/api/difficulty", "a@x.com", content="{}", headers={"content-type": "text/plain"})
+    assert plain.status_code == 403 and plain.json()["error"] == "That request didn't come from this app."
+    foreign = beta.post("/api/difficulty", {}, as_="a@x.com", headers={"origin": "https://evil.example"})
+    assert foreign.status_code == 403
+    same = beta.post("/api/difficulty", {}, as_="a@x.com", headers={"origin": "https://box.ts.net"})
+    assert same.status_code not in (401, 403)  # reached the route (which then wants a real body)
+    assert beta.post("/api/difficulty", {}, as_="a@x.com").status_code not in (401, 403)  # no Origin header
+    assert beta.call("delete", "/api/plans/0123456789abcdef", "a@x.com",
+                     headers={"origin": "https://evil.example"}).status_code == 403
+
+
+def test_security_headers_and_no_docs(beta):
+    r = beta.get("/api/me", as_="a@x.com")
+    assert r.headers["content-security-policy"] == beta_mod().CSP
+    assert r.headers["x-content-type-options"] == "nosniff" and r.headers["referrer-policy"] == "no-referrer"
+    assert r.headers["x-frame-options"] == "DENY"
+    assert beta.get("/docs", as_="a@x.com").status_code == 404
+    assert beta.get("/openapi.json", as_="a@x.com").status_code == 404
+    assert beta.get("/api/me").headers["x-content-type-options"] == "nosniff"  # refusals too
+
+
+def beta_mod():
+    return beta
+
+
+def test_beta_off_unchanged(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from backcountry.api.app import create_app
+
+    c = TestClient(create_app(Settings(runs_dir=tmp_path / "runs"), web_dist=tmp_path / "no-web"))
+    assert c.get("/api/me").json() == {"beta": False, "login": None, "name": None}
+    assert c.get("/api/me", headers={"Tailscale-User-Login": "a@x.com"}).json()["login"] is None  # ignored when off
+    assert c.get("/openapi.json").status_code == 200
+
+
+def test_serve_beta_refuses_other_hosts():
+    from typer.testing import CliRunner
+
+    from backcountry import cli
+
+    r = CliRunner().invoke(cli.app, ["serve", "--beta", "--host", "0.0.0.0"])
+    assert r.exit_code != 0 and "127.0.0.1" in r.output

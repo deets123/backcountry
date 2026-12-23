@@ -467,7 +467,7 @@ def usdata_status():
                + ", ".join(f"{v:,} {k}" for k, v in meta["counts"].items()))
 
 
-def _run_server(host: str, port: int) -> None:
+def _run_server(host: str, port: int, beta: bool = False) -> None:
     import logging
 
     import uvicorn
@@ -476,7 +476,17 @@ def _run_server(host: str, port: int) -> None:
     from backcountry.api.area_worker import status_summary
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    app = create_app()
+    from dataclasses import replace
+
+    from backcountry.api.store import Settings
+
+    settings = Settings.default()
+    if beta:
+        settings = replace(settings, beta=True)
+    if settings.beta and not (settings.owner and settings.host):
+        raise SystemExit("Beta mode needs BACKCOUNTRY_OWNER (your Tailscale login) and BACKCOUNTRY_HOST (this laptop's "
+                         "ts.net name) in .env. See docs/beta.md.")
+    app = create_app(settings)
     s = status_summary(app.state.settings, app.state.areas, app.state.nps, app.state.ridb)
     typer.echo(f"Index: {s['index_date'] or 'none (search finds hand-made regions only)'}. Areas on disk: {s['areas']} "
                f"({s['used_gb']} GB; {s['prepared']} prepared ahead). Free disk: {s['free_gb']} GB. "
@@ -537,10 +547,17 @@ def notices(
 def serve(
     host: str = typer.Option("127.0.0.1", help="Use 0.0.0.0 to let your phone connect over Wi-Fi."),
     port: int = typer.Option(8000),
+    beta: bool = typer.Option(False, "--beta", help="Private beta: friends over Tailscale only (docs/beta.md). "
+                                                    "Also on with BACKCOUNTRY_BETA=1."),
 ):
     """Run the API (and the web app once it's built) for the browser."""
+    from backcountry.api.store import Settings
+
+    if (beta or Settings.default().beta) and host != "127.0.0.1":
+        typer.echo("Beta mode listens only on 127.0.0.1: friends come in through `tailscale serve`, never over Wi-Fi.")
+        raise typer.Exit(1)
     typer.echo(f"Serving on http://{host}:{port} (API at /api). Ctrl-C to stop.")
-    _run_server(host, port)
+    _run_server(host, port, beta)
 
 
 @app.command(name="chat-eval")

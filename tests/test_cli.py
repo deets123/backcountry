@@ -235,7 +235,7 @@ def test_route_avoid_flag(tmp_path, monkeypatch, grid):
 
 def test_serve_command_exists_and_delegates_to_uvicorn(monkeypatch):
     calls = []
-    monkeypatch.setattr(cli, "_run_server", lambda host, port: calls.append((host, port)))
+    monkeypatch.setattr(cli, "_run_server", lambda host, port, beta=False: calls.append((host, port)))
     result = runner.invoke(app, ["serve", "--host", "0.0.0.0", "--port", "8123"])
     assert result.exit_code == 0, result.output
     assert calls == [("0.0.0.0", 8123)]
