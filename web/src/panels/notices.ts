@@ -87,7 +87,7 @@ export interface RefreshDeps {
  * park's fetch is still pending. Snapshot runs ("partial") are never refreshed. */
 export async function refreshNotices(run: Run, n: number, rec: SavedTrip | null, deps: RefreshDeps):
   Promise<{ run: Run; noticesNew: string[]; pending: boolean } | null> {
-  if (run.run_id === "partial" || !run.candidates[n - 1]) return null;
+  if (run.run_id === "partial" || run.run_id === "shared" || !run.candidates[n - 1]) return null;
   const r = await deps.getRunNotices(run.run_id, n);
   const updated: Run = { ...run, search: { ...run.search, notices_pending: r.pending },
     candidates: run.candidates.map((c, i) => (i === n - 1 ? { ...c, notices: r.notices } : c)) };

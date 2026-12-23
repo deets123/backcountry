@@ -1,7 +1,7 @@
 // Typed client for the piece-1 API. All errors become ApiError with the server's wording.
 import type { DifficultyAnswer, DifficultyBody } from "./offline/levels";
 import type { UpdateAnswer, UpdateCheck } from "./panels/update";
-import type { ApiErrorBody, AreaOpened, Me, AreaStatus, ChatAnswer, FeaturesInView, Finish, GenerateRequest, ParkNotices, PlanJob, RecentArea, Region,
+import type { ApiErrorBody, AreaOpened, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, AreaStatus, ChatAnswer, FeaturesInView, Finish, GenerateRequest, ParkNotices, PlanJob, RecentArea, Region,
   Run, RunNotices, SearchResult, TrailFeatureCollection, Trailhead } from "./types";
 
 export class ApiError extends Error {
@@ -145,4 +145,34 @@ export function chat(body: { run_id: string; candidate: number; message: string;
 /** Levels for a saved trip's route (offline/levels.ts). */
 export function difficulty(body: DifficultyBody): Promise<DifficultyAnswer> {
   return request("/api/difficulty", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+}
+
+// --- friends (private beta) ---
+
+const json = (method: string, body: unknown): RequestInit =>
+  ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const seg = encodeURIComponent;
+type Ok = { ok: boolean };
+
+export function getFriends(): Promise<FriendsList> { return request("/api/friends"); }
+export function requestFriend(login: string): Promise<Ok> { return request("/api/friends/requests", json("POST", { login })); }
+export function acceptFriend(login: string): Promise<Ok> { return request(`/api/friends/requests/${seg(login)}/accept`, json("POST", {})); }
+export function declineFriend(login: string): Promise<Ok> { return request(`/api/friends/requests/${seg(login)}/decline`, json("POST", {})); }
+export function cancelRequest(login: string): Promise<Ok> { return request(`/api/friends/requests/${seg(login)}`, { method: "DELETE" }); }
+export function unfriend(login: string): Promise<Ok> { return request(`/api/friends/${seg(login)}`, { method: "DELETE" }); }
+
+export function getMyTrips(): Promise<MyTrip[]> { return request("/api/trips"); }
+export function putMyTrip(tripId: string, body: { name: string; visible?: boolean; visible_if_new?: boolean }): Promise<MyTrip> {
+  return request(`/api/trips/${seg(tripId)}`, json("PUT", body));
+}
+export function setTripVisible(tripId: string, visible: boolean): Promise<Ok> { return request(`/api/trips/${seg(tripId)}`, json("PATCH", { visible })); }
+export function deleteMyTrip(tripId: string): Promise<Ok> { return request(`/api/trips/${seg(tripId)}`, { method: "DELETE" }); }
+
+export function getFriendTrips(): Promise<FriendTripItem[]> { return request("/api/friends/trips"); }
+export function getFriendTrip(owner: string, tripId: string): Promise<FriendTripView> { return request(`/api/friends/trips/${seg(owner)}/${seg(tripId)}`); }
+export function friendGpxUrl(owner: string, tripId: string, day?: number): string {
+  return `/api/friends/trips/${seg(owner)}/${seg(tripId)}.gpx${day ? `?day=${day}` : ""}`;
+}
+export function copyFriendTrip(owner: string, tripId: string): Promise<{ run_id: string }> {
+  return request(`/api/friends/trips/${seg(owner)}/${seg(tripId)}/copy`, json("POST", {}));
 }

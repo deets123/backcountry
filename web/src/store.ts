@@ -1,11 +1,11 @@
 import { DEFAULT_FORM, type FormState } from "./request";
-import type { ChatMessage, Destination, Finish, Me, ParkNotices, RecentArea, Region, Run, SearchResult, Trailhead } from "./types";
+import type { ChatMessage, Destination, Finish, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, ParkNotices, RecentArea, Region, Run, SearchResult, Trailhead } from "./types";
 import type { Fix, Where } from "./gps";
 import type { SavedTrip } from "./offline/db";
 import type { SaveProgress } from "./offline/save";
 import type { TripUpdate } from "./panels/update";
 
-export type View = "plan" | "compare" | "trip" | "saved";
+export type View = "plan" | "compare" | "trip" | "saved" | "friends" | "friend-trip";
 export type Basemap = "topo" | "hybrid" | "satellite";
 export type Gps = { mode: "off" } | { mode: "waiting" } | { mode: "on"; fix: Fix; where: Where | null } | { mode: "error"; message: string };
 
@@ -36,6 +36,12 @@ export interface State {
   parkNoticesOpen: boolean;
   /** Who is signed in (private beta), from /api/me; null until known. */
   me: Me | null;
+  /** Private beta: my trips as the server has them (null until fetched), friends, and friends' trips. */
+  myTrips: MyTrip[] | null;
+  friends: FriendsList | null;
+  friendTrips: FriendTripItem[] | null;
+  /** The friend's trip open in the "friend-trip" view. */
+  friendTrip: FriendTripView | null;
 }
 
 export const INITIAL: State = {
@@ -45,6 +51,7 @@ export const INITIAL: State = {
   chat: [], chatBusy: false, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
   destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
+  myTrips: null, friends: null, friendTrips: null, friendTrip: null,
 };
 
 type Listener = (next: State, prev: State) => void;

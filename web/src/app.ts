@@ -1,7 +1,9 @@
-import { ApiError, areaStatus, cancelPlan, chat, difficulty, getFinishes, getMe, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
+import { acceptFriend, ApiError, areaStatus, cancelPlan, cancelRequest, chat, copyFriendTrip, declineFriend, deleteMyTrip, difficulty, getFinishes,
+  getFriends, getFriendTrip, getFriendTrips, getMe, getMyTrips, getRun, putMyTrip, requestFriend, setTripVisible, unfriend, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
   openArea, search, startPlan, updateCheck, updateTrip } from "./api";
 import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
+import { initBeta, recordDelete, recordReplace, recordSave, storedDeletes, visibleAfterUpdate, type SyncDeps } from "./friends";
 import { locate, type Fix } from "./gps";
 import { createMap, type TripMap } from "./map";
 import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
@@ -15,13 +17,15 @@ import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
 import { bindPlan, patchFinishes, renderPlan, tapMessage } from "./panels/plan";
 import { bindSaved, renderSaved } from "./panels/saved";
+import { bindFriends, bindFriendTrip, friendRun, openFriendTripPatch, renderFriends, renderFriendTrip, tripOnMap } from "./panels/friends";
+import { tripBox } from "./offline/tiles";
 import { openSearchResult, type Target } from "./panels/search";
 import { acceptUpdate, checkForUpdate, declineUpdate, reviewUpdate } from "./panels/update";
 import { bindTrip, patchTrip, renderTrip } from "./panels/trip";
 import { fromRun, toRequest, type FormState } from "./request";
 import { campHereIndex, campsOf, moveCamp } from "./resplit";
 import { RouteLine } from "./routeline";
-import { currentCandidate, openTripId } from "./selectors";
+import { currentCandidate, openTripId, planRegion, runBox } from "./selectors";
 import { nextSheet } from "./sheet";
 import { createStore, loadPersisted, persist, type Basemap, type State, type Store } from "./store";
 import type { Box } from "./offline/tiles";
@@ -32,7 +36,8 @@ const DRAG_SNAP_M = 150; // a dropped camp must land this close to the route lin
 // Changes to these re-render the panel. (Form edits typed in the panel don't; see editForm.)
 const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", "selected", "trailheads", "regions", "recentAreas",
   "saved", "savedId", "campsM", "gps", "saving", "offline", "updateReady", "mapNote", "tilesMissing", "junctions",
-  "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination"];
+  "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination",
+  "me", "myTrips", "friends", "friendTrips", "friendTrip"];
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving"]); // updated in place in the trip view (patchTrip)
 const BOOT_TIMEOUT_MS = 5000; // with saved trips on the phone, don't wait longer than this for the server
 const BOOT_TIMEOUT_NO_SAVED_MS = 15_000; // without them, still don't leave a blank screen for ever
@@ -52,6 +57,34 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let lastView: { view: Box; zoom: number } | null = null;
   let lastTarget: Target | null = null;  // the last area opened, for "Try again"
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
+
+  const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips, getTrip, deletes: storedDeletes(storage) };
+
+  /** Who is signed in and, in beta mode, the start-up sync: when the server first answers, at boot or later. */
+  function startBeta() {
+    initBeta({ getMe, setMe: (me) => store.set({ me }), sync, after: async (sent) => { if (sent) await refreshSaved(); await refreshMyTrips(); } })
+      .catch(() => { /* the note stays hidden */ });
+  }
+  const inBeta = () => store.get().me?.beta === true;
+
+  /** Private beta: the server's list of my trips (for the visible-to-friends toggles and other devices' trips). */
+  async function refreshMyTrips() {
+    if (!inBeta()) return;
+    try { store.set({ myTrips: await getMyTrips() }); } catch { /* the toggles stay as they were */ }
+  }
+
+  async function refreshFriends() {
+    try {
+      const [friends, friendTrips] = await Promise.all([getFriends(), getFriendTrips()]);
+      store.set({ friends, friendTrips });
+    } catch (e) { store.set({ error: (e as Error).message }); }
+  }
+
+  /** A friends change, then the lists again; `done` is the status to show when it worked. */
+  async function friendCall(fn: () => Promise<unknown>, done: string) {
+    try { await fn(); store.set({ status: done, error: null }); } catch (e) { store.set({ status: "", error: (e as Error).message }); }
+    await refreshFriends();
+  }
 
   function updateMapNote() {
     const s = store.get();
@@ -100,7 +133,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let noticesRefreshAsk = 0;
   async function refreshTripNotices() {
     const s = store.get(), run = s.run;
-    if (!run || run.run_id === "partial" || s.offline || win?.navigator.onLine === false) return;
+    if (!run || run.run_id === "partial" || run.run_id === "shared" || s.offline || win?.navigator.onLine === false) return;
     const ask = ++noticesRefreshAsk, started = Date.now(), n = s.selected, runId = run.run_id;
     for (;;) {
       const cur = store.get();
@@ -140,7 +173,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
 
   /** Online: give trips saved before levels existed their levels (offline/levels.ts), then show them. */
   async function refreshTripLevels() {
-    const done = await refreshLevels(store.get().saved, { difficulty, put: putTrip, now: () => new Date().toISOString() });
+    const done = await refreshLevels(store.get().saved, { difficulty, put: putTrip, get: getTrip, now: () => new Date().toISOString() });
     if (done.length) await refreshSaved();
   }
 
@@ -242,7 +275,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const s = store.get();
       const built = override ? { request: override } : toRequest(s.form, s.trailheads, s.destination?.ref ?? null);
       if ("error" in built) return store.set({ error: built.error });
-      if (!s.region) return store.set({ error: "Pick a region first." });
+      // a chat proposal changes the open trip: it's planned in that trip's area (a copy may come from elsewhere)
+      const region = override ? planRegion(s) : s.region;
+      if (!region) return store.set({ error: "Pick a region first." });
       abort?.abort();
       abort = new AbortController();
       const timer = setTimeout(() => abort?.abort(), 120_000);
@@ -254,7 +289,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
           startPlan, getPlan, cancelPlan, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
           // the first trips found: shown while the search goes on (status stays busy; not saved)
           onPartial: (partial) => store.set({ run: partial, selected: 1, view: "compare", savedId: null, campsM: null }),
-        }, s.region, built.request, signal);
+        }, region, built.request, signal);
         const now = store.get();
         const untouched = now.form === formAtStart;  // the user may have gone back and edited while the search went on
         const left = now.run?.partial && now.view !== "compare";
@@ -282,7 +317,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     async replan() {
       const s = store.get(), run = s.run;
       if (!run) return store.set({ view: "plan" });
-      if (run.region !== s.region) await actions.pickRegion(run.region);  // a saved trip from another area
+      // a saved trip or a friend's copy from another area (not always in this phone's lists: its route's bounds do)
+      if (run.region !== s.region) await actions.pickRegion(run.region, runBox(run, s.selected) ?? undefined);
       const d = run.search.destination, ref = run.request.destination;
       const destination = d && ref ? { ref, name: d.name, center: d.center } : null;
       store.set({ view: "plan", form: fromRun(run), destination, finishes: null, status: "", error: null });
@@ -339,7 +375,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const name = before?.startName ?? startLabel(s.run.request.trailhead, s.trailheads);
       store.set({ saving: { id, done: 0, total: 0, failed: 0 }, error: null, status: "" });
       try {
-        const rec = await saveTrip(s.run, s.selected, name, (p) => store.set({ saving: { id, ...p } }), saveAbort.signal, undefined, before?.campsM ?? null);
+        let rec = await saveTrip(s.run, s.selected, name, (p) => store.set({ saving: { id, ...p } }), saveAbort.signal, undefined, before?.campsM ?? null);
+        if (inBeta()) { rec = await recordSave(rec, sync); await refreshMyTrips(); }
         await refreshSaved();
         // The save took a while: only mark the trip on screen as saved if it is still this one.
         const open = openTripId(store.get()) === rec.id;
@@ -352,7 +389,58 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       } finally { saveAbort = null; }
     },
     cancelSave() { saveAbort?.abort(); },
-    async showSaved() { await refreshSaved(); store.set({ view: "saved", status: "", error: null }); },
+    async showSaved() { await refreshSaved(); void refreshMyTrips(); store.set({ view: "saved", status: "", error: null }); },
+    // --- friends (private beta) ---
+    async showFriends() {
+      store.set({ view: "friends", status: "", error: null, friendTrip: null });
+      await refreshFriends();
+    },
+    async request(login: string) { await friendCall(() => requestFriend(login), "Request sent."); },
+    async accept(login: string) { await friendCall(() => acceptFriend(login), ""); },
+    async decline(login: string) { await friendCall(() => declineFriend(login), ""); },
+    async cancel(login: string) { await friendCall(() => cancelRequest(login), ""); },
+    async unfriend(login: string) { await friendCall(() => unfriend(login), ""); },
+    async openFriendTrip(owner: string, tripId: string) {
+      try {
+        const v = await getFriendTrip(owner, tripId);
+        const box = tripBox(friendRun(v).candidates[0]!);
+        store.set(openFriendTripPatch(v));
+        if (box) map?.fitBounds(box);
+      } catch (e) {
+        store.set({ error: (e as Error).message });
+        await refreshFriends();
+      }
+    },
+    async copyTrip() {
+      const v = store.get().friendTrip;
+      if (!v) return;
+      try {
+        const { run_id } = await copyFriendTrip(v.owner.login, v.trip_id);
+        const run = await getRun(run_id);
+        store.set({ run, selected: 1, savedId: null, campsM: null, friendTrip: null, view: "trip", error: null,
+          status: "Saved a copy to your plans. Tap Save for offline to keep it on this phone." });
+      } catch (e) { store.set({ error: `Couldn't copy this trip: ${(e as Error).message}` }); }
+    },
+    async setVisible(tripId: string, visible: boolean) {
+      try { await setTripVisible(tripId, visible); } catch (e) { store.set({ error: `Couldn't change who sees it: ${(e as Error).message}` }); }
+      await refreshMyTrips();
+    },
+    async removeMine(tripId: string) {
+      if (!win?.confirm("Remove this trip from My trips? Friends will stop seeing it.")) return;
+      if (!(await recordDelete(tripId, sync))) store.set({ error: "Couldn't reach the server; it will be removed next time the app starts online." });
+      await refreshMyTrips();
+    },
+    async openMine(tripId: string) {
+      const m = store.get().myTrips?.find((t) => t.trip_id === tripId);
+      if (!m) return;
+      try {
+        const run = await getRun(m.run_id);
+        store.set({ run, selected: m.n, savedId: null, campsM: null, view: "trip", sheet: "half", status: "", error: null, tripUpdate: null });
+        void refreshTripNotices();
+        const c = run.candidates[m.n - 1], box = c ? tripBox(c) : null;
+        if (box) map?.fitBounds(box);
+      } catch (e) { store.set({ error: (e as Error).message }); }
+    },
     toPlan() {
       const s = store.get();
       if (!s.trailheads.length && s.regions.length) { void actions.pickRegion(s.regions.some((r) => r.id === s.region) ? s.region! : s.regions[0]!.id); return; }
@@ -396,6 +484,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
             new AbortController().signal, undefined, campsM),
           remove: deleteTrip,
         });
+        if (inBeta()) {
+          const visible = visibleAfterUpdate(store.get().myTrips, rec.id);
+          await recordReplace(rec.id, saved, sync, visible);
+          await refreshMyTrips();
+        }
         await refreshSaved();
         store.set({ saving: null, tripUpdate: null });
         await actions.openSaved(saved.id);
@@ -407,6 +500,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     async deleteSaved(id: string) {
       if (!win?.confirm("Delete this saved trip and its offline map?")) return;
       await deleteTrip(id);
+      // me unknown (the app started offline): it may be the beta, so tell the server, or remember to
+      if (store.get().me?.beta !== false) {
+        const told = await recordDelete(id, sync);
+        if (!told && inBeta()) store.set({ error: "Deleted here. Friends will stop seeing it once this phone reaches the server." });
+        await refreshMyTrips();
+      }
       await refreshSaved();
       if (store.get().savedId === id) store.set({ savedId: null, campsM: null });
     },
@@ -465,12 +564,15 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     applyUpdate() { pendingUpdate?.(); },
   };
 
-  const renderers: Record<string, (s: State) => string> = { plan: renderPlan, compare: renderCompare, trip: renderTrip, saved: renderSaved };
+  const renderers: Record<string, (s: State) => string> = { plan: renderPlan, compare: renderCompare, trip: renderTrip, saved: renderSaved,
+    friends: renderFriends, "friend-trip": renderFriendTrip };
   const binders: Record<string, (root: HTMLElement) => void> = {
     plan: (root) => bindPlan(root, store, actions),
     compare: (root) => { bindCompare(root, store, actions); bindChat(root, actions); },
     trip: (root) => { bindTrip(root, store, actions); bindChat(root, actions); },
     saved: (root) => bindSaved(root, actions),
+    friends: (root) => bindFriends(root, actions, (q) => win?.confirm(q) ?? false),
+    "friend-trip": (root) => bindFriendTrip(root, actions),
   };
   let shownView: string | null = null;
   function render() {
@@ -484,9 +586,13 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     shownView = s.view;
   }
   function syncMap(s: State) {
-    if (!s.run || s.view === "saved") { map?.clearCandidates(); map?.setTrip(null); map?.setJunctions(null, false); return; }
+    if (s.view === "friend-trip") {  // drawn from the friend's trip, never from your own run
+      map?.clearCandidates(); map?.setJunctions(null, false); map?.setCampDrag(null); map?.setTrip(tripOnMap(s), evidenceHtml);
+      return;
+    }
+    if (!s.run || s.view === "saved" || s.view === "friends") { map?.clearCandidates(); map?.setTrip(null); map?.setJunctions(null, false); return; }
     if (s.view === "trip") {
-      const c = currentCandidate(s);
+      const c = tripOnMap(s);
       map?.clearCandidates(); map?.setJunctions(c, s.junctions);
       map?.setCampDrag(s.savedId && c?.plan ? (i, lon, lat) => void actions.moveCampTo(i, lon, lat) : null);
       map?.setTrip(c, evidenceHtml);
@@ -505,7 +611,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     if (live && (s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
     else if (changed.length || formChanged) render();
     if (s.finishes !== prev.finishes && s.view === "plan" && !(changed.length || formChanged)) patchFinishes(panel, s);  // in place
-    if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId) syncMap(s);
+    if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);
   });
   // Tap cycles the sheet; a vertical drag of more than 30px on the handle moves it one step up or down.
   let dragStart: number | null = null;
@@ -533,7 +639,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const { regions, recent_areas: recentAreas } = await getRegions(hasSaved ? BOOT_TIMEOUT_MS : BOOT_TIMEOUT_NO_SAVED_MS);
       store.set({ regions, recentAreas, offline: false, status: "" });
       void refreshTripLevels();
-      getMe().then((me) => store.set({ me })).catch(() => { /* the note stays hidden */ });
+      startBeta();
       const saved = store.get().region;
       const known = (id: string) => regions.some((r) => r.id === id) || recentAreas.some((r) => r.id === id);
       const id = saved && known(saved) ? saved : regions[0]?.id;
@@ -544,7 +650,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (unreachable && hasSaved) {
         store.set({ offline: true, view: "saved", status: "", error: null });
         // If the server answers later (slow signal), planning comes back without leaving the saved trips.
-        getRegions().then(({ regions, recent_areas: recentAreas }) => { store.set({ regions, recentAreas, offline: false }); void refreshTripLevels(); })
+        getRegions().then(({ regions, recent_areas: recentAreas }) => { store.set({ regions, recentAreas, offline: false }); void refreshTripLevels(); startBeta(); })
           .catch(() => { /* still offline */ });
       }
       else store.set({ offline: unreachable, status: "", error: (e as Error).message, canRetryOpen: true });  // Try again re-connects

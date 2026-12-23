@@ -252,8 +252,10 @@ def _route_of(request) -> str:
     route = request.scope.get("route")
     if route is None:
         from backcountry.api.endpoints import router  # the API's own routes (FastAPI wraps them in the app)
+        from backcountry.api.friends_routes import router as friends_router
 
-        route = next((r for r in router.routes if r.matches(request.scope)[0] == Match.FULL), None)
+        route = next((r for r in [*router.routes, *friends_router.routes] if r.matches(request.scope)[0] == Match.FULL),
+                     None)
         if route is None and not request.url.path.startswith("/api/"):
             return "(static)" if request.app.state.web_mounted else "(none)"
     if route is None:
@@ -301,6 +303,8 @@ def install(app, settings) -> None:
         if refused is None and not is_owner(settings, request.state.user) and not counters.hit(
                 request.state.user, "requests", REQUESTS_PER_MIN, 60.0):
             refused = _refusal(request, 429, TOO_MANY, "rate")
+        if refused is None and getattr(app.state, "names", None) is not None:
+            app.state.names.see(request.state.user, decode_value(request.headers.get("tailscale-user-name")))
         response = refused if refused is not None else await call_next(request)
         log.info(_log_line(request, response.status_code, started))
         return response

@@ -38,7 +38,7 @@ describe("bindPlan", () => {
     root.innerHTML = renderPlan({ ...INITIAL, region: "dolly_sods" });
     const edits: FormState[] = [];
     const store = createStore(INITIAL);
-    bindPlan(root, store, { generate() {}, ...NO_SEARCH, backToCompare() {}, showSaved() {}, editForm: (f) => edits.push(f) });
+    bindPlan(root, store, { generate() {}, ...NO_SEARCH, backToCompare() {}, showSaved() {}, showFriends() {}, editForm: (f) => edits.push(f) });
     const total = root.querySelector<HTMLInputElement>('input[name="total"]')!;
     total.value = "26-18";
     total.dispatchEvent(new Event("change"));
@@ -61,7 +61,7 @@ describe("the day strip", () => {
     const root = document.createElement("div");
     root.innerHTML = renderPlan({ ...INITIAL, form: f });
     const edits: FormState[] = [];
-    bindPlan(root, createStore({ ...INITIAL, form: f }), { generate() {}, ...NO_SEARCH, backToCompare() {}, showSaved() {}, editForm: (x) => edits.push(x) });
+    bindPlan(root, createStore({ ...INITIAL, form: f }), { generate() {}, ...NO_SEARCH, backToCompare() {}, showSaved() {}, showFriends() {}, editForm: (x) => edits.push(x) });
     return { root, edits };
   };
 
@@ -118,7 +118,7 @@ describe("bindPlan with outside changes", () => {
     const store = createStore({ ...INITIAL, form: { ...INITIAL.form, trailhead: "" } });
     root.innerHTML = renderPlan(store.get());
     const edits: FormState[] = [];
-    bindPlan(root, store, { generate() {}, ...NO_SEARCH, backToCompare() {}, showSaved() {}, editForm: (f) => { edits.push(f); store.set({ form: f }); } });
+    bindPlan(root, store, { generate() {}, ...NO_SEARCH, backToCompare() {}, showSaved() {}, showFriends() {}, editForm: (f) => { edits.push(f); store.set({ form: f }); } });
     store.set({ form: { ...store.get().form, trailhead: "39.04,-79.38" } });  // the map tap, no re-render
     const total = root.querySelector<HTMLInputElement>('input[name="total"]')!;
     total.value = "20-30";
@@ -137,7 +137,7 @@ describe("plan panel search", () => {
     expect(root.querySelector('select[name="region"]')).toBeNull();
     expect(root.querySelector(".where")!.textContent).toBe("Planning in Dolly Sods");
     const opened: unknown[] = [];
-    const actions = { ...NO_SEARCH, generate() {}, backToCompare() {}, showSaved() {}, editForm() {},
+    const actions = { ...NO_SEARCH, generate() {}, backToCompare() {}, showSaved() {}, showFriends() {}, editForm() {},
       setQuery: (q: string) => store.set({ searchQuery: q }),
       async searchAreas(q: string) { store.set({ searchQuery: q, searchResults: [{ kind: "region", id: "pemi", name: "Pemi", type_label: "Region", state: null }] }); },
       async openTarget(t: unknown) { opened.push(t); } };
@@ -201,7 +201,7 @@ describe("trip shapes and destinations", () => {
     expect(root.textContent).toContain("14.20 mi");
     expect(root.textContent).toContain("8.4 mi apart in a straight line");
     const edits: FormState[] = [];
-    bindPlan(root, createStore({ ...INITIAL, form: f, finishes }), { generate() {}, ...NO_SEARCH, backToCompare() {}, showSaved() {}, editForm: (x) => edits.push(x) });
+    bindPlan(root, createStore({ ...INITIAL, form: f, finishes }), { generate() {}, ...NO_SEARCH, backToCompare() {}, showSaved() {}, showFriends() {}, editForm: (x) => edits.push(x) });
     root.querySelector<HTMLButtonElement>('[data-finish="f1"]')!.click();
     expect(edits.at(-1)!.finish).toBe("f1");
     const none = renderPlan({ ...INITIAL, form: { ...f, total: "18-26" }, finishes: [] });
@@ -285,6 +285,11 @@ describe("signed-in note", () => {
     expect(renderPlan({ ...INITIAL, me: { beta: true, login: "a@x.com", name: null } })).toContain("Signed in as a@x.com (Tailscale)");
     expect(renderPlan({ ...INITIAL, me: { beta: false, login: null, name: null } })).not.toContain("Signed in as");
     expect(renderPlan({ ...INITIAL, me: null })).not.toContain("Signed in as");
+  });
+
+  it("links to Friends in beta mode only", () => {
+    expect(renderPlan({ ...INITIAL, me: { beta: true, login: "a@x.com", name: null } })).toContain('id="to-friends"');
+    expect(renderPlan({ ...INITIAL, me: { beta: false, login: null, name: null } })).not.toContain('id="to-friends"');
   });
 
   it("escapes the name", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentCandidate, openTripId } from "./selectors";
+import { currentCandidate, openTripId, planRegion, runBox } from "./selectors";
 import { INITIAL } from "./store";
 import type { Candidate, Run } from "./types";
 
@@ -23,5 +23,19 @@ describe("selectors", () => {
   });
   it("falls back to the engine's camps when stored camps don't fit this trip, instead of breaking the view", () => {
     expect(currentCandidate({ ...INITIAL, run, selected: 1, campsM: [500, 1000] })).toBe(cand);
+  });
+});
+
+describe("a trip's own area", () => {
+  const run = { region: "acadia", candidates: [{ geometry: { type: "LineString", coordinates: [[-68.3, 44.3], [-68.2, 44.4]] } }] } as unknown as Run;
+  it("gives the route's bounds, for an area not in this phone's lists", () => {
+    const b = runBox(run, 1)!;
+    expect(b.west).toBeLessThan(-68.3); expect(b.east).toBeGreaterThan(-68.2);
+    expect(b.south).toBeLessThan(44.3); expect(b.north).toBeGreaterThan(44.4);
+    expect(runBox(run, 5)).toBeNull();
+  });
+  it("plans a chat proposal in the trip's area, not the one last picked", () => {
+    expect(planRegion({ ...INITIAL, region: "zion", run })).toBe("acadia");
+    expect(planRegion({ ...INITIAL, region: "zion", run: null })).toBe("zion");
   });
 });

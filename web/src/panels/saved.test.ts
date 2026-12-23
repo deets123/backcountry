@@ -31,3 +31,21 @@ describe("trip shapes in the list", () => {
     expect(html).not.toContain("out_and_back");
   });
 });
+
+describe("saved trips and friends (private beta)", () => {
+  const me = { beta: true, login: "me@x.com", name: null };
+  const mine = (id: string, visible: boolean) => ({ trip_id: id, run_id: "r1", n: 1, name: "x", visible, saved_at: "", summary: null });
+  it("shows the visible-to-friends toggle, unsent trips and the Friends button", () => {
+    const html = renderSaved({ ...INITIAL, view: "saved", me, saved: [t(), t({ id: "r2-1" }), t({ id: "r3-1", server: "pending" })],
+      myTrips: [mine("r1-1", true), mine("r2-1", false), { ...mine("r9-1", true), name: "From the laptop", run_id: "r9", summary: { region: "a", kind: "loop", length_m: 1609.344, gain_ft: 1, days: 1 } }] });
+    expect(html).toMatch(/<input type="checkbox" data-visible="r1-1" checked>\s*Visible to friends/);
+    expect(html).toMatch(/<input type="checkbox" data-visible="r2-1">/);
+    expect(html).toContain("Not in My trips yet"); expect(html).toContain('id="to-friends"');
+    expect(html).toContain("From the laptop"); expect(html).toContain('data-open-mine="r9-1"');
+    expect(html).toContain('data-remove-mine="r9-1"'); expect(html).toMatch(/data-visible="r9-1" checked/);
+  });
+  it("shows none of it outside the beta", () => {
+    const html = renderSaved({ ...INITIAL, view: "saved", saved: [t({ server: "pending" })] });
+    expect(html).not.toContain("Visible to friends"); expect(html).not.toContain("Not in My trips yet"); expect(html).not.toContain('id="to-friends"');
+  });
+});

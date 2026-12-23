@@ -37,7 +37,7 @@ function dayRow(d: Day): string {
 <li>${esc(d.start_label)} → ${esc(d.end_label)}, loss ${feet(d.loss_ft)}.</li>${r ? ratingDetails(r, d.start_m, d.end_m) : ""}</ul></details>`;
 }
 
-function daysHtml(c: Candidate, editable: boolean): string {
+export function daysHtml(c: Candidate, editable: boolean): string {
   const p = c.plan;
   if (!p) {
     const level = c.rating ? `<p>Level: ${levelChip(c.rating.level)}${c.rating.reasons.length ? ` · ${esc(c.rating.reasons.join(", "))}` : ""}</p><details class="day-row"><summary>What's behind the level</summary><ul class="note">${ratingDetails(c.rating)}</ul></details>` : "";
@@ -63,7 +63,7 @@ function daysHtml(c: Candidate, editable: boolean): string {
 <h2>Camps</h2><p class="note">Camps are points on the route chosen for mileage, not known campsites. Legality and water: unknown.</p>${edit}<ul>${camps}</ul>`;
 }
 
-function featuresHtml(c: Candidate): string {
+export function featuresHtml(c: Candidate): string {
   if (!c.features.length) return `<p class="note">No campsites or water features in the data within 492 ft of this route.</p>`;
   const rows = c.features.map((f) => `<tr><td>${(f.dist_m / M_PER_MI).toFixed(1)}</td><td>${f.day ?? "—"}</td><td>${esc(featureTitle(f))}</td><td>${feet(f.off_m * FT_PER_M)}</td><td>${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">OSM</a>` : f.source.startsWith("usfs") ? "USFS" : "—"}</td></tr>`).join("");
   return `<p class="warn">Water features come from OpenStreetMap. Whether water is actually there, flowing, or drinkable is unknown; this tool has not checked. Tap a dot on the map for details and a satellite view.</p>
@@ -156,6 +156,7 @@ export function renderTrip(s: State): string {
   const status = [s.status, s.error].filter(Boolean).join(" ");
   return `
 <h1>Candidate ${c.index}: ${esc(kindName(c.kind))}, ${miles(c.length_m)}</h1>
+${run.copied_from ? `<p class="note" id="copied-from">Copied from ${esc(run.copied_from.name)}</p>` : ""}
 ${saved ? savedLineHtml(saved, run) : ""}
 ${saved && s.tripUpdate?.id === saved.id ? renderUpdate(s.tripUpdate) : ""}
 <p>${signedFeet(c.gain_ft, c.loss_ft)} · road ${miles(c.road_m)}${c.repeated_m ? ` · walked twice ${miles(c.repeated_m)}` : ""}</p>

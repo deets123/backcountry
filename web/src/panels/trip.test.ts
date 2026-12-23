@@ -217,3 +217,10 @@ describe("Before you go", () => {
     expect(html).toContain("weren't checked when this trip was planned");
   });
 });
+
+describe("a copied trip", () => {
+  it("says who it was copied from", () => {
+    const html = renderTrip({ ...INITIAL, run: { ...run({}), copied_from: { name: "<i>Sam</i>" } }, selected: 1, view: "trip" });
+    expect(html).toContain("Copied from &lt;i&gt;Sam&lt;/i&gt;");
+  });
+});

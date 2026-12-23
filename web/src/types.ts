@@ -142,6 +142,7 @@ export interface Run {
   known_gaps: string[]; diff: string | null;
   difficulty_rules?: DifficultyRules;
   partial?: boolean;  // the first trips found while the search goes on (not saved)
+  copied_from?: { name: string } | null;  // a friend's trip saved as a copy
 }
 export interface PlanJob { status: "searching" | "done" | "failed" | "cancelled"; run: Run | null; message?: string | null; field?: string | null }
 export interface DifficultyRules {
@@ -155,3 +156,16 @@ export interface ApiErrorBody { error: string; field?: string }
 export interface ChatProposal { request: GenerateRequest; changes: string[] }
 export interface ChatAnswer { reply: string; kind: "change" | "explain" | "unclear"; proposal: ChatProposal | null; note: string | null; withheld: string | null; model: string }
 export interface ChatMessage { role: "user" | "assistant"; text: string; proposal?: ChatProposal | null; note?: string | null; withheld?: string | null; status?: "open" | "ran" | "dismissed"; runId?: string }
+
+// --- friends (private beta) ---
+export interface Person { login: string; name?: string }
+export interface FriendsList { friends: Person[]; incoming: Person[]; outgoing: Person[] }
+export interface TripSummary { region: string; kind: string; length_m: number; gain_ft: number | null; days: number }
+/** One of my trips on the server ("My trips"); summary is null when its plan is no longer on the server. */
+export interface MyTrip { trip_id: string; run_id: string; n: number; name: string; visible: boolean; saved_at: string; summary: TripSummary | null }
+export interface FriendTripItem { trip_id: string; owner: Person; name: string; saved_at: string; summary: TripSummary }
+/** A friend's shared trip: that one route option, nothing else of their plan. */
+export interface FriendTripView {
+  trip_id: string; owner: Person; name: string; region: string; data_cut: string | null;
+  data_sources: Run["data_sources"]; known_gaps: string[]; candidate: Candidate;
+}

@@ -65,7 +65,29 @@ toward that, so plan on at most 5 friends.
    cancelled.
 2. Admin console → Machines → this laptop → Share… → revoke their share.
 
-Trips they saved on their phone stay on their phone; that data is theirs.
+Trips they saved on their phone stay on their phone; that data is theirs. Removing someone also hides them from
+everyone's friends list and hides their trips at once. Their friendships are kept, so adding them back restores them.
+
+## Friends seeing each other's trips
+
+People on the beta can become friends inside the app. Friends see each other's saved trips. Nobody else does, and
+that includes you as the person running the server, unless you're their friend.
+
+- **Becoming friends.** Open Friends (from Saved trips, or the "Friends" link beside "Signed in as …"), type the
+  other person's Tailscale email, and they accept. There's no list of who's on the beta. A request to an email that
+  isn't on it looks exactly like any other pending request, and so does one that was declined.
+- **What's shared.** Saving a trip for offline also puts it in your "My trips" on the server, visible to friends.
+  Untick "Visible to friends" on Saved trips to keep one private. Trips saved before this existed were uploaded once,
+  as private.
+- **What a friend sees.** That one route option only: the map line, miles, climbing, days as planned, campsites and
+  water along it, data sources and known gaps, and its GPX. They don't see your other options, your search settings
+  or camps you moved on your phone. "Save a copy" makes it a plan of their own.
+- **Unfriending** (either side), making a trip private, or deleting it hides it at once. The other person sees "No
+  trip …", the same as for something that never existed.
+- **The files**, all readable by hand: `data/beta/friends.json` (friendships and requests; `"declined": true` marks a
+  declined one), `data/beta/trips.json` (each person's trips: which plan, which option, name and visible or not) and
+  `data/beta/names.json` (the display name Tailscale last sent for each login).
+- **Limits:** 20 friends, 20 requests waiting, 200 trips per person.
 
 ## Day to day
 
