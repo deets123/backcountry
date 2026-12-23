@@ -4,7 +4,9 @@ Trip names, the simplified card line and profile, misses in plain words, the fee
 on pages. Nothing here searches or scores; the engine's `plan_trip` does that, one start at a time.
 """
 
+import json
 import re
+from dataclasses import asdict, dataclass
 
 KIND_WORDS = {"loop": "loop", "lollipop": "lollipop", "out_and_back": "out and back", "one_way": "one way"}
 _TRAIL_WORD = re.compile(r"\s*\bTrail\b\s*", re.IGNORECASE)
@@ -135,3 +137,87 @@ def misses(violations: list[str], length_m: float, total_mi: tuple[float, float]
     if day_hike and gain_ft is not None and max_gain_day is not None and gain_ft > max_gain_day:
         out.append(f"It climbs {gain_ft:,.0f} ft, over your {max_gain_day:,.0f} ft")
     return out
+
+
+# --- the feed's request -------------------------------------------------------------------------
+
+FEED_KINDS = ("day_hike", "backpacking")
+FEED_TYPES = ("any", "loop", "lollipop", "out_and_back")
+PER_START = 4  # trips asked of each start; at most 2 of them reach one page
+
+
+@dataclass(frozen=True)
+class FeedRequest:
+    """The feed's settings, checked. `for_start` makes the engine's request for one trailhead."""
+    kind: str
+    total: tuple[float, float]
+    nights: int | None
+    daily: tuple[float, float] | None
+    levels: tuple[str, ...]
+    type: str
+    max_gain_day: float | None
+    no_roads: bool
+    avoid_permit: bool
+    camps_at_sites: bool
+    must_visit: tuple[str, ...]
+    avoid: tuple[str, ...]
+    destination: str | None
+
+    @classmethod
+    def from_dict(cls, data) -> "FeedRequest":
+        from backcountry.planning import LEVELS, RequestError, _flag, _is_int, _number, _strings, parse_range
+
+        if not isinstance(data, dict):
+            raise RequestError("kind", "The feed's settings must be a JSON object.")
+        kind = data.get("kind")
+        if kind not in FEED_KINDS:
+            raise RequestError("kind", "kind must be day_hike or backpacking")
+        if kind == "backpacking":
+            nights = data.get("nights")
+            if not _is_int(nights) or nights < 1:
+                raise RequestError("nights", "Backpacking needs nights: a whole number of at least 1.")
+            if data.get("daily") is None:
+                raise RequestError("daily", "Backpacking needs miles per day, e.g. [6, 11].")
+            daily = parse_range(data["daily"], "daily")
+            total = (daily[0] * (nights + 1), daily[1] * (nights + 1))
+        else:
+            if data.get("total") is None:
+                raise RequestError("total", "A day hike needs total miles, e.g. [5, 10].")
+            nights, daily, total = None, None, parse_range(data["total"], "total")
+        levels = data.get("levels") or []
+        if not isinstance(levels, list) or any(lv not in LEVELS for lv in levels):
+            raise RequestError("levels", "levels must be a list of easy, moderate, hard or strenuous")
+        type_ = data.get("type") or "any"
+        if type_ == "one_way":
+            raise RequestError("type", "One-way trips need a finish: plan them from a trailhead.")
+        if type_ not in FEED_TYPES:
+            raise RequestError("type", "type must be any, loop, lollipop or out_and_back")
+        destination = data.get("destination")
+        if destination is not None:
+            from backcountry.destination import check_ref
+
+            destination = check_ref(destination)
+        return cls(kind=kind, total=total, nights=nights, daily=daily, levels=tuple(sorted(set(levels), key=LEVELS.index)),
+                   type=type_, max_gain_day=_number(data, "max_gain_day", None), no_roads=_flag(data, "no_roads"),
+                   avoid_permit=_flag(data, "avoid_permit"), camps_at_sites=_flag(data, "camps_at_sites"),
+                   must_visit=tuple(_strings(data, "must_visit")), avoid=tuple(_strings(data, "avoid")),
+                   destination=destination)
+
+    @property
+    def day_hike(self) -> bool:
+        return self.kind == "day_hike"
+
+    def for_start(self, trailhead: str):
+        """The engine's request for one start: the same settings, a few trips to choose from."""
+        from backcountry.planning import GenerateRequest
+
+        body = {"trailhead": trailhead, "total": list(self.total), "nights": self.nights,
+                "daily": list(self.daily) if self.daily else None, "max_gain_day": self.max_gain_day, "type": self.type,
+                "count": PER_START, "no_roads": self.no_roads, "avoid_permit": self.avoid_permit,
+                "camps_at_sites": self.camps_at_sites, "must_visit": list(self.must_visit), "avoid": list(self.avoid),
+                "destination": self.destination}
+        return GenerateRequest.from_dict(body)
+
+    def key(self) -> str:
+        """The same settings give the same text (the cache key's settings part)."""
+        return json.dumps(asdict(self), sort_keys=True)

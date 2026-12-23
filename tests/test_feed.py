@@ -7,7 +7,9 @@ import math
 from pyproj import Transformer
 from shapely.geometry import LineString, Point
 
-from backcountry.feed import MAX_LINE_POINTS, MAX_PROFILE_POINTS, card_line, card_profile, misses, trip_name
+from backcountry.feed import (MAX_LINE_POINTS, MAX_PROFILE_POINTS, FeedRequest, card_line, card_profile, misses,
+                              trip_name)
+from backcountry.planning import RequestError
 
 CRS = "EPSG:32617"
 
@@ -110,3 +112,44 @@ def test_misses_say_when_the_whole_trip_is_out_of_range():
     assert misses([], 4.0 * 1609.344, (5, 8), None, None) == ["It's 4 mi, under your 5 mi"]
     assert misses([], 6.0 * 1609.344, (5, 8), 2700.4, 2500.0) == ["It climbs 2,700 ft, over your 2,500 ft"]
     assert misses([], 6.0 * 1609.344, (5, 8), None, 2500.0) == []  # unknown climbing isn't a miss
+
+
+# --- the feed's request ------------------------------------------------------
+
+BACKPACKING = {"kind": "backpacking", "nights": 2, "daily": [6, 11], "total": None, "levels": ["moderate", "hard"],
+               "type": "any", "max_gain_day": None, "no_roads": False, "avoid_permit": False, "camps_at_sites": False,
+               "must_visit": [], "avoid": [], "destination": None}
+DAY_HIKE = BACKPACKING | {"kind": "day_hike", "nights": None, "daily": None, "total": [5, 10], "levels": []}
+
+
+def test_backpacking_total_is_daily_times_days():
+    f = FeedRequest.from_dict(BACKPACKING)
+    req = f.for_start("1234")
+    assert req.total == (18.0, 33.0) and req.nights == 2 and req.daily == (6.0, 11.0) and req.trailhead == "1234"
+    assert req.type == "any" and req.level is None and f.levels == ("moderate", "hard")
+
+
+def test_day_hike_needs_total_and_has_no_nights():
+    req = FeedRequest.from_dict(DAY_HIKE).for_start("9")
+    assert req.total == (5.0, 10.0) and req.nights is None and req.daily is None
+    with pytest.raises(RequestError) as e:
+        FeedRequest.from_dict(DAY_HIKE | {"total": None})
+    assert e.value.field == "total"
+
+
+@pytest.mark.parametrize("change,field", [
+    ({"type": "one_way"}, "type"), ({"type": "zigzag"}, "type"), ({"kind": "canoe"}, "kind"),
+    ({"nights": 0}, "nights"), ({"nights": None}, "nights"), ({"daily": None}, "daily"),
+    ({"levels": ["epic"]}, "levels"), ({"levels": "hard"}, "levels"), ({"max_gain_day": "lots"}, "max_gain_day"),
+    ({"no_roads": "yes"}, "no_roads"), ({"must_visit": "Red Creek"}, "must_visit"),
+])
+def test_bad_feed_settings_name_the_field(change, field):
+    with pytest.raises(RequestError) as e:
+        FeedRequest.from_dict(BACKPACKING | change)
+    assert e.value.field == field
+
+
+def test_same_settings_make_the_same_cache_key():
+    a = FeedRequest.from_dict(BACKPACKING)
+    b = FeedRequest.from_dict(dict(reversed(list(BACKPACKING.items()))) | {"levels": ["hard", "moderate"]})
+    assert a.key() == b.key() and a.key() != FeedRequest.from_dict(BACKPACKING | {"nights": 3}).key()
