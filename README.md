@@ -251,6 +251,14 @@ never in a plan's path; a failed refresh keeps the cache and says when it was la
 answer pauses all fetching for 15 minutes (the budget belongs to the key, not to one park). `uv run backcountry
 notices --region <id> [--refresh]` prints what the server would show.
 
+## Sharing with friends (private beta)
+
+The app can be shared with a few friends over Tailscale, with the laptop as the server. Each request carries the
+friend's Tailscale login, so there are no accounts or passwords. The app keeps its own allowlist in `.env`. Each
+person's trips, plans and chat are private to them, with limits per person, and changes must come from the app's own
+page. A LaunchAgent keeps the server running, from its own copy of `main`. Setup, adding and removing friends, and
+the access log: `docs/beta.md`.
+
 ## Development
 
 `uv run pytest` runs the tests; `npm test` and `npm run test:e2e` in `web/` run the web app's unit and browser
