@@ -35,6 +35,12 @@ def start_feed(region_id: str, request: Request, body: dict):
             avoided_keys(loaded.tg, list(freq.avoid))
         except ValueError as e:
             raise RequestError("avoid", str(e))
+    if freq.destination is not None:  # a place that isn't in the index is the person's to fix, once
+        from backcountry.api.endpoints import _index_for
+        from backcountry.destination import resolve
+
+        with _index_for(request.app, freq.destination) as con:
+            resolve(con, loaded.tg, freq.destination)
     _opened(request, region_id)
     return request.app.state.feeds.create(beta.user_of(request), loaded, freq, _latest_of(loaded))
 

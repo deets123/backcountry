@@ -277,13 +277,11 @@ class Pages:
             self._wait(trip)
 
     def finish(self, limit: int | None = None) -> None:
-        """No more trips are coming: place what waited. A new page is opened only while trips from at least two
-        starts wait, so the end of the feed is never a run of one trailhead's near-alternatives."""
+        """No more trips are coming: place what waited, on new pages as needed (still at most `per_start` from one
+        start on a page)."""
         while self.waiting:
             if self.pages and self._fill(self.pages[-1]):
                 continue
-            if len({w["start"] for w in self.waiting}) < 2:
-                break
             if not self._open():
                 break
         self.waiting = []

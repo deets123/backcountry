@@ -290,3 +290,60 @@ def test_the_plans_violations_reach_misses(app, client):
     svc._plan = violating
     trips = all_trips(client, start(client))
     assert trips and all(t["misses"] == ["Day 2 is 11.8 mi, over your 11 mi"] for t in trips)
+
+
+# --- review fixes ----------------------------------------------------------------
+
+
+def test_a_destination_that_cant_be_found_is_a_400_not_an_empty_feed(client):
+    r = client.post("/api/regions/dolly_sods/feeds", json=BODY | {"destination": "node/99999"})  # well formed, not in any index
+    assert r.status_code == 400 and r.json()["field"] == "destination"
+
+
+def test_a_feed_with_failed_starts_isnt_cached(app, client):
+    svc = app.state.feeds
+    real = svc._plan
+    broken = [True]
+
+    calls = []
+
+    def flaky(feed, s):
+        calls.append(s)
+        if broken[0] and s is feed.starts[0]:
+            raise TimeoutError("index locked")
+        return real(feed, s)
+
+    svc._plan = flaky
+    first = start(client)
+    assert "1 trailhead couldn't be searched." in first["notes"]
+    broken[0] = False
+    n = len(calls)
+    again = start(client)
+    assert len(calls) > n  # searched again, not served from the cache
+    assert again["notes"] == ["Levels are unknown here (no elevation data)."]  # searched again, not the gap cached
+    assert again["starts"]["searched"] == again["starts"]["total"]
+
+
+def test_the_feed_someone_is_reading_goes_first(app):
+    from backcountry.api.feeds import Feed
+
+    svc = app.state.feeds
+    loaded = app.state.regions.get("dolly_sods")
+    from backcountry.feed import FeedRequest
+
+    clock = [0.0]
+    old = Feed("a" * 32, "x", loaded, FeedRequest.from_dict(BODY), (), lambda: clock[0])
+    clock[0] = 50.0
+    new = Feed("b" * 32, "y", loaded, FeedRequest.from_dict(BODY), (), lambda: clock[0])
+    svc._feeds = {old.id: old, new.id: new}
+    assert svc._next() is new  # the abandoned feed doesn't hold up the one being read
+
+
+def test_one_trailheads_leftovers_go_on_later_pages():
+    from backcountry.feed import Pages
+
+    p = Pages(size=10, per_start=2)
+    for i in range(4):
+        p.add({"start": "only", "rank": (0, i), "id": i})
+    p.finish()
+    assert [[t["id"] for t in page] for page in p.pages] == [[0, 1], [2, 3]]

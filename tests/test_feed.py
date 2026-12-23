@@ -183,12 +183,12 @@ def test_published_trips_never_move():
         seen = now
 
 
-def test_finish_places_what_waited_but_never_fills_a_page_from_one_start():
+def test_finish_places_what_waited_on_later_pages():
     p = Pages(size=4, per_start=2)
     for tr in [t("a", 1), t("a", 2), t("a", 3), t("a", 4), t("a", 5), t("b", 1)]:
         p.add(tr)
     p.finish()
-    assert ids(p) == [["a1", "a2", "b1"]]  # a3-a5 would make a page of one start only
+    assert ids(p) == [["a1", "a2", "b1"], ["a3", "a4"], ["a5"]]  # still at most 2 from one start a page
 
 
 def test_finish_opens_a_page_when_two_starts_wait():

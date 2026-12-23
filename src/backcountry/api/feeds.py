@@ -256,7 +256,7 @@ class FeedService:
 
     def _next(self) -> Feed | None:
         searching = [f for f in self._feeds.values() if f.status == "searching"]
-        return min(searching, key=lambda f: f.last_read, default=None)
+        return max(searching, key=lambda f: f.last_read, default=None)  # the feed someone is reading goes first
 
     def _work(self) -> None:
         while True:
@@ -317,6 +317,8 @@ class FeedService:
     def _finish(self, feed: Feed) -> None:
         feed.pages.finish(limit=MAX_TRIPS)
         feed.status = "done"
+        if feed.failed_starts:
+            return  # a gap isn't kept for the next person: they get a fresh search
         ranked = Pages()
         for trip in sorted(feed.pages.published(), key=lambda t: t["rank"]):
             ranked.add(trip)
