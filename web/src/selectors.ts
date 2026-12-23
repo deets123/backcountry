@@ -2,7 +2,8 @@
 // withCamps re-cuts the whole route and the trip view re-renders on every GPS fix).
 import { withCamps } from "./resplit";
 import type { State, View } from "./store";
-import { tripBox } from "./offline/tiles";
+import { M_PER_MI } from "./format";
+import { type Box, tripBox } from "./offline/tiles";
 import type { Candidate, Region, Run } from "./types";
 
 let memo: { run: State["run"]; selected: number; campsM: number[]; out: Candidate } | null = null;
@@ -34,6 +35,14 @@ export function runBox(run: Run, n: number): Region["bbox"] | null {
   const c = run.candidates[n - 1];
   const b = c ? tripBox(c) : null;
   return b ? { west: b[0], south: b[1], east: b[2], north: b[3] } : null;
+}
+
+/** What the map shows for the picked day (null: the whole trip), with a tenth of a mile around it. */
+export function dayBox(c: Candidate, day: number | null): Box | null {
+  const margin = M_PER_MI / 10;
+  if (day === null) return tripBox(c, margin);
+  const piece = c.pieces.find((p) => p.day === day);
+  return piece ? tripBox({ ...c, geometry: { type: "LineString", coordinates: piece.points.map(([lon, lat]) => [lon, lat]) } }, margin) : null;
 }
 
 /** The area a change to the open trip is planned in: the trip's own, else the one picked. */

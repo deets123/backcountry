@@ -19,8 +19,7 @@ import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
 import { bindPlan, patchFinishes, renderPlan, tapMessage } from "./panels/plan";
 import { bindSaved, renderSaved } from "./panels/saved";
-import { bindFriends, bindFriendTrip, friendRun, openFriendTripPatch, renderFriends, renderFriendTrip, tripOnMap } from "./panels/friends";
-import { tripBox } from "./offline/tiles";
+import { bindFriends, bindFriendTrip, openFriendTripPatch, renderFriends, renderFriendTrip, tripOnMap } from "./panels/friends";
 import { openSearchResult, type Target } from "./panels/search";
 import { acceptUpdate, checkForUpdate, declineUpdate, reviewUpdate } from "./panels/update";
 import { layoutOf, renderTabs, showTabs } from "./panels/tabs";
@@ -28,7 +27,7 @@ import { bindTrip, patchTrip, renderTrip } from "./panels/trip";
 import { fromRun, toRequest, type FormState } from "./request";
 import { campHereIndex, campsOf, moveCamp } from "./resplit";
 import { RouteLine } from "./routeline";
-import { currentCandidate, onTrip, openTripId, planRegion, runBox } from "./selectors";
+import { currentCandidate, dayBox, onTrip, openTripId, planRegion, runBox } from "./selectors";
 import { nextSheet } from "./sheet";
 import { createStore, loadPersisted, persist, type Basemap, type State, type Store } from "./store";
 import type { Box } from "./offline/tiles";
@@ -219,6 +218,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       store.set({ region: id, trailheads: [], run: null, savedId: null, campsM: null, view: "plan", status: "Loading trails…", error: null, busy: false,
         searchQuery: "", searchResults: null, searchError: null, elevationPending: false, canRetryOpen: false, finishes: null,
         form: moved ? { ...s0.form, trailhead: "", finish: "" } : s0.form });
+      map?.setInset(panelCovers());
       map?.fitBounds([b.west, b.south, b.east, b.north]);
       void loadParkNotices(id);
       try {
@@ -334,6 +334,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     closeBefore() { nav.back(() => store.set({ view: "trip" })); },
     pickDay(day: number | null) {
       store.set({ day });
+      fitTrip(true);
       // the buttons stay in place under the finger: a long day scrolled down starts again at its top
       const nav = panel.querySelector<HTMLElement>(".day-nav");
       if (nav && nav.offsetTop < panel.scrollTop) panel.scrollTop = nav.offsetTop;
@@ -428,9 +429,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     async openFriendTrip(owner: string, tripId: string) {
       try {
         const v = await getFriendTrip(owner, tripId);
-        const box = tripBox(friendRun(v).candidates[0]!);
         store.set(openFriendTripPatch(v));
-        if (box) map?.fitBounds(box);
       } catch (e) {
         store.set({ error: (e as Error).message });
         await refreshFriends();
@@ -461,8 +460,6 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       try {
         const run = await getRun(m.run_id);
         actions.openRun(run, m.n);
-        const c = run.candidates[m.n - 1], box = c ? tripBox(c) : null;
-        if (box) map?.fitBounds(box);
       } catch (e) { store.set({ error: (e as Error).message }); }
     },
     toPlan() {
@@ -479,7 +476,6 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         noticesNew: [], error: tilesGone ? "This trip's offline map was cleared by the browser. Tap Save again while online to get the map back." : null });
       void refreshTripNotices();
       map?.setTrails(rec.trails);
-      map?.fitBounds(rec.box);
       store.set({ tripUpdate: null });
       await offerUpdate(rec);
     },
@@ -625,7 +621,20 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     inBeta: async () => (store.get().me ?? await getMe().catch(() => null))?.beta === true,
   }), panel);
   store.subscribe((s, prev) => { if (s.view === "compare" && s.run && s.run !== prev.run) results = s.run; });
+  /** The part of the map the panel covers: on a phone, everything below the panel's top edge. */
+  function panelCovers(): number {
+    if (!win || win.innerWidth >= 900) return 0;
+    const share = { collapsed: 0.1, half: 0.56, full: 0.56 }[store.get().sheet];  // full: nothing to see anyway, fit as for half
+    return Math.round(win.innerHeight * share) + (tabs.hidden ? 0 : tabs.offsetHeight);
+  }
+  /** Shows the open trip, or its picked day, in the part of the map that can be seen. */
+  function fitTrip(animate = false) {
+    const s = store.get(), c = tripOnMap(s), box = c ? dayBox(c, s.day) : null;
+    map?.setInset(panelCovers());
+    if (box) map?.fitBounds(box, animate);
+  }
   function syncMap(s: State) {
+    map?.setDay(s.day);
     if (s.view === "friend-trip") {  // drawn from the friend's trip, never from your own run
       map?.clearCandidates(); map?.setJunctions(null, false); map?.setCampDrag(null); map?.setTrip(tripOnMap(s), evidenceHtml);
       return;
@@ -652,6 +661,10 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     else if (changed.length || formChanged) render();
     if (s.finishes !== prev.finishes && s.view === "plan" && !(changed.length || formChanged)) patchFinishes(panel, s);  // in place
     if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);
+    if (s.day !== prev.day) map?.setDay(s.day);
+    const wasOpen = openTripId(prev), isOpen = openTripId(s);
+    if ((isOpen && isOpen !== wasOpen) || (s.friendTrip && s.friendTrip !== prev.friendTrip)) fitTrip();
+    if (s.sheet !== prev.sheet && isOpen) fitTrip(true);
   });
   tabs.addEventListener("click", (e) => {
     const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]")?.dataset.tab;

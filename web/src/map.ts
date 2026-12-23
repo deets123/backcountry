@@ -1,5 +1,5 @@
 // Owns the MapLibre instance. Draws only what the API sends.
-import maplibregl, { type GeoJSONSource, type GeoJSONSourceSpecification, type LngLatBoundsLike, type Map as MLMap } from "maplibre-gl";
+import maplibregl, { type ExpressionSpecification, type GeoJSONSource, type GeoJSONSourceSpecification, type LngLatBoundsLike, type Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { BASEMAPS, baseStyle, candidateColor, dayColor } from "./basemaps";
 import type { Fix } from "./gps";
@@ -11,7 +11,11 @@ const TRAILS = "trails", STARTS = "starts", CANDS = "candidates", TRIP = "trip",
 
 export interface TripMap {
   setBasemap(b: Basemap): void;
-  fitBounds(bbox: [number, number, number, number]): void;
+  fitBounds(bbox: [number, number, number, number], animate?: boolean): void;
+  /** How much of the map's lower part the panel covers, in px: every fit leaves it clear. */
+  setInset(bottomPx: number): void;
+  /** One day in color and the rest grey (null: every day in color). Kept when the trip is drawn again. */
+  setDay(day: number | null): void;
   setTrails(fc: TrailFeatureCollection | null): void;
   setTrailheads(ths: Trailhead[], onPick: (th: Trailhead) => void): void;
   /** Mark a searched place the trips go to (null: none) and zoom to it. */
@@ -27,6 +31,8 @@ export interface TripMap {
   project(lon: number, lat: number): [number, number];
   destroy(): void;
 }
+
+const INK = "#14251F", OTHER_DAY = "#B9C4BF";
 
 const DRAG_MIN_PX = 12;  // a camp marker moved less than this on screen snaps back: a touch that wobbled
 
@@ -66,6 +72,10 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
   let onPickStart: ((th: Trailhead) => void) | null = null;
   let onSelectCandidate: ((i: number) => void) | null = null;
   let trip: { c: Candidate; popupHtml?: (f: RouteFeature) => string } | null = null;
+  let day: number | null = null;
+  let inset = 0;
+  const padding = () => ({ top: 60, left: 36, right: 36, bottom: 36 + inset });
+  const lineColor = (): ExpressionSpecification => (day === null ? ["get", "color"] : ["case", ["==", ["get", "day"], day], ["get", "color"], OTHER_DAY]);
   let campDrop: ((index: number, lon: number, lat: number) => void) | null = null;
   let moveHandler: ((view: Box, zoom: number) => void) | null = null;
   map.on("moveend", () => {
@@ -103,7 +113,7 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
     el.className = "marker";
     el.textContent = text;
     el.title = title;
-    el.style.cssText = `background:${color};color:#fff;font:700 11px/18px sans-serif;padding:0 6px;border-radius:4px;border:1px solid #fff;box-shadow:0 0 2px rgba(0,0,0,.6);cursor:pointer`;
+    el.style.cssText = `background:${color};color:#fff;font:700 13px/24px 'National Park',sans-serif;padding:0 7px;border-radius:12px;border:1px solid #fff;box-shadow:0 0 2px rgba(0,0,0,.6);cursor:pointer`;
     if (onClick) el.addEventListener("click", (ev) => { ev.stopPropagation(); onClick(); });
     return el;
   }
@@ -114,7 +124,15 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
     setBasemap(b) {
       ready.then(() => { for (const key of Object.keys(BASEMAPS)) map.setLayoutProperty(`base-${key}`, "visibility", key === b ? "visible" : "none"); });
     },
-    fitBounds(bbox) { map.fitBounds(bbox as LngLatBoundsLike, { padding: 40, duration: 0 }); },
+    fitBounds(bbox, animate = false) {
+      const still = !animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      map.fitBounds(bbox as LngLatBoundsLike, { padding: padding(), duration: still ? 0 : 500, maxZoom: 15 });
+    },
+    setInset(px) { inset = px; },
+    setDay(d) {
+      day = d;
+      ready.then(() => { if (map.getLayer(`${TRIP}-line`)) map.setPaintProperty(`${TRIP}-line`, "line-color", lineColor()); });
+    },
     setTrails(fc) {
       ready.then(() => {
         removeAll(map, TRAILS);
@@ -132,7 +150,7 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
         if (!d) return;
         destMarkers.push(new maplibregl.Marker({ element: badge("★", "#b71c1c", d.name) }).setLngLat(d.center).addTo(map));
         const [lon, lat] = d.center, r = 0.04;  // about 3 mi around it
-        map.fitBounds([[lon - r, lat - r], [lon + r, lat + r]], { padding: 40, duration: 0 });
+        map.fitBounds([[lon - r, lat - r], [lon + r, lat + r]], { padding: padding(), duration: 0 });
       });
     },
     setTrailheads(ths, onPick) {
@@ -141,7 +159,7 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
         onPickStart = onPick;
         const usable = ths.filter((th) => th.lat != null && th.lon != null && th.in_graph);
         for (const th of usable.filter((t) => t.source === "yaml")) {
-          const el = badge("TH", "#1b5e20", `${th.name ?? th.id}${th.verified ? "" : " (unverified)"}`, () => onPick(th));
+          const el = badge("TH", INK, `${th.name ?? th.id}${th.verified ? "" : " (unverified)"}`, () => onPick(th));
           thMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([th.lon!, th.lat!]).addTo(map));
         }
         starts = usable.filter((t) => t.source !== "yaml");
@@ -175,15 +193,17 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
         if (!c) return;
         map.addSource(TRIP, { type: "geojson", data: { type: "FeatureCollection", features: c.pieces.map((p, i) => ({
           type: "Feature", geometry: { type: "LineString", coordinates: p.points.map(([lon, lat]) => [lon, lat]) },
-          properties: { color: dayColor(i + 1), name: p.name } })) } });
-        map.addLayer({ id: `${TRIP}-line`, type: "line", source: TRIP, paint: { "line-color": ["get", "color"], "line-width": 5, "line-opacity": 0.9 } });
+          properties: { color: dayColor(p.day ?? i + 1), day: p.day ?? i + 1, name: p.name } })) } });
+        const joined = { "line-join": "round", "line-cap": "round" } as const;
+        map.addLayer({ id: `${TRIP}-casing`, type: "line", source: TRIP, layout: joined, paint: { "line-color": "#10201A", "line-width": 8 } });
+        map.addLayer({ id: `${TRIP}-line`, type: "line", source: TRIP, layout: joined, paint: { "line-color": lineColor(), "line-width": 5 } });
         const w0 = c.waypoints[0], w1 = c.waypoints[1];
         const isLoop = !!(w0 && w1 && w0.lat === w1.lat && w0.lon === w1.lon);
         for (const w of c.waypoints) {
           if (w.kind === "junction" || (isLoop && w.kind === "end")) continue;
           const text = w.kind === "start" ? (isLoop ? "S/E" : "S") : w.kind === "end" ? "E" : `C${w.name.split(" ")[1]}`;
           const draggable = w.kind === "camp" && campDrop !== null;
-          const m = new maplibregl.Marker({ element: badge(text, "#1b5e20", `${w.name}: ${w.desc}`), draggable }).setLngLat([w.lon, w.lat]).addTo(map);
+          const m = new maplibregl.Marker({ element: badge(text, INK, `${w.name}: ${w.desc}`), draggable }).setLngLat([w.lon, w.lat]).addTo(map);
           if (draggable) {
             const index = Number(w.name.split(" ")[1]);
             let from = m.getLngLat();
