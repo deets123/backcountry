@@ -109,6 +109,10 @@ WRONG_HOST = "Wrong address for this app."
 LOOPBACK = ("127.0.0.1", "localhost")
 
 
+class Removed(PermissionError):
+    """The person was removed from the allowlist while their request ran (HTTP 403)."""
+
+
 def not_shared(login: str) -> str:
     return (f"You're signed in to Tailscale as {login}, but this app hasn't been shared with that account. "
             "Ask the person who runs it to add you.")
@@ -158,6 +162,11 @@ def check(settings, allowlist, request):
     request.state.user = login
     if not allowlist.allowed(login):
         return _refusal(request, 403, not_shared(login), "not-allowed")
+    site, mode = request.headers.get("sec-fetch-site"), request.headers.get("sec-fetch-mode")
+    if site in ("cross-site", "same-site") and not (mode == "navigate" and not request.url.path.startswith("/api/")):
+        # another website making the visitor's browser call the app (an <img>, a script, a form): Tailscale would
+        # vouch for the visitor, so refuse it; a plain link into the app (a navigation) still opens it
+        return _refusal(request, 403, NOT_FROM_APP, "cross-site")
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
         if not _origin_ok(settings, request) or (request.method == "POST" and ctype != "application/json"):

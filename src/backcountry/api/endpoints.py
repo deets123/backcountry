@@ -240,6 +240,13 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _still_allowed(app, user: str | None) -> None:
+    """Removed from the beta while their plan ran: nothing is saved or returned for them."""
+    allowlist = app.state.allowlist
+    if user is not None and allowlist is not None and not allowlist.allowed(user):
+        raise beta.Removed(beta.not_shared(user))
+
+
 def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None, user: str | None = None) -> dict:
     """Plan and save a run. `on_snapshot(run)` gets the first trips found (not saved) while the search goes on;
     `stop()` true (the phone gave up) ends the search at its next check: the clock jumps past the deadline."""
@@ -257,6 +264,7 @@ def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None
                            park=_park(app, loaded), **search_kw)
     if stop and stop():
         return {"run_id": "cancelled", "partial": True, "candidates": []}
+    _still_allowed(app, user)
     runs = app.state.runs
     previous = runs.latest(region_id, req.trailhead, user, app.state.settings.owner) if runs else None
     run = run_payload(runs.new_id() if runs else "unsaved", loaded.region, result, loaded.raw, loaded.tg, _now(),
@@ -273,6 +281,7 @@ def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None
 @router.post("/regions/{region_id}/generate")
 def generate(region_id: str, request: Request, body: dict):
     req = GenerateRequest.from_dict(body)
+    _regions(request)._region(region_id)  # a region that exists (404 otherwise), before anything is recorded
     _opened(request, region_id)
     with request.app.state.plans.slot(beta.limited(request)):
         return _plan(request.app, region_id, req, user=beta.user_of(request))
@@ -282,6 +291,7 @@ def generate(region_id: str, request: Request, body: dict):
 def start_plan(region_id: str, request: Request, body: dict):
     """Start planning in the background (settings are checked first); poll /plans/{job_id}."""
     req = GenerateRequest.from_dict(body)
+    _regions(request)._region(region_id)  # a region that exists (404 otherwise), before anything is recorded
     _opened(request, region_id)
     app, user = request.app, beta.user_of(request)
     return {"job_id": app.state.plans.start(lambda on_snapshot, stop: _plan(app, region_id, req, on_snapshot, stop, user),
@@ -463,6 +473,7 @@ def update_trip(run_id: str, request: Request, body: dict):
         result.report["finish"] = run["search"]["finish"] | {"node": result.report["finish"]["node"]}
     runs = request.app.state.runs
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _still_allowed(request.app, beta.user_of(request))
     new = run_payload(runs.new_id(), loaded.region, result, loaded.raw, loaded.tg, now, diff=None)
     if beta.user_of(request) is not None:
         new["owner"] = beta.user_of(request)

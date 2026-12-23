@@ -110,6 +110,10 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     def no_room(request: Request, exc: NoRoom):
         return JSONResponse(status_code=507, content={"error": str(exc)})
 
+    @app.exception_handler(beta.Removed)
+    def removed(request: Request, exc: beta.Removed):
+        return JSONResponse(status_code=403, content={"error": str(exc)})
+
     @app.exception_handler(Preparing)
     def preparing(request: Request, exc: Preparing):
         return JSONResponse(status_code=503, content={"error": str(exc)})

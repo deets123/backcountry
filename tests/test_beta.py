@@ -197,3 +197,50 @@ def test_same_origin_post_on_loopback_is_allowed(beta):
     r = beta.call("post", "http://127.0.0.1:8765/api/difficulty", "a@x.com", json={},
                   headers={"origin": "http://127.0.0.1:9999"})
     assert r.status_code == 403
+
+
+# --- final review fixes ---------------------------------------------------------------------------------------
+
+
+def test_made_up_regions_are_not_recorded(beta):
+    for path in ("/api/regions/" + "x" * 2000 + "/plans", "/api/regions/nope/generate", "/api/regions/nope/plans"):
+        r = beta.post(path, {"trailhead": "1", "total": "2-3"}, as_="a@x.com")
+        assert r.status_code == 404, (path, r.status_code)
+    assert not (beta.settings.beta_dir / "recent.json").exists()
+
+
+def test_cross_site_gets_are_refused_but_links_into_the_app_open(beta):
+    r = beta.get("/api/regions/dolly_sods/trails", as_="a@x.com", headers={"sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors"})
+    assert r.status_code == 403 and r.json()["error"] == "That request didn't come from this app."
+    assert beta.get("/api/me", as_="a@x.com", headers={"sec-fetch-site": "same-site"}).status_code == 403
+    assert beta.get("/api/me", as_="a@x.com", headers={"sec-fetch-site": "same-origin"}).status_code == 200
+    assert beta.get("/api/me", as_="a@x.com", headers={"sec-fetch-site": "none"}).status_code == 200  # typed address
+    nav = beta.get("/", as_="a@x.com", headers={"sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate"})
+    assert nav.status_code != 403  # a link from a chat app opens the app
+    api_nav = beta.get("/api/me", as_="a@x.com", headers={"sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate"})
+    assert api_nav.status_code == 403
+
+
+def test_removed_during_an_inline_plan_gets_nothing(beta_settings, grid, tmp_path, monkeypatch):
+    import dataclasses
+
+    from backcountry.api import endpoints
+    from conftest import BetaClient
+
+    env = tmp_path / ".env"
+    env.write_text("BACKCOUNTRY_USERS=a@x.com\n")
+    client = BetaClient(dataclasses.replace(beta_settings, users_file=env))
+    real = endpoints.plan_trip
+
+    def plan_then_remove(*a, **kw):
+        out = real(*a, **kw)
+        env.write_text("BACKCOUNTRY_USERS=\n")
+        later = time.time() + 5
+        os.utime(env, (later, later))
+        client.app.state.allowlist._checked = None
+        return out
+
+    monkeypatch.setattr(endpoints, "plan_trip", plan_then_remove)
+    r = client.post("/api/regions/dolly_sods/generate", {"trailhead": str(grid.ids["g00"]), "total": "2.4-5.1"}, as_="a@x.com")
+    assert r.status_code == 403
+    assert not list((beta_settings.runs_dir).glob("2*.json"))  # nothing saved for them
