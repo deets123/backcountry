@@ -1,4 +1,5 @@
-import { ApiError, areaStatus, cancelPlan, chat, deleteMyTrip, difficulty, getFinishes, getMe, getMyTrips, putMyTrip, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
+import { acceptFriend, ApiError, areaStatus, cancelPlan, cancelRequest, chat, copyFriendTrip, declineFriend, deleteMyTrip, difficulty, getFinishes,
+  getFriends, getFriendTrip, getFriendTrips, getMe, getMyTrips, getRun, putMyTrip, requestFriend, setTripVisible, unfriend, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
   openArea, search, startPlan, updateCheck, updateTrip } from "./api";
 import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
@@ -16,6 +17,8 @@ import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
 import { bindPlan, patchFinishes, renderPlan, tapMessage } from "./panels/plan";
 import { bindSaved, renderSaved } from "./panels/saved";
+import { bindFriends, bindFriendTrip, friendRun, renderFriends, renderFriendTrip } from "./panels/friends";
+import { tripBox } from "./offline/tiles";
 import { openSearchResult, type Target } from "./panels/search";
 import { acceptUpdate, checkForUpdate, declineUpdate, reviewUpdate } from "./panels/update";
 import { bindTrip, patchTrip, renderTrip } from "./panels/trip";
@@ -33,7 +36,8 @@ const DRAG_SNAP_M = 150; // a dropped camp must land this close to the route lin
 // Changes to these re-render the panel. (Form edits typed in the panel don't; see editForm.)
 const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", "selected", "trailheads", "regions", "recentAreas",
   "saved", "savedId", "campsM", "gps", "saving", "offline", "updateReady", "mapNote", "tilesMissing", "junctions",
-  "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination"];
+  "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination",
+  "me", "myTrips", "friends", "friendTrips", "friendTrip"];
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving"]); // updated in place in the trip view (patchTrip)
 const BOOT_TIMEOUT_MS = 5000; // with saved trips on the phone, don't wait longer than this for the server
 const BOOT_TIMEOUT_NO_SAVED_MS = 15_000; // without them, still don't leave a blank screen for ever
@@ -61,6 +65,19 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   async function refreshMyTrips() {
     if (!inBeta()) return;
     try { store.set({ myTrips: await getMyTrips() }); } catch { /* the toggles stay as they were */ }
+  }
+
+  async function refreshFriends() {
+    try {
+      const [friends, friendTrips] = await Promise.all([getFriends(), getFriendTrips()]);
+      store.set({ friends, friendTrips });
+    } catch (e) { store.set({ error: (e as Error).message }); }
+  }
+
+  /** A friends change, then the lists again; `done` is the status to show when it worked. */
+  async function friendCall(fn: () => Promise<unknown>, done: string) {
+    try { await fn(); store.set({ status: done, error: null }); } catch (e) { store.set({ status: "", error: (e as Error).message }); }
+    await refreshFriends();
   }
 
   function updateMapNote() {
@@ -110,7 +127,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let noticesRefreshAsk = 0;
   async function refreshTripNotices() {
     const s = store.get(), run = s.run;
-    if (!run || run.run_id === "partial" || s.offline || win?.navigator.onLine === false) return;
+    if (!run || run.run_id === "partial" || run.run_id === "shared" || s.offline || win?.navigator.onLine === false) return;
     const ask = ++noticesRefreshAsk, started = Date.now(), n = s.selected, runId = run.run_id;
     for (;;) {
       const cur = store.get();
@@ -363,7 +380,53 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       } finally { saveAbort = null; }
     },
     cancelSave() { saveAbort?.abort(); },
-    async showSaved() { await refreshSaved(); store.set({ view: "saved", status: "", error: null }); },
+    async showSaved() { await refreshSaved(); void refreshMyTrips(); store.set({ view: "saved", status: "", error: null }); },
+    // --- friends (private beta) ---
+    async showFriends() {
+      store.set({ view: "friends", status: "", error: null, friendTrip: null });
+      await refreshFriends();
+    },
+    async request(login: string) { await friendCall(() => requestFriend(login), "Request sent."); },
+    async accept(login: string) { await friendCall(() => acceptFriend(login), ""); },
+    async decline(login: string) { await friendCall(() => declineFriend(login), ""); },
+    async cancel(login: string) { await friendCall(() => cancelRequest(login), ""); },
+    async unfriend(login: string) { await friendCall(() => unfriend(login), ""); },
+    async openFriendTrip(owner: string, tripId: string) {
+      try {
+        const v = await getFriendTrip(owner, tripId);
+        const run = friendRun(v), box = tripBox(run.candidates[0]!);
+        store.set({ friendTrip: v, run, selected: 1, savedId: null, campsM: null, view: "friend-trip", sheet: "half", status: "", error: null, tripUpdate: null });
+        if (box) map?.fitBounds(box);
+      } catch (e) {
+        store.set({ error: (e as Error).message });
+        await refreshFriends();
+      }
+    },
+    async copyTrip() {
+      const v = store.get().friendTrip;
+      if (!v) return;
+      try {
+        const { run_id } = await copyFriendTrip(v.owner.login, v.trip_id);
+        const run = await getRun(run_id);
+        store.set({ run, selected: 1, savedId: null, campsM: null, friendTrip: null, view: "trip", error: null,
+          status: "Saved a copy to your plans. Tap Save for offline to keep it on this phone." });
+      } catch (e) { store.set({ error: `Couldn't copy this trip: ${(e as Error).message}` }); }
+    },
+    async setVisible(tripId: string, visible: boolean) {
+      try { await setTripVisible(tripId, visible); } catch (e) { store.set({ error: `Couldn't change who sees it: ${(e as Error).message}` }); }
+      await refreshMyTrips();
+    },
+    async openMine(tripId: string) {
+      const m = store.get().myTrips?.find((t) => t.trip_id === tripId);
+      if (!m) return;
+      try {
+        const run = await getRun(m.run_id);
+        store.set({ run, selected: m.n, savedId: null, campsM: null, view: "trip", sheet: "half", status: "", error: null, tripUpdate: null });
+        void refreshTripNotices();
+        const c = run.candidates[m.n - 1], box = c ? tripBox(c) : null;
+        if (box) map?.fitBounds(box);
+      } catch (e) { store.set({ error: (e as Error).message }); }
+    },
     toPlan() {
       const s = store.get();
       if (!s.trailheads.length && s.regions.length) { void actions.pickRegion(s.regions.some((r) => r.id === s.region) ? s.region! : s.regions[0]!.id); return; }
@@ -485,12 +548,15 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     applyUpdate() { pendingUpdate?.(); },
   };
 
-  const renderers: Record<string, (s: State) => string> = { plan: renderPlan, compare: renderCompare, trip: renderTrip, saved: renderSaved };
+  const renderers: Record<string, (s: State) => string> = { plan: renderPlan, compare: renderCompare, trip: renderTrip, saved: renderSaved,
+    friends: renderFriends, "friend-trip": renderFriendTrip };
   const binders: Record<string, (root: HTMLElement) => void> = {
     plan: (root) => bindPlan(root, store, actions),
     compare: (root) => { bindCompare(root, store, actions); bindChat(root, actions); },
     trip: (root) => { bindTrip(root, store, actions); bindChat(root, actions); },
     saved: (root) => bindSaved(root, actions),
+    friends: (root) => bindFriends(root, actions, (q) => win?.confirm(q) ?? false),
+    "friend-trip": (root) => bindFriendTrip(root, actions),
   };
   let shownView: string | null = null;
   function render() {
@@ -504,11 +570,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     shownView = s.view;
   }
   function syncMap(s: State) {
-    if (!s.run || s.view === "saved") { map?.clearCandidates(); map?.setTrip(null); map?.setJunctions(null, false); return; }
-    if (s.view === "trip") {
+    if (!s.run || s.view === "saved" || s.view === "friends") { map?.clearCandidates(); map?.setTrip(null); map?.setJunctions(null, false); return; }
+    if (s.view === "trip" || s.view === "friend-trip") {
       const c = currentCandidate(s);
       map?.clearCandidates(); map?.setJunctions(c, s.junctions);
-      map?.setCampDrag(s.savedId && c?.plan ? (i, lon, lat) => void actions.moveCampTo(i, lon, lat) : null);
+      map?.setCampDrag(s.view === "trip" && s.savedId && c?.plan ? (i, lon, lat) => void actions.moveCampTo(i, lon, lat) : null);
       map?.setTrip(c, evidenceHtml);
     } else {
       map?.setTrip(null); map?.setJunctions(null, false);
