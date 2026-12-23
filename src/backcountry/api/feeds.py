@@ -25,6 +25,7 @@ log = logging.getLogger("backcountry.api")
 
 FEED_TTL_S = 3600.0  # a feed expires an hour after it was last read
 MAX_TRIPS = 50
+MIN_STARTS = 5  # fewer trailheads and parking places than this: road junctions are searched too
 START_SECONDS = 6.0  # the engine's search budget for one start; a start that hits it counts as searched
 MAX_OVERLAP = 0.5  # a trip sharing half its length with a better one is dropped (the engine's overlap)
 ENGINE_VERSION = "2026-12-23"  # change it when search or scoring changes, so cached feeds are built again
@@ -40,13 +41,15 @@ def _now() -> str:
 
 
 def usable_starts(loaded) -> list[dict]:
-    """The area's trailheads that are on the trail graph: listed ones first, then those found in the data."""
-    seen, out = set(), []
+    """The area's trailheads that are on the trail graph: listed ones first, then those found in the data (mapped
+    trailheads, then parking by a trail). Places where a trail meets a road are used only when an area has fewer
+    than MIN_STARTS of those: in a big area they are thousands, and most aren't anywhere one would start."""
+    seen, out, junctions = set(), [], []
     for th in loaded.trailheads():
         if th.get("in_graph") and th.get("node") is not None and th["node"] not in seen:
             seen.add(th["node"])
-            out.append(th)
-    return out
+            (junctions if (th.get("kinds") or [None])[0] == "trail_road_junction" else out).append(th)
+    return out if len(out) >= MIN_STARTS else out + junctions
 
 
 def make_trip(c, result: PlanResult, loaded, freq: FeedRequest, start_id: str) -> dict | None:

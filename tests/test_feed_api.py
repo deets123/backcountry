@@ -347,3 +347,23 @@ def test_one_trailheads_leftovers_go_on_later_pages():
         p.add({"start": "only", "rank": (0, i), "id": i})
     p.finish()
     assert [[t["id"] for t in page] for page in p.pages] == [[0, 1], [2, 3]]
+
+
+def test_starts_are_trailheads_and_parking_before_road_junctions():
+    from backcountry.api.feeds import MIN_STARTS, usable_starts
+
+    class Loaded:
+        def __init__(self, ths):
+            self.ths = ths
+
+        def trailheads(self):
+            return self.ths
+
+    def th(i, kind):
+        return {"id": str(i), "node": i, "in_graph": True, "source": "data", "kinds": [kind]}
+
+    listed = {"id": "bear_rocks", "node": 100, "in_graph": True, "source": "yaml"}
+    many = [listed] + [th(i, "parking_nearby") for i in range(MIN_STARTS)] + [th(50 + i, "trail_road_junction") for i in range(9)]
+    assert [s["id"] for s in usable_starts(Loaded(many))] == ["bear_rocks"] + [str(i) for i in range(MIN_STARTS)]
+    few = [th(1, "osm_trailhead"), th(2, "trail_road_junction"), {"id": "x", "node": 3, "in_graph": False, "source": "yaml"}]
+    assert [s["id"] for s in usable_starts(Loaded(few))] == ["1", "2"]  # too few trailheads: junctions too
