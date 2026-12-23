@@ -164,13 +164,13 @@ export function patchTrip(root: HTMLElement, prev: State, s: State): boolean {
 }
 
 export interface TripActions extends UpdateActions, DayActions {
-  backToCompare(): void; replan(): void; showJunctions(show: boolean): void; save(): void; cancelSave(): void;
+  back(): void; replan(): void; showJunctions(show: boolean): void; save(): void; cancelSave(): void;
   toggleGps(): void; openBefore(): void; campHere(): void; resetCamps(): void; downloadSaved(which: string): void;
 }
 
 export function bindTrip(root: HTMLElement, _store: Store, actions: TripActions): void {
   const on = (sel: string, fn: () => void) => root.querySelector(sel)?.addEventListener("click", fn);
-  on("#back-compare", () => actions.backToCompare());
+  on("#back-compare", () => actions.back());
   bindUpdate(root, actions);
   bindDays(root, actions);
   on("#to-chat", () => { root.querySelector("#chat")?.scrollIntoView(); root.querySelector<HTMLElement>("#chat-input")?.focus({ preventScroll: true }); });

@@ -9,6 +9,7 @@ import { createMap, type TripMap } from "./map";
 import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
 import { refreshLevels } from "./offline/levels";
 import { saveTrip, tripId } from "./offline/save";
+import { createNav, openRoute } from "./nav";
 import { afterFailedPlan, runPlanJob } from "./planjob";
 import { coverageNote } from "./offline/tiles";
 import { bindBefore, renderBefore } from "./panels/before";
@@ -31,7 +32,7 @@ import { currentCandidate, onTrip, openTripId, planRegion, runBox } from "./sele
 import { nextSheet } from "./sheet";
 import { createStore, loadPersisted, persist, type Basemap, type State, type Store } from "./store";
 import type { Box } from "./offline/tiles";
-import type { GenerateRequest, RecentArea, Region, Trailhead } from "./types";
+import type { GenerateRequest, RecentArea, Region, Run, Trailhead } from "./types";
 
 const DRAG_SNAP_M = 150; // a dropped camp must land this close to the route line
 
@@ -58,6 +59,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let pendingUpdate: (() => void) | null = null;
   let lastView: { view: Box; zoom: number } | null = null;
   let lastTarget: Target | null = null;  // the last area opened, for "Try again"
+  let results: Run | null = null;  // the last search's results: opening a saved trip changes `run`, not this
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
 
   const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips, getTrip, deletes: storedDeletes(storage) };
@@ -315,12 +317,21 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (rec) void tilesPresent(rec).then((ok) => { if (!ok && openTripId(store.get()) === rec.id) store.set({ tilesMissing: true }); });
       void refreshTripNotices();
     },
+    /** The trip page's Back: where the user came from; without that, Saved for a saved trip, else the results. */
+    back() {
+      nav.back(() => { if (store.get().savedId || !results) void actions.showSaved(); else actions.backToCompare(); });
+    },
     backToCompare() {
-      if (store.get().savedId) { void actions.showSaved(); return; }
+      if (results && store.get().run !== results) store.set({ run: results, selected: 1, savedId: null, campsM: null, day: null });
       store.set({ view: "compare", status: "", error: null });
     },
+    /** A trip from a run already in hand (an address, or one from another device). */
+    openRun(run: Run, n: number) {
+      store.set({ run, selected: n, savedId: null, campsM: null, tripUpdate: null });
+      actions.openTrip(n);
+    },
     openBefore() { store.set({ view: "before" }); },
-    closeBefore() { store.set({ view: "trip" }); },
+    closeBefore() { nav.back(() => store.set({ view: "trip" })); },
     pickDay(day: number | null) {
       store.set({ day });
       // the buttons stay in place under the finger: a long day scrolled down starts again at its top
@@ -449,8 +460,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!m) return;
       try {
         const run = await getRun(m.run_id);
-        store.set({ run, selected: m.n, savedId: null, campsM: null, view: "trip", sheet: "half", day: null, status: "", error: null, tripUpdate: null });
-        void refreshTripNotices();
+        actions.openRun(run, m.n);
         const c = run.candidates[m.n - 1], box = c ? tripBox(c) : null;
         if (box) map?.fitBounds(box);
       } catch (e) { store.set({ error: (e as Error).message }); }
@@ -608,6 +618,13 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     if (s.view !== shownView) panel.scrollTop = 0; // a new view starts at its heading, not where the last one was scrolled
     shownView = s.view;
   }
+  // Before the render below: it notes how far down the old page was scrolled, for coming back to it.
+  const nav = createNav(win ?? window, store, (r) => openRoute(r, {
+    store, results: () => results, getRun, openSaved: actions.openSaved, openRun: actions.openRun, openFriendTrip: actions.openFriendTrip,
+    showExplore: actions.toPlan, showResults: actions.backToCompare, showSaved: actions.showSaved, showFriends: actions.showFriends,
+    inBeta: async () => (store.get().me ?? await getMe().catch(() => null))?.beta === true,
+  }), panel);
+  store.subscribe((s, prev) => { if (s.view === "compare" && s.run && s.run !== prev.run) results = s.run; });
   function syncMap(s: State) {
     if (s.view === "friend-trip") {  // drawn from the friend's trip, never from your own run
       map?.clearCandidates(); map?.setJunctions(null, false); map?.setCampDrag(null); map?.setTrip(tripOnMap(s), evidenceHtml);
@@ -672,12 +689,16 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const saved = store.get().region;
       const known = (id: string) => regions.some((r) => r.id === id) || recentAreas.some((r) => r.id === id);
       const id = saved && known(saved) ? saved : regions[0]?.id;
-      if (id) await actions.pickRegion(id);
-      else store.set({ error: "No region has cached data yet. Run `backcountry ingest` and `backcountry dem` first." });
+      const picked = id ? actions.pickRegion(id) : null;
+      await nav.start();  // the address wins over the planning form, which goes on loading behind it
+      await picked;
+      if (id) return;
+      store.set({ error: "No region has cached data yet. Run `backcountry ingest` and `backcountry dem` first." });
     } catch (e) {
       const unreachable = e instanceof ApiError && e.status === 0;
       if (unreachable && hasSaved) {
         store.set({ offline: true, view: "saved", status: "", error: null });
+        await nav.start();
         // If the server answers later (slow signal), planning comes back without leaving the saved trips.
         getRegions().then(({ regions, recent_areas: recentAreas }) => { store.set({ regions, recentAreas, offline: false }); void refreshTripLevels(); startBeta(); })
           .catch(() => { /* still offline */ });
