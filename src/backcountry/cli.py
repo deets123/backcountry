@@ -499,6 +499,51 @@ def _run_server(host: str, port: int, beta: bool = False) -> None:
     uvicorn.run(app, host=host, port=port)
 
 
+beta_app = typer.Typer(help="Private beta: friends over Tailscale (docs/beta.md). Operator commands.", no_args_is_help=True)
+app.add_typer(beta_app, name="beta")
+
+
+@beta_app.command("install")
+def beta_install():
+    """Make the server copy (.worktrees/server, on main) and start it at every login (LaunchAgent com.backcountry.server)."""
+    from backcountry import beta_ops
+    from backcountry.region import HOME_ROOT
+
+    for line in beta_ops.install(HOME_ROOT):
+        typer.echo(line)
+
+
+@beta_app.command("uninstall")
+def beta_uninstall():
+    """Stop the server and remove its LaunchAgent (no other agent is touched)."""
+    from backcountry import beta_ops
+    from backcountry.region import HOME_ROOT
+
+    for line in beta_ops.uninstall(HOME_ROOT):
+        typer.echo(line)
+
+
+@beta_app.command("update")
+def beta_update():
+    """Move the server copy to the latest main, rebuild the web app and restart the server."""
+    from backcountry import beta_ops
+    from backcountry.region import HOME_ROOT
+
+    for line in beta_ops.update(HOME_ROOT):
+        typer.echo(line)
+
+
+@beta_app.command("status")
+def beta_status():
+    """Is the server up, is Tailscale serving it, does the chat answer, who's allowed, and recent refusals."""
+    from backcountry import beta_ops
+    from backcountry.api.store import Settings
+    from backcountry.region import HOME_ROOT
+
+    for line in beta_ops.status(HOME_ROOT, Settings.default(), tailscale=beta_ops.find_tailscale()):
+        typer.echo(line)
+
+
 @app.command()
 def notices(
     region: str = RegionOpt,
