@@ -3,7 +3,7 @@ import { acceptFriend, ApiError, areaStatus, cancelPlan, cancelRequest, chat, co
   openArea, search, startPlan, updateCheck, updateTrip } from "./api";
 import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
-import { recordDelete, recordReplace, recordSave, syncOnStart, type SyncDeps } from "./friends";
+import { recordDelete, recordReplace, recordSave, storedDeletes, syncOnStart, type SyncDeps } from "./friends";
 import { locate, type Fix } from "./gps";
 import { createMap, type TripMap } from "./map";
 import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
@@ -58,7 +58,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let lastTarget: Target | null = null;  // the last area opened, for "Try again"
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
 
-  const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips };
+  const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips, deletes: storedDeletes(storage) };
   const inBeta = () => store.get().me?.beta === true;
 
   /** Private beta: the server's list of my trips (for the visible-to-friends toggles and other devices' trips). */
@@ -416,6 +416,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       try { await setTripVisible(tripId, visible); } catch (e) { store.set({ error: `Couldn't change who sees it: ${(e as Error).message}` }); }
       await refreshMyTrips();
     },
+    async removeMine(tripId: string) {
+      if (!win?.confirm("Remove this trip from My trips? Friends will stop seeing it.")) return;
+      if (!(await recordDelete(tripId, sync))) store.set({ error: "Couldn't reach the server; it will be removed next time the app starts online." });
+      await refreshMyTrips();
+    },
     async openMine(tripId: string) {
       const m = store.get().myTrips?.find((t) => t.trip_id === tripId);
       if (!m) return;
@@ -486,8 +491,10 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     async deleteSaved(id: string) {
       if (!win?.confirm("Delete this saved trip and its offline map?")) return;
       await deleteTrip(id);
-      if (inBeta()) {
-        if (!(await recordDelete(id, sync))) store.set({ error: "Couldn't remove it from My trips; try again from Friends." });
+      // me unknown (the app started offline): it may be the beta, so tell the server, or remember to
+      if (store.get().me?.beta !== false) {
+        const told = await recordDelete(id, sync);
+        if (!told && inBeta()) store.set({ error: "Deleted here. Friends will stop seeing it once this phone reaches the server." });
         await refreshMyTrips();
       }
       await refreshSaved();

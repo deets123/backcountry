@@ -42,6 +42,7 @@ describe("saved trips and friends (private beta)", () => {
     expect(html).toMatch(/<input type="checkbox" data-visible="r2-1">/);
     expect(html).toContain("Not in My trips yet"); expect(html).toContain('id="to-friends"');
     expect(html).toContain("From the laptop"); expect(html).toContain('data-open-mine="r9-1"');
+    expect(html).toContain('data-remove-mine="r9-1"'); expect(html).toMatch(/data-visible="r9-1" checked/);
   });
   it("shows none of it outside the beta", () => {
     const html = renderSaved({ ...INITIAL, view: "saved", saved: [t({ server: "pending" })] });

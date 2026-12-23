@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "./api";
 import { recordDelete, recordReplace, recordSave, syncOnStart, type SyncDeps } from "./friends";
 import type { SavedTrip } from "./offline/db";
 
@@ -7,11 +8,13 @@ const trip = (id: string, server?: "done" | "pending"): SavedTrip =>
 
 function deps(over: Partial<SyncDeps> = {}) {
   const stored: SavedTrip[] = [];
+  const gone = new Set<string>();
   const d: SyncDeps = {
     put: vi.fn(async () => ({})), del: vi.fn(async () => ({ ok: true })),
-    putTrip: vi.fn(async (r: SavedTrip) => { stored.push(r); }), listTrips: vi.fn(async () => []), ...over,
+    putTrip: vi.fn(async (r: SavedTrip) => { stored.push(r); }), listTrips: vi.fn(async () => []),
+    deletes: { list: () => [...gone], add: (id: string) => { gone.add(id); }, remove: (id: string) => { gone.delete(id); } }, ...over,
   };
-  return { d, stored };
+  return { d, stored, gone };
 }
 
 describe("keeping My trips in step with the phone", () => {
@@ -50,5 +53,29 @@ describe("keeping My trips in step with the phone", () => {
     expect(d.put).toHaveBeenCalledWith("new-1", { name: "Start new-1", visible: false });
     expect(d.del).toHaveBeenCalledWith("old-1");
     expect(rec.server).toBe("done");
+  });
+});
+
+describe("a delete the server missed", () => {
+  it("is remembered and sent again on the next start", async () => {
+    const down = deps({ del: vi.fn(async () => { throw new ApiError("offline", 0); }) });
+    expect(await recordDelete("r-1", down.d)).toBe(false);
+    expect(down.gone.has("r-1")).toBe(true);
+    const up = deps();
+    up.d.deletes.add("r-1");
+    await syncOnStart(up.d);
+    expect(up.d.del).toHaveBeenCalledWith("r-1");
+    expect(up.gone.size).toBe(0);
+  });
+  it("counts \"not on the server\" as done", async () => {
+    const { d, gone } = deps({ del: vi.fn(async () => { throw new ApiError("No trip", 404); }) });
+    expect(await recordDelete("r-1", d)).toBe(true);
+    expect(gone.size).toBe(0);
+  });
+  it("keeps it remembered while the server is still unreachable at start", async () => {
+    const { d, gone } = deps({ del: vi.fn(async () => { throw new ApiError("offline", 0); }) });
+    d.deletes.add("r-1");
+    await syncOnStart(d);
+    expect(gone.has("r-1")).toBe(true);
   });
 });

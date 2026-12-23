@@ -15,7 +15,8 @@ export function renderSaved(s: State): string {
   const elsewhere = beta && !s.offline ? (s.myTrips ?? []).filter((m) => !here.has(m.trip_id)) : [];
   const others = elsewhere.length ? `<h2>From your other devices</h2>${elsewhere.map((m) => `<div class="card"><b>${esc(m.name)}</b>
 <div class="note">${m.summary ? `${esc(kindName(m.summary.kind))}, ${miles(m.summary.length_m)}` : "Trip data no longer on the server"}</div>
-${m.summary ? `<button class="link" data-open-mine="${esc(m.trip_id)}">Open</button>` : ""}</div>`).join("")}` : "";
+<label class="note"><input type="checkbox" data-visible="${esc(m.trip_id)}"${m.visible ? " checked" : ""}> Visible to friends</label>
+<div class="row">${m.summary ? `<button class="link" data-open-mine="${esc(m.trip_id)}">Open</button>` : ""}<button class="link" data-remove-mine="${esc(m.trip_id)}">Remove</button></div></div>`).join("")}` : "";
   if (!s.saved.length) return `${head}<p class="note">No saved trips yet. Open a trip and tap Save for offline.</p>${others}${plan}`;
   const visible = (id: string) => s.myTrips?.find((m) => m.trip_id === id)?.visible;
   const share = (t: SavedTrip) => {
@@ -37,7 +38,7 @@ ${share(t)}
 
 export interface SavedActions {
   openSaved(id: string): void; deleteSaved(id: string): void; toPlan(): void;
-  showFriends(): void; setVisible(tripId: string, visible: boolean): void; openMine(tripId: string): void;
+  showFriends(): void; setVisible(tripId: string, visible: boolean): void; openMine(tripId: string): void; removeMine(tripId: string): void;
 }
 
 export function bindSaved(root: HTMLElement, actions: SavedActions): void {
@@ -46,5 +47,6 @@ export function bindSaved(root: HTMLElement, actions: SavedActions): void {
   root.querySelector("#to-plan")?.addEventListener("click", () => actions.toPlan());
   root.querySelector("#to-friends")?.addEventListener("click", () => actions.showFriends());
   root.querySelectorAll<HTMLInputElement>("[data-visible]").forEach((b) => b.addEventListener("change", () => actions.setVisible(b.dataset.visible!, b.checked)));
+  root.querySelectorAll<HTMLElement>("[data-remove-mine]").forEach((b) => b.addEventListener("click", () => actions.removeMine(b.dataset.removeMine!)));
   root.querySelectorAll<HTMLElement>("[data-open-mine]").forEach((b) => b.addEventListener("click", () => actions.openMine(b.dataset.openMine!)));
 }
