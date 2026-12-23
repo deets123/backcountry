@@ -162,7 +162,7 @@ export function cancelRequest(login: string): Promise<Ok> { return request(`/api
 export function unfriend(login: string): Promise<Ok> { return request(`/api/friends/${seg(login)}`, { method: "DELETE" }); }
 
 export function getMyTrips(): Promise<MyTrip[]> { return request("/api/trips"); }
-export function putMyTrip(tripId: string, body: { name: string; visible?: boolean }): Promise<MyTrip> {
+export function putMyTrip(tripId: string, body: { name: string; visible?: boolean; visible_if_new?: boolean }): Promise<MyTrip> {
   return request(`/api/trips/${seg(tripId)}`, json("PUT", body));
 }
 export function setTripVisible(tripId: string, visible: boolean): Promise<Ok> { return request(`/api/trips/${seg(tripId)}`, json("PATCH", { visible })); }

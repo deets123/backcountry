@@ -259,3 +259,10 @@ def test_copied_run_keeps_the_difficulty_rules():
     out = fr.copied_run(run, 2, "20260102T000000Z-newnewnewnew", B, "Sam")
     assert out["difficulty_rules"] == {"version": 3, "scales": {}}
     assert "difficulty_rules" not in fr.copied_run(_run(_candidate()), 2, "20260102T000000Z-newnewnewnew", B, "Sam")
+
+
+def test_trip_put_visible_if_new(ts):
+    tid = "20260101T000000Z-abcd-1"
+    assert ts.put(A, tid, "20260101T000000Z-abcd", 1, "x", None, if_new=False)["visible"] is False
+    ts.set_visible(A, tid, True)
+    assert ts.put(A, tid, "20260101T000000Z-abcd", 1, "x", None, if_new=False)["visible"] is True

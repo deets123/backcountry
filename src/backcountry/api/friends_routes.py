@@ -143,10 +143,13 @@ def put_trip(trip_id: str, request: Request, body: dict):
         raise RequestError("name", "name must be text")
     if visible is not None and not isinstance(visible, bool):
         raise RequestError("visible", "visible must be true or false")
+    if_new = body.get("visible_if_new", True)
+    if not isinstance(if_new, bool):
+        raise RequestError("visible_if_new", "visible_if_new must be true or false")
     run = _load(request, run_id)
     if run is None or not beta.can_see(request.app.state.settings, me, run) or not 1 <= n <= len(run["candidates"]):
         raise _no_trip(trip_id)
-    entry = request.app.state.trips.put(me, trip_id, run_id, n, name, visible)
+    entry = request.app.state.trips.put(me, trip_id, run_id, n, name, visible, if_new)
     return _mine(request, me, trip_id, entry)
 
 

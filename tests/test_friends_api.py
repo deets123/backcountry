@@ -182,3 +182,14 @@ def test_access_log_uses_templates(beta, grid):
 def test_writes_need_the_apps_origin(beta, method, path):
     r = beta.call(method, path, B, headers={"Origin": "https://evil.example"}, json={})
     assert r.status_code == 403
+
+
+def test_private_if_new_keeps_an_existing_trips_setting(beta, grid):
+    run = beta.plan(A, grid)
+    tid = f"{run['run_id']}-1"
+    r = beta.call("put", f"/api/trips/{tid}", A, json={"name": "Old", "visible_if_new": False})
+    assert r.status_code == 200 and r.json()["visible"] is False  # a trip uploaded once from a phone: private
+    beta.call("patch", f"/api/trips/{tid}", A, json={"visible": True})
+    r = beta.call("put", f"/api/trips/{tid}", A, json={"name": "Old", "visible_if_new": False})  # the second phone
+    assert r.json()["visible"] is True
+    assert beta.call("put", f"/api/trips/{tid}", A, json={"name": "x", "visible_if_new": "no"}).status_code == 400

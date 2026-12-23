@@ -6,7 +6,7 @@ import type { SavedTrip } from "./offline/db";
 import type { Me, MyTrip } from "./types";
 
 export interface SyncDeps {
-  put: (tripId: string, body: { name: string; visible?: boolean }) => Promise<unknown>;
+  put: (tripId: string, body: { name: string; visible?: boolean; visible_if_new?: boolean }) => Promise<unknown>;
   del: (tripId: string) => Promise<unknown>;
   putTrip: (rec: SavedTrip) => Promise<void>;
   listTrips: () => Promise<SavedTrip[]>;
@@ -27,9 +27,12 @@ export function storedDeletes(storage: Storage, key = "backcountry.pendingDelete
   };
 }
 
-async function send(rec: SavedTrip, deps: SyncDeps, visible?: boolean): Promise<boolean> {
+/** `migrate`: a trip saved before friends existed; private if the server doesn't have it yet, and as it was if it
+ * does (another phone may already have uploaded and shared it). */
+async function send(rec: SavedTrip, deps: SyncDeps, visible?: boolean, migrate = false): Promise<boolean> {
   try {
-    await deps.put(rec.id, visible === undefined ? { name: rec.startName } : { name: rec.startName, visible });
+    await deps.put(rec.id, migrate ? { name: rec.startName, visible_if_new: false }
+      : visible === undefined ? { name: rec.startName } : { name: rec.startName, visible });
     return true;
   } catch { return false; }
 }
@@ -76,7 +79,7 @@ export async function syncOnStart(deps: SyncDeps): Promise<number> {
   let sent = 0;
   for (const rec of await deps.listTrips()) {
     if (rec.server === "done") continue;
-    if (await send(rec, deps, rec.server === undefined ? false : rec.serverVisible)) {
+    if (await send(rec, deps, rec.serverVisible, rec.server === undefined)) {
       const now = await deps.getTrip(rec.id);  // changed or deleted while the upload was in flight?
       if (!now) { await recordDelete(rec.id, deps); continue; }  // deleted: it mustn't stay shared, or come back here
       const { serverVisible: _v, ...rest } = now;

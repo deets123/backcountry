@@ -183,8 +183,10 @@ class FriendStore(_JsonFile):
 class TripStore(_JsonFile):
     """Each person's saved trips (the server's "My trips"). The run itself lives in the run store."""
 
-    def put(self, user: str, trip_id: str, run_id: str, n: int, name: str, visible: bool | None) -> dict:
-        """Record a trip. `visible` None keeps what's there (True for a new trip)."""
+    def put(self, user: str, trip_id: str, run_id: str, n: int, name: str, visible: bool | None,
+            if_new: bool = True) -> dict:
+        """Record a trip. `visible` None keeps what's there, or `if_new` for a new trip (True by default; a phone
+        uploading a trip saved before friends existed asks for False, without hiding one already shared)."""
         user = normalize_login(user)
         name = (name or "").strip()[:MAX_NAME].strip()
         with self._lock:
@@ -194,7 +196,7 @@ class TripStore(_JsonFile):
             if old is None and len(mine) >= MAX_TRIPS:
                 raise LimitError(f"You can keep at most {MAX_TRIPS} trips. Delete one to save another.")
             entry = {"run_id": run_id, "n": n, "name": name,
-                     "visible": (old["visible"] if old else True) if visible is None else bool(visible),
+                     "visible": (old["visible"] if old else bool(if_new)) if visible is None else bool(visible),
                      "saved_at": _now()}
             mine[trip_id] = entry
             self._write(data)

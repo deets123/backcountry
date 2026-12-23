@@ -31,7 +31,7 @@ describe("keeping My trips in step with the phone", () => {
   it("on start: uploads old trips as private, retries pending ones, leaves done ones", async () => {
     const { d } = deps({ listTrips: vi.fn(async () => [trip("old-1"), trip("p-1", "pending"), trip("d-1", "done")]) });
     expect(await syncOnStart(d)).toBe(2);
-    expect(d.put).toHaveBeenCalledWith("old-1", { name: "Start old-1", visible: false });
+    expect(d.put).toHaveBeenCalledWith("old-1", { name: "Start old-1", visible_if_new: false });
     expect(d.put).toHaveBeenCalledWith("p-1", { name: "Start p-1" });
     expect(d.put).not.toHaveBeenCalledWith("d-1", expect.anything());
     expect((d.putTrip as ReturnType<typeof vi.fn>).mock.calls.map((c) => (c[0] as SavedTrip).server)).toEqual(["done", "done"]);
