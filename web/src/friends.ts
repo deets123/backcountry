@@ -3,6 +3,7 @@
 // tried again next time the app starts online; a trip saved before friends existed is uploaded once, as private.
 import { ApiError } from "./api";
 import type { SavedTrip } from "./offline/db";
+import type { MyTrip } from "./types";
 
 export interface SyncDeps {
   put: (tripId: string, body: { name: string; visible?: boolean }) => Promise<unknown>;
@@ -74,4 +75,10 @@ export async function syncOnStart(deps: SyncDeps): Promise<number> {
     }
   }
   return sent;
+}
+
+/** Whether friends see a trip after a reviewed update replaces it: as before, and private when that isn't known
+ * (the server's list hadn't loaded), so a private trip is never shared by an update. */
+export function visibleAfterUpdate(myTrips: MyTrip[] | null, oldId: string): boolean {
+  return myTrips?.find((t) => t.trip_id === oldId)?.visible ?? false;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { INITIAL, type State } from "../store";
 import type { Candidate, FriendTripView } from "../types";
-import { bindFriends, bindFriendTrip, friendRun, renderFriends, renderFriendTrip } from "./friends";
+import { bindFriends, bindFriendTrip, friendRun, openFriendTripPatch, renderFriends, renderFriendTrip, tripOnMap } from "./friends";
 
 const cand = (over: Partial<Candidate> = {}): Candidate => ({ index: 2, kind: "loop", length_m: 1609.344 * 19.4, gain_ft: 2023, loss_ft: 2023, road_m: 0,
   last_resort_m: 0, repeated_m: 0, penalty: 0, segments: [], geometry: { type: "LineString", coordinates: [] },
@@ -113,5 +113,19 @@ describe("typing an email while the lists load", () => {
     again.querySelector<HTMLFormElement>("#friend-form")!.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(a.request).toHaveBeenCalledWith("jo@x.com");
     expect(dom(renderFriends(s)).querySelector<HTMLInputElement>("#friend-email")!.value).toBe("");
+  });
+});
+
+describe("opening a friend's trip leaves your own plans alone", () => {
+  it("changes only the friend's trip and the view, never the run, form or selection", () => {
+    const patch = openFriendTripPatch(view());
+    expect(patch).toEqual({ friendTrip: view(), view: "friend-trip", sheet: "half", status: "", error: null });
+  });
+  it("the map draws the friend's route in that view and your trip otherwise", () => {
+    const ownRun = { ...friendRun(view()), run_id: "mine", candidates: [cand({ index: 1, length_m: 5 })] };
+    const s: State = { ...INITIAL, me, run: ownRun, selected: 1, friendTrip: view(), view: "friend-trip" };
+    expect(tripOnMap(s)?.length_m).toBe(view().candidate.length_m);
+    expect(tripOnMap({ ...s, view: "trip" })?.length_m).toBe(5);
+    expect(tripOnMap({ ...s, view: "compare" })).toBeNull();
   });
 });

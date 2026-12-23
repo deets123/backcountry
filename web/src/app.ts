@@ -3,7 +3,7 @@ import { acceptFriend, ApiError, areaStatus, cancelPlan, cancelRequest, chat, co
   openArea, search, startPlan, updateCheck, updateTrip } from "./api";
 import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
-import { recordDelete, recordReplace, recordSave, storedDeletes, syncOnStart, type SyncDeps } from "./friends";
+import { recordDelete, recordReplace, recordSave, storedDeletes, syncOnStart, visibleAfterUpdate, type SyncDeps } from "./friends";
 import { locate, type Fix } from "./gps";
 import { createMap, type TripMap } from "./map";
 import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
@@ -17,7 +17,7 @@ import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
 import { bindPlan, patchFinishes, renderPlan, tapMessage } from "./panels/plan";
 import { bindSaved, renderSaved } from "./panels/saved";
-import { bindFriends, bindFriendTrip, friendRun, renderFriends, renderFriendTrip } from "./panels/friends";
+import { bindFriends, bindFriendTrip, friendRun, openFriendTripPatch, renderFriends, renderFriendTrip, tripOnMap } from "./panels/friends";
 import { tripBox } from "./offline/tiles";
 import { openSearchResult, type Target } from "./panels/search";
 import { acceptUpdate, checkForUpdate, declineUpdate, reviewUpdate } from "./panels/update";
@@ -394,8 +394,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     async openFriendTrip(owner: string, tripId: string) {
       try {
         const v = await getFriendTrip(owner, tripId);
-        const run = friendRun(v), box = tripBox(run.candidates[0]!);
-        store.set({ friendTrip: v, run, selected: 1, savedId: null, campsM: null, view: "friend-trip", sheet: "half", status: "", error: null, tripUpdate: null });
+        const box = tripBox(friendRun(v).candidates[0]!);
+        store.set(openFriendTripPatch(v));
         if (box) map?.fitBounds(box);
       } catch (e) {
         store.set({ error: (e as Error).message });
@@ -476,7 +476,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
           remove: deleteTrip,
         });
         if (inBeta()) {
-          const visible = store.get().myTrips?.find((t) => t.trip_id === rec.id)?.visible ?? true;
+          const visible = visibleAfterUpdate(store.get().myTrips, rec.id);
           await recordReplace(rec.id, saved, sync, visible);
           await refreshMyTrips();
         }
@@ -577,11 +577,15 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     shownView = s.view;
   }
   function syncMap(s: State) {
+    if (s.view === "friend-trip") {  // drawn from the friend's trip, never from your own run
+      map?.clearCandidates(); map?.setJunctions(null, false); map?.setCampDrag(null); map?.setTrip(tripOnMap(s), evidenceHtml);
+      return;
+    }
     if (!s.run || s.view === "saved" || s.view === "friends") { map?.clearCandidates(); map?.setTrip(null); map?.setJunctions(null, false); return; }
-    if (s.view === "trip" || s.view === "friend-trip") {
-      const c = currentCandidate(s);
+    if (s.view === "trip") {
+      const c = tripOnMap(s);
       map?.clearCandidates(); map?.setJunctions(c, s.junctions);
-      map?.setCampDrag(s.view === "trip" && s.savedId && c?.plan ? (i, lon, lat) => void actions.moveCampTo(i, lon, lat) : null);
+      map?.setCampDrag(s.savedId && c?.plan ? (i, lon, lat) => void actions.moveCampTo(i, lon, lat) : null);
       map?.setTrip(c, evidenceHtml);
     } else {
       map?.setTrip(null); map?.setJunctions(null, false);
@@ -598,7 +602,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     if (live && (s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
     else if (changed.length || formChanged) render();
     if (s.finishes !== prev.finishes && s.view === "plan" && !(changed.length || formChanged)) patchFinishes(panel, s);  // in place
-    if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId) syncMap(s);
+    if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);
   });
   // Tap cycles the sheet; a vertical drag of more than 30px on the handle moves it one step up or down.
   let dragStart: number | null = null;

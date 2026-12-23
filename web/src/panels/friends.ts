@@ -3,7 +3,8 @@
 import { friendGpxUrl } from "../api";
 import { feet, miles } from "../format";
 import type { State } from "../store";
-import type { FriendTripView, Person, Run } from "../types";
+import { currentCandidate } from "../selectors";
+import type { Candidate, FriendTripView, Person, Run } from "../types";
 import { esc, kindName, knownGapsHtml } from "./common";
 import { daysHtml, featuresHtml } from "./trip";
 
@@ -59,6 +60,18 @@ export function bindFriends(root: HTMLElement, actions: FriendsActions, confirm:
   each("data-unfriend", (b) => { if (confirm("Unfriend? You'll stop seeing each other's trips.")) actions.unfriend(b.dataset.unfriend!); });
   each("data-friend-trip", (b) => actions.openFriendTrip(b.dataset.owner!, b.dataset.friendTrip!));
   root.querySelector("#back-saved")?.addEventListener("click", () => actions.showSaved());
+}
+
+/** Opening a friend's trip: only the view and the trip change. Your own run, selection and form stay as they were,
+ * so "Back to the last results" and "Change the settings" still mean yours. */
+export function openFriendTripPatch(v: FriendTripView): Partial<State> {
+  return { friendTrip: v, view: "friend-trip", sheet: "half", status: "", error: null };
+}
+
+/** The one route the map draws as a trip: the friend's in their trip's view, the open candidate in the trip view. */
+export function tripOnMap(s: State): Candidate | null {
+  if (s.view === "friend-trip") return s.friendTrip ? friendRun(s.friendTrip).candidates[0]! : null;
+  return s.view === "trip" ? currentCandidate(s) : null;
 }
 
 /** The shared option as a run the map can draw. "shared" runs are never refreshed, updated or saved. */

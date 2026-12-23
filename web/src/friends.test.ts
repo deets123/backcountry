@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
-import { recordDelete, recordReplace, recordSave, syncOnStart, type SyncDeps } from "./friends";
+import { recordDelete, recordReplace, recordSave, syncOnStart, visibleAfterUpdate, type SyncDeps } from "./friends";
 import type { SavedTrip } from "./offline/db";
 
 const trip = (id: string, server?: "done" | "pending"): SavedTrip =>
@@ -77,5 +77,15 @@ describe("a delete the server missed", () => {
     d.deletes.add("r-1");
     await syncOnStart(d);
     expect(gone.has("r-1")).toBe(true);
+  });
+});
+
+describe("who sees a trip after it's updated to newer data", () => {
+  it("keeps the old trip's setting, and is private when that isn't known", () => {
+    const mine = (id: string, visible: boolean) => ({ trip_id: id, run_id: "r", n: 1, name: "x", visible, saved_at: "", summary: null });
+    expect(visibleAfterUpdate([mine("old-1", true)], "old-1")).toBe(true);
+    expect(visibleAfterUpdate([mine("old-1", false)], "old-1")).toBe(false);
+    expect(visibleAfterUpdate(null, "old-1")).toBe(false);
+    expect(visibleAfterUpdate([], "old-1")).toBe(false);
   });
 });
