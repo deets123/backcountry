@@ -206,3 +206,10 @@ def test_full_pages_and_the_cap():
     assert p.full_pages() == 2 and len(p.published()) == 5
     p.finish(limit=3)
     assert len(p.published()) == 3 and p.full_pages() == 2  # done: the short last page counts
+
+
+def test_misses_never_round_away_the_difference():
+    v = ["Day 1: 5.96 mi is under your 6.00 mi target", "Day 2: 11.04 mi is over the 11.00 mi daily max"]
+    assert misses(v, 30000.0, (18, 33), None, None) == ["Day 1 is 5.96 mi, under your 6 mi",
+                                                         "Day 2 is 11.04 mi, over your 11 mi"]
+    assert misses([], 8.04 * 1609.344, (5, 8), None, None) == ["It's 8.04 mi, over your 8 mi"]

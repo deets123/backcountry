@@ -114,6 +114,11 @@ def _mi(x: float) -> str:
     return text[:-2] if text.endswith(".0") else text
 
 
+def _apart(x: float, limit: float) -> str:
+    """x in miles, with a second decimal when one would read the same as the limit ("5.96", not "6")."""
+    return f"{x:.2f}" if _mi(x) == _mi(limit) else _mi(x)
+
+
 def misses(violations: list[str], length_m: float, total_mi: tuple[float, float], gain_ft: float | None,
            max_gain_day: float | None, day_hike: bool = True) -> list[str]:
     """What doesn't fit the settings, in plain words: the day plan's violations reworded, then the whole trip's
@@ -123,17 +128,17 @@ def misses(violations: list[str], length_m: float, total_mi: tuple[float, float]
         m = _DAY_MILES.match(v)
         g = _DAY_GAIN.match(v)
         if m:
-            out.append(f"Day {m[1]} is {_mi(float(m[2]))} mi, {m[3]} your {_mi(float(m[4]))} mi")
+            out.append(f"Day {m[1]} is {_apart(float(m[2]), float(m[4]))} mi, {m[3]} your {_mi(float(m[4]))} mi")
         elif g:
             out.append(f"Day {g[1]} climbs {g[2]} ft, over your {g[3]} ft")
         else:
             out.append(v)
     miles = length_m / M_PER_MI
     lo, hi = total_mi
-    if miles > hi + 0.05:
-        out.append(f"It's {_mi(miles)} mi, over your {_mi(hi)} mi")
-    elif miles < lo - 0.05:
-        out.append(f"It's {_mi(miles)} mi, under your {_mi(lo)} mi")
+    if miles > hi + 0.005:
+        out.append(f"It's {_apart(miles, hi)} mi, over your {_mi(hi)} mi")
+    elif miles < lo - 0.005:
+        out.append(f"It's {_apart(miles, lo)} mi, under your {_mi(lo)} mi")
     if day_hike and gain_ft is not None and max_gain_day is not None and gain_ft > max_gain_day:
         out.append(f"It climbs {gain_ft:,.0f} ft, over your {max_gain_day:,.0f} ft")
     return out
