@@ -18,6 +18,7 @@ from backcountry.api.store import NotFound
 from backcountry.planning import RequestError
 
 MAX_PLAN_JOBS = 2
+YOURS_RUNNING = "You already have a trip being planned. Wait for it to finish, or cancel it."
 JOB_TTL_S = 600.0
 FAILED = "Couldn't plan this trip. Try again."
 _JOB_ID = re.compile(r"^[0-9a-f]{16}$")
@@ -29,6 +30,7 @@ class PlanJobs:
         self.settings, self.clock = settings, clock
         self._jobs: dict[str, dict] = {}
         self._inline = 0
+        self._inline_by: dict[str, int] = {}  # friends planning inline right now
         self._lock = threading.RLock()
 
     def _expire(self) -> None:
@@ -47,34 +49,53 @@ class PlanJobs:
             live = sum(1 for j in self._jobs.values() if j.get("thread") is not None and j["thread"].is_alive())
             return live + self._inline
 
+    def running_for(self, user: str) -> int:
+        """Plans this person has being worked on (job threads alive, or searching, plus inline plans)."""
+        with self._lock:
+            live = sum(1 for j in self._jobs.values() if j.get("user") == user and (
+                (j.get("thread") is not None and j["thread"].is_alive()) or j["status"] == "searching"))
+            return live + self._inline_by.get(user, 0)
+
     def regions_in_use(self) -> set[str]:
         with self._lock:
             return {j["region"] for j in self._jobs.values()
                     if j.get("region") and j.get("thread") is not None and j["thread"].is_alive()}
 
     @contextmanager
-    def slot(self):
-        """A planning slot for a request that plans inline (the old generate and the saved-trip update)."""
+    def slot(self, user: str | None = None):
+        """A planning slot for a request that plans inline (the old generate and the saved-trip update). With
+        `user` (a friend in beta mode), one plan at a time for them as well."""
         with self._lock:
+            if user is not None and self.running_for(user) >= 1:
+                raise Busy(YOURS_RUNNING)
             if self.running() >= self.cap:
                 raise Busy("The server is busy planning other trips. Try again in a minute.")
             self._inline += 1
+            if user is not None:
+                self._inline_by[user] = self._inline_by.get(user, 0) + 1
         try:
             yield
         finally:
             with self._lock:
                 self._inline -= 1
+                if user is not None:
+                    self._inline_by[user] -= 1
+                    if not self._inline_by[user]:
+                        del self._inline_by[user]
 
-    def start(self, work, region: str | None = None) -> str:
+    def start(self, work, region: str | None = None, user: str | None = None, limited: bool = False) -> str:
         """Run `work(on_snapshot, stop) -> run` and keep what it hands over; `stop()` turns true when the phone
-        gave up, and the work is expected to end soon after. Raises Busy when too many are running."""
+        gave up, and the work is expected to end soon after. Raises Busy when too many are running. `user` owns
+        the job (beta mode); `limited`: that user may have only one at a time (friends, not the owner)."""
         with self._lock:
             self._expire()
+            if limited and user is not None and self.running_for(user) >= 1:
+                raise Busy(YOURS_RUNNING)
             if self.running() >= self.cap:
                 raise Busy("The server is busy planning other trips. Try again in a minute.")
             job_id = secrets.token_hex(8)
             self._jobs[job_id] = {"status": "searching", "run": None, "message": None, "field": None, "finished": None,
-                                  "cancelled": False, "thread": None, "region": region}
+                                  "cancelled": False, "thread": None, "region": region, "user": user}
         if self.settings.area_thread:
             t = threading.Thread(target=self._run, args=(job_id, work), daemon=True)
             with self._lock:
@@ -90,7 +111,7 @@ class PlanJobs:
             if job is not None and job["status"] != "cancelled":  # a late result of a cancelled job is dropped
                 job.update(fields)
 
-    def cancel(self, job_id: str) -> None:
+    def cancel(self, job_id: str, user: str | None = None) -> None:
         """The phone gave up on this plan: the search is told to stop; its slot is free once it has."""
         if not isinstance(job_id, str) or not _JOB_ID.match(job_id):
             raise NotFound("No such plan.")
@@ -98,8 +119,20 @@ class PlanJobs:
             job = self._jobs.get(job_id)
             if job is None:
                 raise NotFound("No such plan (it may have expired).")
+            if user is not None and job.get("user") != user:
+                raise NotFound("No such plan.")
             if job["status"] == "searching":
                 job.update(status="cancelled", run=None, finished=self.clock(), cancelled=True)
+
+    def cancel_user(self, user: str) -> int:
+        """Stop every plan this person has searching (they were removed from the beta); returns how many."""
+        n = 0
+        with self._lock:
+            for job in self._jobs.values():
+                if job.get("user") == user and job["status"] == "searching":
+                    job.update(status="cancelled", run=None, finished=self.clock(), cancelled=True)
+                    n += 1
+        return n
 
     def _stopped(self, job_id: str) -> bool:
         job = self._jobs.get(job_id)
@@ -117,7 +150,7 @@ class PlanJobs:
             log.exception("plan job %s failed", job_id)  # details stay in the server log
             self._set(job_id, status="failed", message=FAILED, finished=self.clock())
 
-    def get(self, job_id: str) -> dict:
+    def get(self, job_id: str, user: str | None = None) -> dict:
         if not isinstance(job_id, str) or not _JOB_ID.match(job_id):
             raise NotFound("No such plan.")
         with self._lock:
@@ -125,4 +158,6 @@ class PlanJobs:
             job = self._jobs.get(job_id)
             if job is None:
                 raise NotFound("No such plan (it may have expired).")
+            if user is not None and job.get("user") != user:
+                raise NotFound("No such plan.")
             return {k: job[k] for k in ("status", "run", "message", "field")}

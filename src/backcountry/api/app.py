@@ -35,7 +35,7 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     settings = settings or Settings.default()
     docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.beta else {}
     app = FastAPI(title="Backcountry route engine", version="0.2", **docs)
-    app.state.allowlist = None
+    app.state.allowlist = app.state.counters = None  # beta mode sets these (api.beta.install)
     app.state.settings = settings
     app.state.regions = RegionStore(settings)
     app.state.runs = RunStore(settings.runs_dir) if settings.runs_dir else None

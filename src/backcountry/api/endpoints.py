@@ -248,7 +248,7 @@ def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None
 @router.post("/regions/{region_id}/generate")
 def generate(region_id: str, request: Request, body: dict):
     req = GenerateRequest.from_dict(body)
-    with request.app.state.plans.slot():
+    with request.app.state.plans.slot(beta.limited(request)):
         return _plan(request.app, region_id, req, user=beta.user_of(request))
 
 
@@ -258,17 +258,17 @@ def start_plan(region_id: str, request: Request, body: dict):
     req = GenerateRequest.from_dict(body)
     app, user = request.app, beta.user_of(request)
     return {"job_id": app.state.plans.start(lambda on_snapshot, stop: _plan(app, region_id, req, on_snapshot, stop, user),
-                                            region=region_id)}
+                                            region=region_id, user=user, limited=beta.limited(request) is not None)}
 
 
 @router.get("/plans/{job_id}")
 def plan_status(job_id: str, request: Request):
-    return request.app.state.plans.get(job_id)
+    return request.app.state.plans.get(job_id, beta.user_of(request))
 
 
 @router.delete("/plans/{job_id}")
 def cancel_plan(job_id: str, request: Request):
-    request.app.state.plans.cancel(job_id)
+    request.app.state.plans.cancel(job_id, beta.user_of(request))
     return {"ok": True}
 
 
@@ -424,7 +424,7 @@ def update_trip(run_id: str, request: Request, body: dict):
         return {"ok": False, "message": f"The route no longer follows the same trails in the newer data (missing: {names}). "
                                         "Your trip is unchanged."}
     req = GenerateRequest.from_dict(run["request"])
-    with request.app.state.plans.slot():
+    with request.app.state.plans.slot(beta.limited(request)):
         result = plan_route(loaded.region, loaded.raw, loaded.tg, req, followed["route"], c["kind"],
                             (c.get("route") or {}).get("stem_keys") or (), dem=loaded.dem,
                             raw_dir=request.app.state.settings.raw_dir,
@@ -493,13 +493,24 @@ def keep_run(run_id: str, request: Request):
 
 @router.post("/chat")
 def chat(request: Request, body: dict):
-    slots = request.app.state.chat_slots
-    if not slots.acquire(blocking=False):
-        raise Busy("The chat is answering other questions right now. Try again in a moment.")
+    friend, counters = beta.limited(request), getattr(request.app.state, "counters", None)
+    if friend is not None and counters is not None:
+        if not counters.acquire_chat(friend):
+            raise Busy(beta.CHAT_BUSY)
+        if not counters.hit(friend, "chat", beta.CHATS_PER_DAY, 86400.0):
+            counters.release_chat(friend)
+            raise Busy(beta.CHAT_DAY)
     try:
-        return _chat(request, body)
+        slots = request.app.state.chat_slots
+        if not slots.acquire(blocking=False):
+            raise Busy("The chat is answering other questions right now. Try again in a moment.")
+        try:
+            return _chat(request, body)
+        finally:
+            slots.release()
     finally:
-        slots.release()
+        if friend is not None and counters is not None:
+            counters.release_chat(friend)
 
 
 def _chat(request: Request, body: dict):

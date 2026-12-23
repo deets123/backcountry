@@ -6,7 +6,9 @@ removes any such header a client sends, so the login can be trusted as long as t
 the file changes, so removing someone takes effect without a restart. See docs/beta.md.
 """
 
+import threading
 import time
+from collections import deque
 from email.header import decode_header
 from pathlib import Path
 
@@ -162,15 +164,78 @@ def check(settings, allowlist, request):
     return None
 
 
+# --- limits per person (friends; the owner is held only by the global limits) ------------------------------------
+
+REQUESTS_PER_MIN = 120
+CHATS_PER_DAY = 150
+TOO_MANY = "Too many requests. Wait a minute and try again."
+CHAT_BUSY = "You already have a question being answered."
+CHAT_DAY = f"You've asked {CHATS_PER_DAY} questions today. The count resets 24 hours after your first."
+
+
+class Counters:
+    """Per-person sliding windows and chat slots, in memory (a restart resets them)."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self._hits: dict[tuple, deque] = {}
+        self._chatting: set[str] = set()
+        self._lock = threading.Lock()
+
+    def hit(self, user: str, kind: str, limit: int, window_s: float) -> bool:
+        """Count one; False (not counted) when `user` already has `limit` of `kind` within `window_s`."""
+        now = self.clock()
+        with self._lock:
+            q = self._hits.setdefault((user, kind), deque())
+            while q and now - q[0] >= window_s:
+                q.popleft()
+            if len(q) >= limit:
+                return False
+            q.append(now)
+            return True
+
+    def acquire_chat(self, user: str) -> bool:
+        with self._lock:
+            if user in self._chatting:
+                return False
+            self._chatting.add(user)
+            return True
+
+    def release_chat(self, user: str) -> None:
+        with self._lock:
+            self._chatting.discard(user)
+
+
+def limited(request) -> str | None:
+    """The login per-person limits apply to: a friend's, or None for the owner and when beta mode is off."""
+    user = user_of(request)
+    return None if user is None or is_owner(request.app.state.settings, user) else user
+
+
 def install(app, settings) -> None:
     """Beta mode's middleware: every request needs an allowed Tailscale login and, when it changes something, has
-    to come from the app's own page."""
+    to come from the app's own page. Friends get REQUESTS_PER_MIN. Someone removed from the allowlist has their
+    plans cancelled as soon as any request notices the change."""
     allowlist = Allowlist(settings)
-    app.state.allowlist = allowlist
+    counters = Counters()
+    app.state.allowlist, app.state.counters = allowlist, counters
+    known = [allowlist.members()]
+
+    def removed() -> None:
+        now = allowlist.members()
+        for login in known[0] - now:
+            plans = getattr(app.state, "plans", None)
+            if plans is not None:
+                plans.cancel_user(login)
+        known[0] = now
 
     @app.middleware("http")
     async def identity(request, call_next):
+        removed()
         refused = check(settings, allowlist, request)
+        if refused is None and not is_owner(settings, request.state.user) and not counters.hit(
+                request.state.user, "requests", REQUESTS_PER_MIN, 60.0):
+            refused = _refusal(request, 429, TOO_MANY, "rate")
         if refused is not None:
             return refused
         return await call_next(request)
