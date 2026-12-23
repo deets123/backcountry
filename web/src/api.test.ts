@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, chat, generate, getRegionNotices, getRegions, getRunNotices, gpxUrl } from "./api";
+import { ApiError, chat, generate, getMe, getRegionNotices, getRegions, getRunNotices, gpxUrl } from "./api";
 
 function respond(status: number, body: unknown, json = true) {
   return vi.fn(async () => new Response(json ? JSON.stringify(body) : String(body), {
@@ -84,5 +84,18 @@ describe("park notices", () => {
     expect((await getRegionNotices("zion-abc")).configured).toBe(true);
     expect((await getRunNotices("r1", 2)).pending).toBe(false);
     expect(calls).toEqual(["/api/regions/zion-abc/notices", "/api/runs/r1/notices?candidate=2"]);
+  });
+
+  it("getMe returns who is signed in", async () => {
+    vi.stubGlobal("fetch", respond(200, { beta: true, login: "a@x.com", name: "Ann" }));
+    expect(await getMe()).toEqual({ beta: true, login: "a@x.com", name: "Ann" });
+  });
+
+  it("a refusal keeps the server's wording", async () => {
+    vi.stubGlobal("fetch", respond(401, { error: "Open this app through Tailscale." }));
+    const err = await getRegions().catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.message).toBe("Open this app through Tailscale.");
+    expect(err.status).toBe(401);
   });
 });

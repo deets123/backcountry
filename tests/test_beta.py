@@ -188,3 +188,12 @@ def test_no_access_log_when_beta_is_off(tmp_path):
     c = TestClient(create_app(Settings(runs_dir=tmp_path / "runs", logs_dir=tmp_path / "logs"), web_dist=tmp_path / "no"))
     c.get("/api/me")
     assert not (tmp_path / "logs" / "access.log").exists()
+
+
+def test_same_origin_post_on_loopback_is_allowed(beta):
+    r = beta.call("post", "http://127.0.0.1:8765/api/difficulty", "a@x.com", json={},
+                  headers={"origin": "http://127.0.0.1:8765"})
+    assert r.status_code not in (401, 403)
+    r = beta.call("post", "http://127.0.0.1:8765/api/difficulty", "a@x.com", json={},
+                  headers={"origin": "http://127.0.0.1:9999"})
+    assert r.status_code == 403

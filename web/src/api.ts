@@ -1,7 +1,7 @@
 // Typed client for the piece-1 API. All errors become ApiError with the server's wording.
 import type { DifficultyAnswer, DifficultyBody } from "./offline/levels";
 import type { UpdateAnswer, UpdateCheck } from "./panels/update";
-import type { ApiErrorBody, AreaOpened, AreaStatus, ChatAnswer, FeaturesInView, Finish, GenerateRequest, ParkNotices, PlanJob, RecentArea, Region,
+import type { ApiErrorBody, AreaOpened, Me, AreaStatus, ChatAnswer, FeaturesInView, Finish, GenerateRequest, ParkNotices, PlanJob, RecentArea, Region,
   Run, RunNotices, SearchResult, TrailFeatureCollection, Trailhead } from "./types";
 
 export class ApiError extends Error {
@@ -29,6 +29,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(err?.error ?? `The server answered ${res.status} without a reason.`, res.status, err?.field);
   }
   return body as T;
+}
+
+/** Who is signed in (private beta); { beta: false } when the server runs locally. */
+export function getMe(): Promise<Me> {
+  return request<Me>("/api/me");
 }
 
 export interface RegionList { regions: Region[]; recent_areas: RecentArea[] }

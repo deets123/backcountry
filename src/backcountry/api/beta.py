@@ -142,8 +142,9 @@ def _origin_ok(settings, request) -> bool:
     origin = request.headers.get("origin")
     if origin is None:
         return True
-    expected = f"https://{settings.host}" if settings.host else f"{request.url.scheme}://{request.headers.get('host', '')}"
-    return origin.lower() == expected.lower()
+    own = f"{request.url.scheme}://{request.headers.get('host', '')}"  # same-origin (the host check vouched for it)
+    allowed = {own.lower()} | ({f"https://{settings.host}".lower()} if settings.host else set())
+    return origin.lower() in allowed
 
 
 def check(settings, allowlist, request):

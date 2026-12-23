@@ -1,4 +1,4 @@
-import { ApiError, areaStatus, cancelPlan, chat, difficulty, getFinishes, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
+import { ApiError, areaStatus, cancelPlan, chat, difficulty, getFinishes, getMe, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
   openArea, search, startPlan, updateCheck, updateTrip } from "./api";
 import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
@@ -518,6 +518,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const { regions, recent_areas: recentAreas } = await getRegions(hasSaved ? BOOT_TIMEOUT_MS : BOOT_TIMEOUT_NO_SAVED_MS);
       store.set({ regions, recentAreas, offline: false, status: "" });
       void refreshTripLevels();
+      getMe().then((me) => store.set({ me })).catch(() => { /* the note stays hidden */ });
       const saved = store.get().region;
       const known = (id: string) => regions.some((r) => r.id === id) || recentAreas.some((r) => r.id === id);
       const id = saved && known(saved) ? saved : regions[0]?.id;
