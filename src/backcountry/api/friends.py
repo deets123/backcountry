@@ -272,6 +272,11 @@ def shareable_candidate(c: dict) -> dict:
     "elevation unknown" note stays); and its daily limits, which become the trip's actual shortest and longest
     day and its biggest climb."""
     out = {k: v for k, v in c.items() if k != "suggestion"}
+    # scores measured against the planner's range, weights and day targets
+    if "penalty" in out:
+        out["penalty"] = 0
+    if isinstance(c.get("record"), dict):
+        out["record"] = dict(c["record"]) | {"penalty": 0, "days_ok": None}
     if isinstance(c.get("plan"), dict):
         plan = dict(c["plan"])
         days = _days(c)
@@ -282,6 +287,9 @@ def shareable_candidate(c: dict) -> dict:
         plan["max_gain_ft"] = max(gains) if gains else None
         # the planner's day targets, and everything said about them, stay theirs
         plan["violations"], plan["targets"] = [], []
+        plan["ok"], plan["penalty"] = True, 0
+        # where the planner pinned camps or asked for known sites is theirs too
+        plan["camps"] = [dict(cp) | {"pinned": False, "site": None} for cp in plan.get("camps") or [] if isinstance(cp, dict)]
         plan["notes"] = [n for n in plan.get("notes") or [] if isinstance(n, str) and n.startswith("elevation unknown")]
         out["plan"] = plan
     return out
@@ -335,7 +343,7 @@ def copied_run(run: dict, n: int, new_id: str, owner: str, from_name: str) -> di
     return {
         "run_id": new_id, "region": run["region"], "owner": normalize_login(owner),
         "generated_at": _now(), "request": request, "start": run.get("start"), "search": search,
-        "candidates": [c | {"index": 1}],
+        "candidates": [c | {"index": 1} | ({"record": c["record"] | {"index": 1}} if isinstance(c.get("record"), dict) else {})],
         "data_sources": run.get("data_sources", []), "data_cut": run.get("data_cut"),
         "known_gaps": run.get("known_gaps", []), "diff": None,
         "copied_from": {"name": from_name},

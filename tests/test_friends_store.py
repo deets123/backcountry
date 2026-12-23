@@ -233,3 +233,22 @@ def test_shareable_plan_drops_notes_about_the_planners_targets():
     out = fr.shareable_candidate(_candidate(plan=plan))["plan"]
     assert out["violations"] == [] and out["targets"] == []
     assert out["notes"] == [plan["notes"][0]]
+
+
+def test_shareable_candidate_drops_every_request_derived_score():
+    camps = [{"index": 1, "pinned": True, "site": "osm:node/9", "dist_m": 9000.0}]
+    c = _candidate(penalty=3.42, record={"index": 2, "penalty": 3.42, "days_ok": False, "length_m": 31000.0},
+                   plan=_candidate()["plan"] | {"ok": False, "penalty": 1.5, "camps": camps})
+    out = fr.shareable_candidate(c)
+    assert out["penalty"] == 0 and out["record"]["penalty"] == 0 and out["record"]["days_ok"] is None
+    assert out["record"]["length_m"] == 31000.0
+    assert out["plan"]["ok"] is True and out["plan"]["penalty"] == 0
+    assert out["plan"]["camps"][0]["pinned"] is False and out["plan"]["camps"][0]["site"] is None
+    assert out["plan"]["camps"][0]["dist_m"] == 9000.0
+    assert c["plan"]["camps"][0]["pinned"] is True  # the source isn't changed
+
+
+def test_copied_record_index_is_one():
+    c = _candidate(record={"index": 2, "penalty": 1.0})
+    out = fr.copied_run(_run(c), 2, "20260102T000000Z-newnewnewnew", B, "Sam")
+    assert out["candidates"][0]["record"]["index"] == 1
