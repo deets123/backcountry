@@ -244,3 +244,13 @@ def test_removed_during_an_inline_plan_gets_nothing(beta_settings, grid, tmp_pat
     r = client.post("/api/regions/dolly_sods/generate", {"trailhead": str(grid.ids["g00"]), "total": "2.4-5.1"}, as_="a@x.com")
     assert r.status_code == 403
     assert not list((beta_settings.runs_dir).glob("2*.json"))  # nothing saved for them
+
+
+def test_beta_off_sends_no_csp_so_the_api_docs_work(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from backcountry.api.app import create_app
+
+    c = TestClient(create_app(Settings(runs_dir=tmp_path / "runs"), web_dist=tmp_path / "no-web"))
+    r = c.get("/docs")
+    assert r.status_code == 200 and "content-security-policy" not in r.headers

@@ -4,14 +4,14 @@ import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
 import { locate, type Fix } from "./gps";
 import { createMap, type TripMap } from "./map";
-import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, tilesPresent } from "./offline/db";
+import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
 import { refreshLevels } from "./offline/levels";
 import { saveTrip, tripId } from "./offline/save";
 import { afterFailedPlan, runPlanJob } from "./planjob";
 import { coverageNote } from "./offline/tiles";
 import { bindChat } from "./panels/chat";
 import { bindCompare, renderCompare, startLabel } from "./panels/compare";
-import { refreshNotices } from "./panels/notices";
+import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
 import { bindPlan, patchFinishes, renderPlan, tapMessage } from "./panels/plan";
 import { bindSaved, renderSaved } from "./panels/saved";
@@ -106,8 +106,18 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const cur = store.get();
       if (ask !== noticesRefreshAsk || cur.run?.run_id !== runId || cur.selected !== n || cur.view !== "trip") return;
       const rec = cur.savedId ? cur.saved.find((t) => t.id === cur.savedId) ?? null : null;
-      let out;
-      try { out = await refreshNotices(cur.run!, n, rec, { getRunNotices, put: putTrip }); } catch { return; }
+      let out, waited = false;
+      try {
+        // a friend's trip whose area was removed to make room: it's being set up again; ask until it's back
+        ({ value: out, waited } = await whilePreparing(() => refreshNotices(cur.run!, n, rec, { getRunNotices, put: putTrip }), {
+          wait: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now(),
+          onWait: (message) => { if (ask === noticesRefreshAsk) store.set({ status: message }); },
+        }, NOTICES_POLL_MS, NOTICES_GIVE_UP_MS));
+      } catch { return; }
+      if (waited && ask === noticesRefreshAsk) {
+        store.set({ status: "" });
+        if (rec) void offerUpdate(rec);  // the newer-data check failed while the area was away
+      }
       if (!out || ask !== noticesRefreshAsk || store.get().run?.run_id !== runId) return;
       const gaveUp = out.pending && Date.now() - started > NOTICES_GIVE_UP_MS;
       const shown = gaveUp ? { ...out.run, search: { ...out.run.search, notices_pending: false } } : out.run;  // not checking any more
@@ -116,6 +126,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!out.pending || gaveUp) return;
       await new Promise((r) => setTimeout(r, NOTICES_POLL_MS));
     }
+  }
+
+  /** Offer newer trail data for an open saved trip, if the server has it. */
+  async function offerUpdate(rec: SavedTrip) {
+    const offer = await checkForUpdate(rec, { online: () => !store.get().offline && win?.navigator.onLine !== false, updateCheck });
+    if (offer && store.get().savedId === rec.id) store.set({ tripUpdate: offer });
   }
 
   async function refreshSaved() {
@@ -353,8 +369,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       map?.setTrails(rec.trails);
       map?.fitBounds(rec.box);
       store.set({ tripUpdate: null });
-      const offer = await checkForUpdate(rec, { online: () => !store.get().offline && win?.navigator.onLine !== false, updateCheck });
-      if (offer && store.get().savedId === rec.id) store.set({ tripUpdate: offer });
+      await offerUpdate(rec);
     },
     // Newer trail data for the open saved trip: each step waits for the user's tap (panels/update.ts).
     async reviewUpdate() {

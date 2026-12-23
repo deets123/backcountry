@@ -84,7 +84,8 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
         app.state.areas.pins = lambda meta: beta.owner_of(settings, meta) == beta.normalize_login(settings.owner)
         app.state.areas.protected = lambda: recent.opened_since(beta.normalize_login(settings.owner), 7 * 86400)
         beta.install(app, settings)  # runs before the body limit: strangers are turned away first
-    beta.install_headers(app)  # outermost: every response gets the security headers
+        beta.install_headers(app)  # outermost: every response gets the security headers (beta only: the local
+        # API docs load scripts from a CDN, which the policy would block)
 
     @app.exception_handler(RequestError)
     def bad_request(request: Request, exc: RequestError):
