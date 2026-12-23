@@ -179,8 +179,9 @@ class RegionStore:
             })
         return out
 
-    def recent_areas(self, limit: int = 8) -> list[dict]:
-        """Generated areas that have trail data, most recently opened first."""
+    def recent_areas(self, limit: int = 8, only: set[str] | None = None) -> list[dict]:
+        """Generated areas that have trail data, most recently opened first; `only`: just these ids (beta mode:
+        the areas this person opened)."""
         def mtime(p):
             try:
                 return p.stat().st_mtime
@@ -189,6 +190,8 @@ class RegionStore:
         paths = sorted(self.settings.areas.glob("*.yaml"), key=mtime, reverse=True)
         out = []
         for p in paths:
+            if only is not None and p.stem not in only:
+                continue
             try:
                 region = load_region(p.stem, Path("/nonexistent"), self.settings.areas)
             except (FileNotFoundError, ValueError, KeyError):

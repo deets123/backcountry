@@ -12,7 +12,7 @@ from fastapi.responses import Response
 from backcountry import ingest
 from backcountry import osm_index
 from backcountry.api import beta
-from backcountry.api.area_worker import Busy, NoIndex
+from backcountry.api.area_worker import Busy, NoIndex, Preparing
 from backcountry.api.store import NotFound
 from backcountry.chat.service import chat_turn, start_names, trail_names
 from backcountry.destination import check_ref, trail_distances
@@ -48,7 +48,31 @@ def me(request: Request):
 
 @router.get("/regions")
 def regions(request: Request):
-    return {"regions": _regions(request).summaries(), "recent_areas": _regions(request).recent_areas()}
+    user, recent = beta.user_of(request), request.app.state.recent
+    only = None if user is None or recent is None or beta.is_owner(request.app.state.settings, user) else recent.ids(user)
+    return {"regions": _regions(request).summaries(), "recent_areas": _regions(request).recent_areas(only=only)}
+
+
+def _opened(request: Request, area_id: str) -> None:
+    """Beta mode: remember who opened which area (their recent list; the owner's are kept on disk)."""
+    if request.app.state.recent is not None:
+        request.app.state.recent.record(beta.user_of(request), area_id)
+
+
+AREA_AGAIN = "This trip's area is being set up again. Try again in a minute or two."
+
+
+def _run_region(request: Request, run: dict, cut: str | None = None):
+    """A saved trip's area. If its trail data was removed to make room (a friend's trip), it is queued to be set
+    up again, fairly, and the answer says so (503) instead of failing."""
+    try:
+        return _regions(request).get(run["region"], cut)
+    except NotFound:
+        worker = request.app.state.areas
+        if not worker.evicted(run["region"]):
+            raise
+        worker.request(worker.spec_of(run["region"]), user=beta.limited(request))
+        raise Preparing(AREA_AGAIN)
 
 
 @contextmanager
@@ -151,7 +175,8 @@ def open_area(request: Request, body: dict):
         spec = worker.spec_for(body)
     except ValueError as e:
         raise RequestError("area", str(e)) from e
-    st = worker.request(spec)
+    st = worker.request(spec, user=beta.limited(request))
+    _opened(request, st["area_id"])
     return {k: st[k] for k in ("area_id", "name", "status", "message", "bbox")}
 
 
@@ -248,6 +273,7 @@ def _plan(app, region_id: str, req: GenerateRequest, on_snapshot=None, stop=None
 @router.post("/regions/{region_id}/generate")
 def generate(region_id: str, request: Request, body: dict):
     req = GenerateRequest.from_dict(body)
+    _opened(request, region_id)
     with request.app.state.plans.slot(beta.limited(request)):
         return _plan(request.app, region_id, req, user=beta.user_of(request))
 
@@ -256,6 +282,7 @@ def generate(region_id: str, request: Request, body: dict):
 def start_plan(region_id: str, request: Request, body: dict):
     """Start planning in the background (settings are checked first); poll /plans/{job_id}."""
     req = GenerateRequest.from_dict(body)
+    _opened(request, region_id)
     app, user = request.app, beta.user_of(request)
     return {"job_id": app.state.plans.start(lambda on_snapshot, stop: _plan(app, region_id, req, on_snapshot, stop, user),
                                             region=region_id, user=user, limited=beta.limited(request) is not None)}
@@ -363,7 +390,7 @@ def run_notices(run_id: str, request: Request, candidate: int = 1):
     """A stored trip's "Before you go" re-matched against the park's current data: its own OpenStreetMap notices are
     kept as planned; the park's are matched again to its trails, start, finish, destination and camps."""
     run, c = _candidate(request, run_id, candidate)
-    loaded = _regions(request).get(run["region"])
+    loaded = _run_region(request, run)
     park = _park(request.app, loaded)
     osm = [n for n in c.get("notices") or [] if (n.get("source") or {}).get("name") == "OpenStreetMap"]
     keys = set((c.get("route") or {}).get("keys") or [])  # the trip's own ways, when the area still has them
@@ -395,7 +422,7 @@ def _candidate_n(value) -> int:
 def update_check(run_id: str, request: Request, candidate: int = 1):
     """Is there newer trail data for this saved trip's area? Changes nothing."""
     run, c = _candidate(request, run_id, candidate)
-    loaded = _regions(request).get(run["region"])
+    loaded = _run_region(request, run)
     have, latest = _version_of(run), _latest_of(loaded)
     pending = request.app.state.areas.newer_data(run["region"]) if loaded.region.generated else None
     latest = max(latest, pending or latest)  # a refreshed index: its cut is being made now
@@ -408,7 +435,7 @@ def update_trip(run_id: str, request: Request, body: dict):
     """Follow the saved route on the newest data and plan it the same way; returns the new run and what changed.
     The old run is never modified; the phone keeps the old trip unless the user accepts."""
     run, c = _candidate(request, run_id, _candidate_n(body.get("candidate")))
-    loaded = _regions(request).get(run["region"])
+    loaded = _run_region(request, run)
     pending = request.app.state.areas.newer_data(run["region"]) if loaded.region.generated else None
     if pending and pending > _latest_of(loaded):
         return {"ok": False, "message": "The newer trail data for this area is still being set up. Try again in a minute. "
@@ -529,5 +556,5 @@ def _chat(request: Request, body: dict):
     if not isinstance(history, list):
         raise RequestError("history", "history must be a list of messages")
     run, _ = _candidate(request, run_id, n)
-    loaded = _regions(request).get(run["region"], run.get("data_cut"))
+    loaded = _run_region(request, run, run.get("data_cut"))
     return chat_turn(request.app.state.chat_model(), run, n, message, history, trail_names(loaded.tg), start_names(loaded.region))

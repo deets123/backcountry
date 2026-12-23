@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from backcountry.api import beta
-from backcountry.api.area_worker import AreaWorker, Busy, NoIndex, NoRoom
+from backcountry.api.area_worker import AreaWorker, Busy, NoIndex, NoRoom, Preparing
 from backcountry.api.endpoints import park_names, router
 from backcountry.api.plan_jobs import PlanJobs
 from backcountry.api.store import NotFound, RegionStore, RunStore, Settings
@@ -78,7 +78,11 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
             return JSONResponse(status_code=413, content={"error": "That request is too big (over 1 MB)."})
         return await call_next(request)
 
+    app.state.recent = None
     if settings.beta:
+        recent = app.state.recent = beta.RecentAreas((settings.beta_dir or Path("data/beta")) / "recent.json")
+        app.state.areas.pins = lambda meta: beta.owner_of(settings, meta) == beta.normalize_login(settings.owner)
+        app.state.areas.protected = lambda: recent.opened_since(beta.normalize_login(settings.owner), 7 * 86400)
         beta.install(app, settings)  # runs before the body limit: strangers are turned away first
     beta.install_headers(app)  # outermost: every response gets the security headers
 
@@ -105,6 +109,10 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     @app.exception_handler(NoRoom)
     def no_room(request: Request, exc: NoRoom):
         return JSONResponse(status_code=507, content={"error": str(exc)})
+
+    @app.exception_handler(Preparing)
+    def preparing(request: Request, exc: Preparing):
+        return JSONResponse(status_code=503, content={"error": str(exc)})
 
     @app.exception_handler(NoIndex)
     def no_index(request: Request, exc: NoIndex):

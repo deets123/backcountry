@@ -266,3 +266,45 @@ def can_see(settings, user: str | None, run: dict) -> bool:
     if user is None:
         return True
     return owner_of(settings, run) == normalize_login(user)
+
+
+# --- the areas each person opened ---------------------------------------------------------------------------------
+
+
+class RecentAreas:
+    """data/beta/recent.json: {login: {area_id: when}}. Each person's "recent areas" list shows only theirs, and
+    the owner's areas opened in the last week are never evicted to make room for a friend's."""
+
+    def __init__(self, path: Path, wall=time.time):
+        self.path, self.wall = path, wall
+        self._lock = threading.Lock()
+
+    def _read(self) -> dict:
+        import json
+
+        try:
+            data = json.loads(self.path.read_text())
+            return data if isinstance(data, dict) else {}
+        except (FileNotFoundError, ValueError):
+            return {}
+
+    def record(self, user: str | None, area_id: str) -> None:
+        import json
+        import os
+
+        if not user:
+            return
+        with self._lock:
+            data = self._read()
+            data.setdefault(user, {})[area_id] = self.wall()
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data))
+            os.replace(tmp, self.path)
+
+    def ids(self, user: str | None) -> set[str]:
+        return set(self._read().get(user or "", {}))
+
+    def opened_since(self, user: str | None, seconds: float) -> set[str]:
+        now = self.wall()
+        return {a for a, t in self._read().get(user or "", {}).items() if isinstance(t, (int, float)) and now - t <= seconds}

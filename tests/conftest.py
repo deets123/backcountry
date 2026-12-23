@@ -259,13 +259,13 @@ BETA_OWNER, BETA_HOST = "me@x.com", "box.ts.net"
 class BetaClient:
     """A TestClient at https://box.ts.net that sends the Tailscale login `tailscale serve` would add."""
 
-    def __init__(self, settings):
+    def __init__(self, settings, dem_fetch=None):
         from fastapi.testclient import TestClient
 
         from backcountry.api.app import create_app
 
         self.settings = settings
-        self.app = create_app(settings, web_dist=settings.runs_dir / "no-web")
+        self.app = create_app(settings, web_dist=settings.runs_dir / "no-web", dem_fetch=dem_fetch)
         self.c = TestClient(self.app, base_url=f"https://{BETA_HOST}", raise_server_exceptions=False)
 
     def call(self, method: str, path: str, as_: str | None = None, headers: dict | None = None, **kw):
