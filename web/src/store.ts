@@ -1,3 +1,5 @@
+import type { Feed } from "./feed";
+import { DEFAULT_FILTERS, type Filters, loadFilters } from "./filters";
 import { DEFAULT_FORM, type FormState } from "./request";
 import type { ChatMessage, Destination, Finish, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, ParkNotices, RecentArea, Region, Run, SearchResult, Trailhead } from "./types";
 import type { Fix } from "./gps";
@@ -53,6 +55,8 @@ export interface State {
   /** Saved: which trips are listed, the one whose options are open, and the one being marked as hiked. */
   savedFilter: "all" | "to-hike" | "hiked" | "friends"; cardOpen: string | null; hikedForm: string | null;
   awake: Awake; following: boolean; ending: boolean;
+  /** Search and Explore: what was picked, whether there has been a search yet, and the list it opened. */
+  filters: Filters; searched: boolean; feed: Feed | null;
 }
 
 export const INITIAL: State = {
@@ -63,6 +67,7 @@ export const INITIAL: State = {
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
   destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
   myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], savedFilter: "all", cardOpen: null, hikedForm: null, awake: "off", following: true, ending: false,
+  filters: DEFAULT_FILTERS, searched: false, feed: null,
 };
 
 type Listener = (next: State, prev: State) => void;
@@ -90,7 +95,7 @@ const LOOK = 2;  // stored with the settings since the redesign; a base map stor
 
 export function persist(store: Store, storage: Storage = localStorage): () => void {
   return store.subscribe((s) => {
-    try { storage.setItem(KEY, JSON.stringify({ region: s.region, form: s.form, basemap: s.basemap, look: LOOK })); } catch { /* storage may be unavailable */ }
+    try { storage.setItem(KEY, JSON.stringify({ region: s.region, form: s.form, basemap: s.basemap, look: LOOK, filters: s.filters, searched: s.searched, destination: s.destination })); } catch { /* storage may be unavailable */ }
   });
 }
 
@@ -103,6 +108,10 @@ export function loadPersisted(storage: Storage = localStorage): Partial<State> {
     if (typeof saved.region === "string") out.region = saved.region;
     if (saved.form && typeof saved.form === "object") out.form = { ...DEFAULT_FORM, ...saved.form };
     if (saved.look === LOOK && (saved.basemap === "topo" || saved.basemap === "satellite")) out.basemap = saved.basemap;
+    if (saved.filters) out.filters = loadFilters(saved.filters);
+    if (saved.searched === true) out.searched = true;
+    const to = saved.destination;
+    if (to && typeof to.ref === "string" && typeof to.name === "string" && Array.isArray(to.center) && to.center.length === 2) out.destination = to;
     return out;
   } catch { return {}; }
 }

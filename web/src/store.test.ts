@@ -51,3 +51,12 @@ describe("store", () => {
     expect(loadPersisted(storage).basemap).toBeUndefined();
   });
 });
+
+it("keeps the search on the phone: its filters, that there was one, and the place it goes to", () => {
+  const store = createStore(), stop = persist(store), destination = { ref: "node/1", name: "Angels Landing", center: [-113, 37] as [number, number] };
+  expect(loadPersisted().searched).toBeUndefined();
+  store.set({ filters: { ...store.get().filters, kind: "day_hike", levels: ["easy"] }, searched: true, destination, region: "zion" }); stop();
+  expect(loadPersisted()).toMatchObject({ filters: { kind: "day_hike", levels: ["easy"] }, searched: true, destination, region: "zion" });
+  localStorage.setItem("backcountry.v1", JSON.stringify({ region: "zion", form: {}, destination: { ref: 3 } }));  // from before Search, or damaged
+  const old = loadPersisted(); expect(old.searched).toBeUndefined(); expect(old.destination).toBeUndefined(); expect(old.filters).toBeUndefined();
+});
