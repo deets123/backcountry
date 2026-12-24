@@ -165,3 +165,9 @@ body[data-layout="hike"] .maplibregl-ctrl-top-left, body[data-layout="hike"] .ma
   body[data-layout="hike"] .sheet { height: auto; max-height: none; } .hike-top { left: calc(var(--sheet-w) + 12px); right: 12px; } .hike-recenter { position: fixed; top: auto; bottom: 24px; right: 24px; }
 }
 @media (max-height: 480px) and (max-width: 899px) { body[data-layout="hike"] .sheet { max-height: 45dvh; } }
+
+/* A trip as a card (panels/tripcard.ts) */
+.trip-card { display: grid; grid-template-columns: 96px 1fr; gap: 4px 14px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--line); } .trip-card.no-map { grid-template-columns: 1fr; }
+.card-map { width: 96px; height: 96px; border-radius: 12px; background: #DCE5DF; display: block; }
+.trip-card h3 { margin: 0; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; } .trip-card p { margin: 2px 0 0; font-size: 15px; color: var(--soft); }
+.trip-card-text { min-width: 0; } .trip-card > :not(.card-map):not(.trip-card-text) { grid-column: 1 / -1; }
