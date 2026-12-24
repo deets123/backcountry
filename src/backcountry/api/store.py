@@ -41,6 +41,9 @@ class Settings:
     nps_dir: Path | None = None    # per-park cache of alerts, things to do and park entries (data/nps)
     ridb_key: str | None = None    # Recreation.gov data service key (BACKCOUNTRY_RIDB_API_KEY); None: its listings off
     ridb_dir: Path | None = None   # per-area cache of Recreation.gov permits and tickets (data/ridb)
+    search_key: str | None = None  # web search key (BACKCOUNTRY_SEARCH_API_KEY, Tavily); None: web notices off
+    web_notices_dir: Path | None = None  # per-area, per-month cache of web notices (data/web_notices)
+    notices_llm: str | None = None  # BACKCOUNTRY_NOTICES_LLM, e.g. ollama:qwen3:32b; None: the chat's model
     # private beta (docs/beta.md): friends over Tailscale, each request tied to a Tailscale login
     beta: bool = False             # BACKCOUNTRY_BETA=1 or `serve --beta`; off: everything behaves as before
     owner: str | None = None       # BACKCOUNTRY_OWNER: the owner's Tailscale login (always allowed; old runs are theirs)
@@ -73,6 +76,8 @@ class Settings:
                    plan_jobs=int(get("BACKCOUNTRY_PLAN_JOBS") or 2),
                    nps_key=get("BACKCOUNTRY_NPS_API_KEY"), nps_dir=HOME_ROOT / "data" / "nps",
                    ridb_key=get("BACKCOUNTRY_RIDB_API_KEY"), ridb_dir=HOME_ROOT / "data" / "ridb",
+                   search_key=get("BACKCOUNTRY_SEARCH_API_KEY"), web_notices_dir=HOME_ROOT / "data" / "web_notices",
+                   notices_llm=get("BACKCOUNTRY_NOTICES_LLM"),
                    beta=get("BACKCOUNTRY_BETA") in ("1", "true", "yes"), owner=owner, users_file=ENV_FILE,
                    host=(get("BACKCOUNTRY_HOST") or "").strip().lower() or None,
                    beta_dir=HOME_ROOT / "data" / "beta", logs_dir=HOME_ROOT / "data" / "logs")
@@ -210,6 +215,12 @@ class RegionStore:
         with self._lock:
             for key in [k for k in self._loaded if k[0] == region_id]:
                 del self._loaded[key]
+
+    def loaded(self, region_id: str) -> "LoadedRegion | None":
+        """The area as already built in memory (its most recently used data cut), without building or reordering."""
+        with self._lock:
+            found = [v for k, v in self._loaded.items() if k[0] == region_id]
+        return found[-1] if found else None
 
     def _region(self, region_id: str):
         try:

@@ -255,8 +255,10 @@ def _route_of(request) -> str:
         from backcountry.api.feed_routes import router as feed_router
         from backcountry.api.friends_routes import router as friends_router
         from backcountry.api.hikes_routes import router as hikes_router
+        from backcountry.api.web_notices_routes import router as notices_router
 
-        route = next((r for r in [*router.routes, *feed_router.routes, *hikes_router.routes, *friends_router.routes] if r.matches(request.scope)[0] == Match.FULL),
+        route = next((r for r in [*router.routes, *feed_router.routes, *hikes_router.routes, *notices_router.routes,
+                                  *friends_router.routes] if r.matches(request.scope)[0] == Match.FULL),
                      None)
         if route is None and not request.url.path.startswith("/api/"):
             return "(static)" if request.app.state.web_mounted else "(none)"
