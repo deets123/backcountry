@@ -12,6 +12,7 @@ data/nps/*
 !data/nps/.gitkeep
 data/ridb/*
 !data/ridb/.gitkeep
+data/web_notices/*
 # private beta: per-person records and the access log (docs/beta.md)
 data/beta/*
 data/hikes.json

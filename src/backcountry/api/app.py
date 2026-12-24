@@ -20,6 +20,8 @@ from backcountry.api.feed_routes import router as feed_router
 from backcountry.api.feeds import FeedService
 from backcountry.api.hikes import HikeStore, Unreadable
 from backcountry.api.hikes_routes import router as hikes_router
+from backcountry.api.web_notices_routes import router as web_notices_router
+from backcountry.web_notices import Busy as WebNoticesBusy
 from backcountry.api.friends_routes import router as friends_router
 from backcountry.api.plan_jobs import PlanJobs
 from backcountry.api.store import NotFound, RegionStore, RunStore, Settings
@@ -77,11 +79,13 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
 
     app.state.chat_model = get_chat_model
     app.state.chat_slots = threading.BoundedSemaphore(CHAT_SLOTS)  # a local model answers a few at a time
+    app.state.web_notices = _web_notices(settings, app)
     if app.state.runs:
         app.state.runs.clean_pending()  # review runs nobody kept within a day
     app.include_router(router)
     app.include_router(feed_router)
     app.include_router(hikes_router)
+    app.include_router(web_notices_router)
     app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     @app.middleware("http")
@@ -134,6 +138,10 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     def removed(request: Request, exc: beta.Removed):
         return JSONResponse(status_code=403, content={"error": str(exc)})
 
+    @app.exception_handler(WebNoticesBusy)
+    def web_notices_busy(request: Request, exc: WebNoticesBusy):
+        return JSONResponse(status_code=429, content={"error": str(exc)})
+
     @app.exception_handler(Unreadable)
     def hikes_unreadable(request: Request, exc: Unreadable):
         logging.getLogger("backcountry.api").error("%s", exc)  # the file's name only
@@ -184,3 +192,31 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
                     "(run <code>npm run build</code> in <code>web/</code>). Try <a href='/api/regions'>/api/regions</a>."
                     "</p></body></html>")
     return app
+
+
+def _web_notices(settings, app):
+    """Web notices: Tavily with the search key (off without one), and the notices model from BACKCOUNTRY_NOTICES_LLM,
+    else the chat's own model. The chat goes first: a check waits while it is answering."""
+    from backcountry.chat.models import ModelUnavailable, model_from_spec, read_env
+    from backcountry.search import Tavily
+    from backcountry.web_notices import OFFICIAL_SITES, WebNotices
+
+    cached = [None]
+
+    def model():
+        if not settings.notices_llm:
+            return app.state.chat_model()
+        if cached[0] is None:
+            try:
+                cached[0] = model_from_spec(settings.notices_llm, read_env())
+            except ValueError as e:
+                raise ModelUnavailable(str(e)) from e
+        return cached[0]
+
+    def chat_busy() -> bool:
+        slots = app.state.chat_slots
+        return getattr(slots, "_value", CHAT_SLOTS) < CHAT_SLOTS  # a slot is taken: someone is chatting
+
+    search = Tavily(settings.search_key, OFFICIAL_SITES) if settings.search_key else None
+    return WebNotices(settings.web_notices_dir, settings.search_key, search, model, thread=settings.area_thread,
+                      chat_busy=chat_busy)
