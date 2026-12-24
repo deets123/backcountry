@@ -121,8 +121,8 @@ def _apart(x: float, limit: float) -> str:
 
 def misses(violations: list[str], length_m: float, total_mi: tuple[float, float], gain_ft: float | None,
            max_gain_day: float | None, day_hike: bool = True) -> list[str]:
-    """What doesn't fit the settings, in plain words: the day plan's violations reworded, then the whole trip's
-    miles when the search had to widen, then a day hike's climbing over the cap. Unknown climbing is never a miss."""
+    """What doesn't fit the settings, in plain words: the day plan's violations reworded, then a day hike's miles
+    when the search had to widen and its climbing over the cap. Unknown climbing is never a miss."""
     out = []
     for v in violations:
         m = _DAY_MILES.match(v)
@@ -135,9 +135,9 @@ def misses(violations: list[str], length_m: float, total_mi: tuple[float, float]
             out.append(v)
     miles = length_m / M_PER_MI
     lo, hi = total_mi
-    if miles > hi + 0.005:
+    if day_hike and miles > hi + 0.005:  # a backpacking total is daily x days, not typed: its days say it
         out.append(f"It's {_apart(miles, hi)} mi, over your {_mi(hi)} mi")
-    elif miles < lo - 0.005:
+    elif day_hike and miles < lo - 0.005:
         out.append(f"It's {_apart(miles, lo)} mi, under your {_mi(lo)} mi")
     if day_hike and gain_ft is not None and max_gain_day is not None and gain_ft > max_gain_day:
         out.append(f"It climbs {gain_ft:,.0f} ft, over your {max_gain_day:,.0f} ft")

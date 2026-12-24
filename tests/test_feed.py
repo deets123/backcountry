@@ -213,3 +213,9 @@ def test_misses_never_round_away_the_difference():
     assert misses(v, 30000.0, (18, 33), None, None) == ["Day 1 is 5.96 mi, under your 6 mi",
                                                          "Day 2 is 11.04 mi, over your 11 mi"]
     assert misses([], 8.04 * 1609.344, (5, 8), None, None) == ["It's 8.04 mi, over your 8 mi"]
+
+
+def test_a_backpacking_trip_isnt_missed_against_a_total_nobody_entered():
+    """PR 18 review: the total is daily x days, which the person didn't type; the day misses already say it."""
+    v = ["Day 1: 5.00 mi is under your 6.00 mi target"]
+    assert misses(v, 17.0 * 1609.344, (18, 33), None, None, day_hike=False) == ["Day 1 is 5 mi, under your 6 mi"]

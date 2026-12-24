@@ -2,16 +2,18 @@
 
 One worker searches one start at a time with the engine's own `plan_trip`, for one feed at a time, and waits between
 starts while anyone is planning a trip. A feed searches until one page past the furthest page asked for is ready,
-then pauses; asking for a later page resumes it. Feeds live in memory and expire an hour after they were last read.
+then pauses; asking for a later page resumes it. A feed nobody has read for two minutes pauses too, and reading it
+resumes it. A finished feed lets go of its area and keeps each trip's run compressed. Feeds live in memory and expire an hour after they were last read.
 Finished feeds are cached (re-ranked as a whole) by area, data version, settings and engine version, holding nothing
 about who asked.
 """
 
-import copy
+import json
 import logging
 import secrets
 import threading
 import time
+import zlib
 from collections import OrderedDict
 from datetime import datetime, timezone
 
@@ -24,6 +26,7 @@ from backcountry.serialize import named_start, run_payload
 log = logging.getLogger("backcountry.api")
 
 FEED_TTL_S = 3600.0  # a feed expires an hour after it was last read
+IDLE_S = 120.0  # a feed nobody has read for this long stops searching until it is read again
 MAX_TRIPS = 50
 MIN_STARTS = 5  # fewer trailheads and parking places than this: road junctions are searched too
 START_SECONDS = 6.0  # the engine's search budget for one start; a start that hits it counts as searched
@@ -80,20 +83,22 @@ def make_trip(c, result: PlanResult, loaded, freq: FeedRequest, start_id: str) -
             "loss_ft": c.route.loss_ft, "nights": c.plan.nights if c.plan else 0, "level": level,
             "start": {"name": named_start(result.start), "lat": node["lat"], "lon": node["lon"]},
             "days": days, "misses": missed}
-    return {"card": card, "run": run, "start": start_id, "rank": (len(missed), c.penalty), "keys": set(c.keys),
+    return {"card": card, "run": zlib.compress(json.dumps(run).encode()), "start": start_id, "rank": (len(missed), c.penalty), "keys": set(c.keys),
             "lengths": dict(c.lengths)}
 
 
 class Feed:
     def __init__(self, feed_id: str, user: str, loaded, freq: FeedRequest, key: tuple, clock):
         self.id, self.user, self.loaded, self.freq, self.key = feed_id, user, loaded, freq, key
-        self.region = loaded.region.id
+        self.region, self.region_name = loaded.region.id, loaded.region.name
+        self.no_elevation = loaded.dem is None
         self.status, self.message = "searching", None
         self.starts = usable_starts(loaded)
         self.searched = 0
         self.failed_starts = 0
         self.pages = Pages()
-        self.kept: list[dict] = []  # every trip kept so far (placed or waiting): what a new one must not copy
+        self.kept: list[dict] = []  # every trip kept so far (placed, waiting or held back): what a new one must not copy
+        self.held: list[dict] = []  # better near-copies of published trips: they take those trips' place in the cache
         self.furthest = 1
         self.last_read = clock()
         self.opened: dict[str, str] = {}  # trip id -> run id
@@ -101,9 +106,13 @@ class Feed:
     def target_ready(self) -> bool:
         return self.pages.full_pages() >= self.furthest + 1
 
+    def live(self) -> list[dict]:
+        """The trips this feed ends with: published ones not beaten by a near-copy, and those near-copies."""
+        return [t for t in self.pages.published() + self.held if not t.get("beaten")]
+
     def notes(self) -> list[str]:
         out = []
-        if self.loaded.dem is None:
+        if self.no_elevation:
             out.append(NO_ELEVATION)
         if self.failed_starts:
             n = self.failed_starts
@@ -160,10 +169,10 @@ class FeedService:
             cached = self._cache.get(key)
             if cached is not None:
                 self._cache.move_to_end(key)
-                feed.pages.pages = [list(page) for page in cached]
+                feed.pages.pages = [list(page) for page in cached["pages"]]
                 feed.pages.done = True
                 feed.kept = feed.pages.published()
-                feed.searched, feed.status = len(feed.starts), "done"
+                feed.searched, feed.status, feed.loaded = cached["searched"], "done", None
             self._feeds[feed.id] = feed
             self._by_user[user] = feed.id
         if feed.status == "searching":
@@ -181,10 +190,9 @@ class FeedService:
             self._expire()
             feed = self._get(feed_id, user)
             feed.last_read = self.clock()
-            if page > feed.furthest:
-                feed.furthest = page
-                if feed.status == "paused" and not feed.target_ready():
-                    feed.status = "searching"
+            feed.furthest = max(feed.furthest, page)
+            if feed.status == "paused" and not feed.target_ready():  # asked for more, or read again after idling
+                feed.status = "searching"
         if feed.status == "searching":
             self._kick(feed)
         with self._lock:
@@ -195,14 +203,14 @@ class FeedService:
         trips = pages[page - 1] if 0 < page <= len(pages) else []
         if len(pages) > page:
             more = "yes"
-        elif feed.status in ("done", "failed") or page * PAGE_SIZE >= MAX_TRIPS:
+        elif feed.status in ("done", "failed"):
             more = "no"
         else:
             more = "maybe"
         names: dict[str, int] = {}
         for trip in feed.pages.published():
             names[trip["card"]["name"]] = names.get(trip["card"]["name"], 0) + 1
-        return {"feed_id": feed.id, "region": feed.region, "region_name": feed.loaded.region.name,
+        return {"feed_id": feed.id, "region": feed.region, "region_name": feed.region_name,
                 "status": feed.status, "page": page, "trips": [self._card(t, names) for t in trips],
                 "pages_ready": feed.pages.full_pages(), "more": more,
                 "starts": {"searched": feed.searched, "total": len(feed.starts)}, "notes": feed.notes(),
@@ -229,7 +237,7 @@ class FeedService:
                 raise NotFound("No such trip in this feed.")
             if trip_id in feed.opened:
                 return runs.load(feed.opened[trip_id])
-            run = copy.deepcopy(trip["run"])
+            run = json.loads(zlib.decompress(trip["run"]))
             run["run_id"] = runs.new_id()
             if user is not None:
                 run["owner"] = user
@@ -264,6 +272,7 @@ class FeedService:
     def _work(self) -> None:
         while True:
             with self._lock:
+                self._expire()
                 feed = self._next()
                 if feed is None:
                     self._wake.wait(timeout=60)
@@ -281,26 +290,32 @@ class FeedService:
     def _step(self, feed: Feed) -> bool:
         """Search the feed's next start and place its trips. True while there is more to do right now."""
         with self._lock:
+            self._expire()
             if feed.status != "searching" or self._feeds.get(feed.id) is not feed:
+                return False
+            if self.clock() - feed.last_read > IDLE_S:
+                feed.status = "paused"  # nobody is reading it: reading it again resumes the search
                 return False
             if feed.searched >= len(feed.starts):
                 self._finish(feed)
                 return False
             start = feed.starts[feed.searched]
+        start_id = str(start["id"])
         try:
             result = self._plan(feed, start)
         except Exception:
             log.warning("feed start failed in %s", feed.region, exc_info=True)  # no person, start or settings here
             result = None
+        batch = None if result is None else self._trips(feed, result, start_id)  # outside the lock: it takes a while
         with self._lock:
             if self._feeds.get(feed.id) is not feed:
                 return False  # replaced or expired while it searched
             feed.searched += 1
-            if result is None:
+            if batch is None:
                 feed.failed_starts += 1
             else:
-                self._place(feed, result, str(start["id"]))
-            if feed.searched >= len(feed.starts) or len(feed.kept) >= MAX_TRIPS:
+                self._place(feed, batch)
+            if feed.searched >= len(feed.starts) or len(feed.live()) >= MAX_TRIPS:
                 self._finish(feed)
                 return False
             if feed.target_ready():
@@ -308,25 +323,58 @@ class FeedService:
                 return False
             return True
 
-    def _place(self, feed: Feed, result: PlanResult, start_id: str) -> None:
-        batch = [make_trip(c, result, feed.loaded, feed.freq, start_id) for c in result.report["candidates"]]
-        for trip in sorted((t for t in batch if t is not None), key=lambda t: t["rank"]):
-            if any(overlap(trip["keys"], k["keys"], trip["lengths"] | k["lengths"]) >= MAX_OVERLAP for k in feed.kept):
-                continue  # a near-copy of a trip already kept (and so at least as good, or already published)
+    @staticmethod
+    def _trips(feed: Feed, result: PlanResult, start_id: str) -> list[dict]:
+        """The start's candidates as feed trips. One that can't be built is left out, not the whole start."""
+        out = []
+        for c in result.report["candidates"]:
+            try:
+                trip = make_trip(c, result, feed.loaded, feed.freq, start_id)
+            except Exception:
+                log.warning("feed trip couldn't be built in %s", feed.region, exc_info=True)
+                continue
+            if trip is not None:
+                out.append(trip)
+        return out
+
+    def _place(self, feed: Feed, batch: list[dict]) -> None:
+        """Keep each trip unless a trip it shares half its length with is at least as good. A worse near-copy nobody
+        has seen yet (waiting or held back) is replaced; one already published stays on its page, and the better
+        trip is held back to take its place when the feed is cached."""
+        for trip in sorted(batch, key=lambda t: t["rank"]):
+            published = {id(t) for t in feed.pages.published()}
+            copies = [k for k in feed.kept
+                      if overlap(trip["keys"], k["keys"], trip["lengths"] | k["lengths"]) >= MAX_OVERLAP]
+            if any(k["rank"] <= trip["rank"] for k in copies):
+                continue
+            seen = False
+            for k in copies:
+                if id(k) in published:
+                    k["beaten"], seen = True, True
+                    continue
+                feed.kept.remove(k)
+                if k in feed.pages.waiting:
+                    feed.pages.waiting.remove(k)
+                if k in feed.held:
+                    feed.held.remove(k)
             trip["id"] = secrets.token_hex(8)
             feed.kept.append(trip)
-            feed.pages.add(trip)
+            if seen:
+                feed.held.append(trip)
+            else:
+                feed.pages.add(trip)
 
     def _finish(self, feed: Feed) -> None:
         feed.pages.finish(limit=MAX_TRIPS)
-        feed.status = "done"
+        feed.status, feed.loaded = "done", None  # let go of the area: the area store's limits can evict it now
         if feed.failed_starts:
             return  # a gap isn't kept for the next person: they get a fresh search
         ranked = Pages()
-        for trip in sorted(feed.pages.published(), key=lambda t: t["rank"]):
-            ranked.add(trip)
+        for trip in sorted(feed.live(), key=lambda t: t["rank"]):
+            ranked.add(dict(trip, beaten=False))
         ranked.finish(limit=MAX_TRIPS)
-        self._cache[feed.key] = ranked.pages  # the next person gets the whole feed ranked; this one keeps its order
+        # the next person gets the whole feed ranked, with the starts really searched; this one keeps its order
+        self._cache[feed.key] = {"pages": ranked.pages, "searched": feed.searched}
         self._cache.move_to_end(feed.key)
         while len(self._cache) > CACHE_SIZE:
             self._cache.popitem(last=False)

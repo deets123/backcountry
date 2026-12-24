@@ -272,8 +272,9 @@ def test_a_later_starts_copy_of_a_kept_trip_is_dropped(app, client):
     svc = app.state.feeds
     f = svc._feeds[feed["feed_id"]]
     before = list(f.kept)
+    f.loaded = app.state.regions.get("dolly_sods")
     result = svc._plan(f, f.starts[0])  # the same trips again, as if a second start had found them
-    svc._place(f, result, "another-start")
+    svc._place(f, svc._trips(f, result, "another-start"))
     assert f.kept == before
 
 
@@ -367,3 +368,125 @@ def test_starts_are_trailheads_and_parking_before_road_junctions():
     assert [s["id"] for s in usable_starts(Loaded(many))] == ["bear_rocks"] + [str(i) for i in range(MIN_STARTS)]
     few = [th(1, "osm_trailhead"), th(2, "trail_road_junction"), {"id": "x", "node": 3, "in_graph": False, "source": "yaml"}]
     assert [s["id"] for s in usable_starts(Loaded(few))] == ["1", "2"]  # too few trailheads: junctions too
+
+
+# --- PR 18 review fixes ------------------------------------------------------------
+
+
+def _trip(start_id, rank, keys, name="T"):
+    return {"card": {"name": name, "length_m": 1000.0 * len(keys)}, "run": None, "start": start_id,
+            "rank": rank, "keys": set(keys), "lengths": {k: 1000.0 for k in keys}}
+
+
+def _bare_feed(app, clock=lambda: 0.0):
+    from backcountry.api.feeds import Feed
+    from backcountry.feed import FeedRequest
+
+    loaded = app.state.regions.get("dolly_sods")
+    feed = Feed("c" * 32, "x", loaded, FeedRequest.from_dict(BODY), ("k",), clock)
+    app.state.feeds._feeds = {feed.id: feed}
+    return feed
+
+
+def test_an_unread_feed_stops_searching_and_resumes_when_read(settings):
+    from backcountry.api.feeds import IDLE_S, FeedService
+
+    app = create_app(settings, web_dist=settings.runs_dir / "no-web")
+    clock = Clock()
+    app.state.feeds = svc = FeedService(app, clock=clock)
+    feed = _bare_feed(app, clock)
+    clock.t += IDLE_S + 1  # nobody has read the feed for a while
+    assert svc._step(feed) is False and feed.status == "paused" and feed.searched == 0
+    body = svc.page(feed.id, "x", 1)  # reading it again resumes the search
+    assert body["starts"]["searched"] > 0 and feed.status == "done"
+
+
+def test_an_expired_feed_isnt_searched(settings):
+    from backcountry.api.feeds import FeedService
+
+    app = create_app(settings, web_dist=settings.runs_dir / "no-web")
+    clock = Clock()
+    app.state.feeds = svc = FeedService(app, clock=clock)
+    feed = _bare_feed(app, clock)
+    clock.t += FEED_TTL_S + 1
+    assert svc._step(feed) is False and feed.searched == 0 and feed.id not in svc._feeds
+
+
+def test_a_better_near_copy_replaces_a_worse_one_nobody_has_seen(app):
+    svc = app.state.feeds
+    feed = _bare_feed(app)
+    svc._place(feed, [_trip("A", (0, 1.0), [1, 2, 3]), _trip("A", (0, 2.0), [4, 5, 6])])
+    worse = _trip("A", (0, 9.0), [7, 8, 9], "worse")
+    svc._place(feed, [worse])
+    assert worse in feed.pages.waiting  # 2 from A are already on the page
+    better = _trip("B", (0, 3.0), [7, 8, 9], "better")
+    svc._place(feed, [better])
+    assert worse not in feed.pages.waiting and worse not in feed.kept
+    assert better in feed.pages.published()
+
+
+def test_a_better_near_copy_of_a_published_trip_is_cached_in_its_place(app):
+    svc = app.state.feeds
+    feed = _bare_feed(app)
+    worse = _trip("A", (0, 9.0), [7, 8, 9], "worse")
+    svc._place(feed, [worse])
+    better = _trip("B", (0, 3.0), [7, 8, 9], "better")
+    svc._place(feed, [better])
+    assert [t["card"]["name"] for t in feed.pages.published()] == ["worse"]  # a published trip never moves
+    svc._finish(feed)
+    cached = [t["card"]["name"] for page in svc._cache[("k",)]["pages"] for t in page]
+    assert cached == ["better"]
+
+
+def test_a_worse_near_copy_is_still_dropped(app):
+    svc = app.state.feeds
+    feed = _bare_feed(app)
+    svc._place(feed, [_trip("A", (0, 1.0), [7, 8, 9], "good")])
+    svc._place(feed, [_trip("B", (0, 5.0), [7, 8, 9], "copy")])
+    assert [t["card"]["name"] for t in feed.kept] == ["good"]
+
+
+def test_one_bad_candidate_doesnt_fail_the_feed(app, client, monkeypatch):
+    from backcountry.api import feeds as feeds_mod
+
+    real, broke = feeds_mod.make_trip, []
+
+    def once(*a, **k):
+        if not broke:
+            broke.append(1)
+            raise ValueError("bad geometry")
+        return real(*a, **k)
+
+    monkeypatch.setattr(feeds_mod, "make_trip", once)
+    feed = start(client)
+    assert broke and feed["status"] == "done" and feed["message"] is None and feed["trips"]
+
+
+def test_more_is_maybe_while_the_search_goes_on_even_past_five_pages(app):
+    svc = app.state.feeds
+    feed = _bare_feed(app)
+    feed.pages.pages = [[_trip(str(i), (0, 0), [i * 100 + j]) | {"id": f"{i}{j}"} for j in range(10)]
+                        for i in range(5)]
+    assert svc._view(feed, 5)["more"] == "maybe"
+
+
+def test_a_cached_feed_counts_only_the_starts_really_searched(beta_settings, monkeypatch):
+    from backcountry.api import feeds as feeds_mod
+
+    monkeypatch.setattr(feeds_mod, "MAX_TRIPS", 1)
+    beta_settings.area_thread = False
+    beta = BetaClient(beta_settings)
+    a = beta.post("/api/regions/dolly_sods/feeds", BODY, as_="a@x.com").json()
+    assert a["starts"]["searched"] < a["starts"]["total"]
+    b = beta.post("/api/regions/dolly_sods/feeds", BODY, as_="b@x.com").json()
+    assert b["starts"] == a["starts"]
+
+
+def test_a_finished_feed_lets_go_of_its_area(app, client):
+    feed = start(client)
+    f = app.state.feeds._feeds[feed["feed_id"]]
+    assert feed["status"] == "done" and f.loaded is None
+    again = start(client, {"nights": 1})  # from the cache
+    g = app.state.feeds._feeds[again["feed_id"]]
+    assert g.loaded is None and again["region_name"] == feed["region_name"] and again["notes"] == feed["notes"]
+    assert all(isinstance(t["run"], bytes) for t in g.pages.published())  # runs are kept compressed

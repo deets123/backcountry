@@ -1345,6 +1345,20 @@ the feed starts; it's the same load planning pays today.
 - the worker served the least recently read feed first;
 - one start's leftovers were dropped.
 
+**PR #18 review (Codex and a second Claude reviewer).** Seven findings, all fixed test-first (1001 tests pass):
+- A feed nobody has read for 2 minutes stops searching; reading it resumes. Expired feeds are dropped by the worker
+  too, so an abandoned feed no longer searches on.
+- A better near-copy found later replaces a worse one nobody has seen yet. If the worse one is already on a page it
+  stays there (pages never change), and the better one takes its place in the cached feed.
+- A candidate that can't be built is skipped instead of failing the whole feed, and trips are built outside the
+  shared lock, so page reads don't wait on them.
+- `more` is "maybe" until the feed is done; it no longer says "no" on page 5 when a page 6 is coming.
+- A cached feed reports the trailheads really searched, not all of them.
+- A finished feed lets go of its loaded area, so the area store's memory limits work; cached trips keep their runs
+  compressed.
+- Backpacking trips no longer get a whole-trip miss against a total nobody typed (daily x days); the day misses say it.
+Re-measured on Dolly Sods and Zion afterwards: same times as above.
+
 **Known to be wrong or open.**
 - Some starts take far longer than the 6 s search budget: up to 51 s in Shenandoah, spent after the search on days,
   features and notices.
