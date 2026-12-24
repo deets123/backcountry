@@ -1,18 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
+import { planGrid, resultCards, openTrip } from "./helpers";
 
 test.beforeEach(async ({ context }) => {
   await context.route(/basemap\.nationalmap\.gov/, (route) => route.fulfill({ status: 200, contentType: "image/png", path: "e2e/tile.png", headers: { "access-control-allow-origin": "*" } }));
 });
 
 async function saveOne(page: Page) {
-  await page.goto("/");
-  const options = page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option");
-  await expect(options).not.toHaveCount(0);
-  await page.selectOption('select[name="trailhead"]', (await options.first().getAttribute("value"))!);
-  await page.fill('input[name="total"]', "2.4-5.1"); await page.fill('input[name="nights"]', "1");
-  await page.fill('input[name="daily"]', "0.5-4"); await page.fill('input[name="maxGainDay"]', "");
-  await page.click("#generate"); await expect(page.locator(".card")).toHaveCount(3, { timeout: 30_000 });
-  await page.click("#open-trip"); await page.click("#save-offline"); await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
+  await planGrid(page);
+  await openTrip(page); await page.click("#save-offline"); await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null);
   await page.goto("/#/saved"); await expect(page.locator(".saved-trip")).toBeVisible();
 }
@@ -97,7 +92,7 @@ for (const first of [false, true]) test(`a search that finishes ${first ? "after
   await expect.poll(() => busy(page), { timeout: 20_000 }).toBe(false);
   await expect(page).toHaveURL(/#\/saved$/); await expect(page.locator('#hiked-form [name="started"]')).toHaveValue("2026-10-09"); await expect(page.locator("#status")).toContainText("Your search is done");
   await page.click('[data-tab="explore"]'); await expect(page.locator("#status")).toContainText("Your search is done: see the last results.");
-  await page.click("#back-to-compare"); await expect(page.locator(".card")).toHaveCount(3); await expect(page.locator("#panel")).not.toContainText("Still looking");
+  await page.click("#back-to-compare"); await expect(resultCards(page)).toHaveCount(3); await expect(page.locator("#panel")).not.toContainText("Still looking");
 });
 
 test("a search that fails after its first trips showed leaves Saved and its form alone", async ({ page }) => {

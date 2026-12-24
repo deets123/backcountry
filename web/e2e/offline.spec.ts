@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { planGrid, openTrip } from "./helpers";
 
 // A 1x1 PNG (e2e/tile.png) stands in for every USGS tile: the test never contacts basemap.nationalmap.gov.
 const TILES = /basemap\.nationalmap\.gov/;
@@ -9,17 +10,8 @@ test("save a trip, go offline, reopen it, see where I am, move a camp, delete it
   page.on("dialog", (d) => d.accept());
 
   // Plan and open a 1-night trip on the synthetic grid.
-  await page.goto("/");
-  const options = page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option");
-  await expect(options).not.toHaveCount(0);
-  await page.selectOption('select[name="trailhead"]', (await options.first().getAttribute("value"))!);
-  await page.fill('input[name="total"]', "2.4-5.1");
-  await page.fill('input[name="nights"]', "1");
-  await page.fill('input[name="daily"]', "0.5-4");
-  await page.fill('input[name="maxGainDay"]', "");
-  await page.click("#generate");
-  await expect(page.locator(".card")).toHaveCount(3, { timeout: 30_000 });
-  await page.click("#open-trip");
+  await planGrid(page);
+  await openTrip(page);
 
   // Save it.
   await expect(page.locator("#save-offline")).toContainText(/about \d+ map tiles/);
@@ -79,19 +71,10 @@ test("a slow save stays with its own trip, Cancel works mid-save, and the offlin
     await route.fulfill({ status: 200, contentType: "image/png", path: "e2e/tile.png", headers: { "access-control-allow-origin": "*" } });
   });
   page.on("dialog", (d) => d.accept());
-  await page.goto("/");
-  const options = page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option");
-  await expect(options).not.toHaveCount(0);
-  await page.selectOption('select[name="trailhead"]', (await options.first().getAttribute("value"))!);
-  await page.fill('input[name="total"]', "2.4-5.1");
-  await page.fill('input[name="nights"]', "1");
-  await page.fill('input[name="daily"]', "0.5-4");
-  await page.fill('input[name="maxGainDay"]', "");
-  await page.click("#generate");
-  await expect(page.locator(".card")).toHaveCount(3, { timeout: 30_000 });
+  await planGrid(page);
 
   // Cancel mid-save: the tap lands (the button isn't rebuilt under it) and nothing is kept.
-  await page.click("#open-trip");
+  await openTrip(page);
   await page.click("#save-offline");
   await expect(page.locator("#save-progress")).toContainText(/Saving map tiles: [1-9]/);
   await page.click("#save-cancel");
@@ -102,8 +85,7 @@ test("a slow save stays with its own trip, Cancel works mid-save, and the offlin
   await page.click("#save-offline");
   await expect(page.locator("#save-progress")).toBeVisible();
   await page.click("#back-compare");
-  await page.locator(".card").nth(1).click();
-  await page.click("#open-trip");
+  await openTrip(page, 2);
   await expect(page).toHaveURL(/\/2$/);
   await expect(page.locator("#panel")).toContainText("Another trip is being saved");
   await expect(page.locator("#status")).toContainText("for offline.", { timeout: 60_000 });

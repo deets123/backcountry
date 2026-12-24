@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { planGrid, openTrip } from "./helpers";
 
 test.beforeEach(async ({ context }) => {
   await context.route(/basemap\.nationalmap\.gov/, (route) => route.fulfill({ status: 200, contentType: "image/png", path: "e2e/tile.png", headers: { "access-control-allow-origin": "*" } }));
@@ -10,16 +11,9 @@ interface App {
 }
 type Win = { backcountry: App };
 
-async function openTrip(page: Page) {
-  await page.goto("/");
-  const options = page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option");
-  await expect(options).not.toHaveCount(0);
-  await page.selectOption('select[name="trailhead"]', (await options.first().getAttribute("value"))!);
-  await page.fill('input[name="total"]', "2.4-5.1"); await page.fill('input[name="nights"]', "1");
-  await page.fill('input[name="daily"]', "0.5-4"); await page.fill('input[name="maxGainDay"]', "");
-  await page.click("#generate");
-  await expect(page.locator(".card")).toHaveCount(3, { timeout: 30_000 });
-  await page.click("#open-trip"); await expect(page.locator("#start-hike")).toBeVisible();
+async function tripPage(page: Page) {
+  await planGrid(page);
+  await openTrip(page); await expect(page.locator("#start-hike")).toBeVisible();
 }
 /** A point of the open trip, `share` of the way along it. */
 const pointAt = (page: Page, share: number) => page.evaluate((f) => {
@@ -37,7 +31,7 @@ async function standAt(page: Page, context: BrowserContext, share: number) {
 }
 async function start(page: Page, context: BrowserContext, share = 0.1) {
   await context.grantPermissions(["geolocation"]);
-  await openTrip(page);
+  await tripPage(page);
   const p = await standAt(page, context, share);
   await page.click("#start-hike");
   await expect(page.locator("#hike-now .go")).toContainText(/mi to Camp 1/, { timeout: 60_000 });
@@ -103,7 +97,7 @@ test("Camp here tonight moves the camp, and it stays moved", async ({ page, cont
 });
 
 test("location refused says how to fix it, and the hike can still be ended", async ({ page, context }) => {
-  await openTrip(page); await context.clearPermissions();
+  await tripPage(page); await context.clearPermissions();
   await page.evaluate(() => { navigator.geolocation.watchPosition = (_ok, fail) => { setTimeout(() => fail?.({ code: 1, message: "denied" } as GeolocationPositionError), 10); return 1; }; });
   await page.click("#start-hike");
   await expect(page.locator("#hike-now")).toContainText("Turn it on in your phone's settings", { timeout: 60_000 });
@@ -216,7 +210,7 @@ test("a hike ended in one tab is over in the other", async ({ page, context }) =
 });
 
 test("no hike starts on a trip that's being replaced by newer data", async ({ page, context }) => {
-  await openTrip(page); await page.click("#save-offline"); await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
+  await tripPage(page); await page.click("#save-offline"); await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
   await context.route(/basemap\.nationalmap\.gov/, () => {});  // the update's first tile never arrives
   await page.evaluate(() => {
     const { store } = (window as unknown as { backcountry: { store: { get(): { savedId: string; run: object }; set(p: object): void } } }).backcountry, s = store.get();
