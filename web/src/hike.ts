@@ -1,0 +1,88 @@
+// The one hike under way and the finished ones, kept on the phone so closing the app loses neither. Finished hikes are
+// in the exact body the server's hike log takes (PUT /api/hikes/{hike_id}), to be sent once it's connected.
+import { M_PER_MI, shortDate } from "./format";
+import type { SavedTrip } from "./offline/db";
+import { campsOf, moveCamp } from "./resplit";
+import { NO_PROGRESS, type Progress } from "./track";
+import type { Candidate } from "./types";
+
+export interface Hike { id: string; tripId: string; startedOn: string; progress: Progress; keepAwake: boolean }
+export interface HikeRecord {
+  hike_id: string; tripId: string; sent: false;
+  body: { run_id: string; candidate: number; started_on: string; finished_on: string; walked_m: number | null; day_ends_m: number[] | null };
+}
+
+const CURRENT = "backcountry.hike", FINISHED = "backcountry.hikes";
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The date on the phone's own calendar: an evening's hike must not land on tomorrow, as UTC would have it. */
+export function localDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function startHike(tripId: string, now: Date, uuid: string): Hike {
+  return { id: uuid, tripId, startedOn: localDate(now), progress: { ...NO_PROGRESS }, keepAwake: false };
+}
+
+export function finishHike(h: Hike, rec: SavedTrip, end: { startedOn: string; finishedOn: string; walkedM: number | null }, today = localDate(new Date())): HikeRecord | { error: string } {
+  if (!DATE.test(end.startedOn) || !DATE.test(end.finishedOn)) return { error: "Pick the day you started and the day you finished." };
+  if (end.finishedOn < end.startedOn) return { error: "The finish can't be before the start." };
+  if (end.startedOn > today) return { error: "The start can't be in the future." };  // the hike log refuses it too
+  if (end.finishedOn > today) return { error: "The finish can't be in the future." };
+  const length = rec.run.candidates[rec.index - 1]!.length_m, walked = end.walkedM;
+  if (walked !== null && !(walked > 0 && walked <= length + 0.05 * M_PER_MI)) {
+    return { error: `How far you got must be more than 0 and at most ${(length / M_PER_MI).toFixed(1)} miles.` };
+  }
+  const walked_m = walked === null ? null : Math.min(walked, length);  // the page shows tenths of a mile
+  const ends = rec.campsM?.filter((m) => m < (walked_m ?? length)) ?? null;
+  return { hike_id: h.id, tripId: h.tripId, sent: false,
+    body: { run_id: rec.run.run_id, candidate: rec.index, started_on: end.startedOn, finished_on: end.finishedOn, walked_m, day_ends_m: ends } };
+}
+
+const SET_OFF_M = 400, LATE_NIGHT_MS = 4 * 3_600_000;  // before 4 am it's still the night before
+
+/** The hike after a new position. Started the evening before, to have the trip saved: it begins the day they set off. */
+export function walked(h: Hike, progress: Progress, day: number | null, now: Date): Hike {
+  const setsOff = h.progress.furthestM < SET_OFF_M && progress.furthestM >= SET_OFF_M && day === 1;
+  return { ...h, progress, startedOn: setsOff ? localDate(now) : h.startedOn };
+}
+
+/** The camps that could be tonight's here, likeliest first. By the calendar, because someone who stops past the planned
+ * camp is still on that night; then by the day being walked, for a trip that runs ahead or behind. Only camps that can
+ * go here: they stay in order along the route. */
+export function campChoices(h: Hike, now: Date, c: Candidate, alongM: number, day: number): number[] {
+  const camps = campsOf(c), night = Math.round((Date.parse(localDate(new Date(now.getTime() - LATE_NIGHT_MS))) - Date.parse(h.startedOn)) / 86_400_000) + 1;
+  return [...new Set([night, day])].filter((n) => n >= 1 && n <= camps.length && "campsM" in moveCamp(camps, n, alongM, c.length_m));
+}
+
+export function hikedText(r: HikeRecord): string {
+  const a = shortDate(r.body.started_on), b = shortDate(r.body.finished_on), sameYear = r.body.started_on.slice(0, 4) === r.body.finished_on.slice(0, 4);
+  const when = a === b ? a : `${sameYear ? a.replace(/, \d{4}$/, "") : a} to ${b}`;
+  return `Hiked ${when}${r.body.walked_m === null ? "" : `, ${(r.body.walked_m / M_PER_MI).toFixed(1)} miles of it`}`;
+}
+
+const isHike = (h: unknown): h is Hike => {
+  const x = h as Hike | null;
+  return !!x && typeof x === "object" && typeof x.id === "string" && typeof x.tripId === "string" && DATE.test(x.startedOn)
+    && Number.isFinite(x.progress?.anchorM) && Number.isFinite(x.progress?.furthestM);
+};
+
+export function hikeStore(storage: Storage) {
+  const read = (key: string): unknown => { try { return JSON.parse(storage.getItem(key) ?? "null"); } catch { return null; } };
+  const write = (key: string, value: unknown): boolean => { try { storage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
+  const records = (): HikeRecord[] => {
+    const v = read(FINISHED);
+    return Array.isArray(v) ? v.filter((r) => typeof r?.hike_id === "string" && DATE.test(r.body?.started_on) && DATE.test(r.body?.finished_on)) : [];
+  };
+  return {
+    current(): Hike | null { const h = read(CURRENT); return isHike(h) ? { ...h, keepAwake: h.keepAwake === true } : null; },
+    /** False when the phone couldn't store it. */
+    setCurrent(h: Hike | null): boolean {
+      if (h) return write(CURRENT, h);
+      try { storage.removeItem(CURRENT); return true; } catch { return false; }
+    },
+    records,
+    add(r: HikeRecord): boolean { return write(FINISHED, [r, ...records().filter((x) => x.hike_id !== r.hike_id)]); },
+    remove(id: string): void { write(FINISHED, records().filter((x) => x.hike_id !== id)); },
+  };
+}

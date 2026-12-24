@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rateSaved } from "./difficulty";
 import difficultyFixture from "./fixtures/difficulty-parity.json";
 import fixture from "./fixtures/resplit-parity.json";
-import { campHereIndex, campsOf, moveCamp, resplitDays, withCamps } from "./resplit";
+import { campsOf, moveCamp, resplitDays, withCamps } from "./resplit";
 import type { Candidate, DifficultyRules, Plan } from "./types";
 
 describe("resplitDays matches the engine's split_route", () => {
@@ -85,15 +85,11 @@ describe("withCamps", () => {
   });
 });
 
-describe("moveCamp and campHereIndex", () => {
+describe("moveCamp", () => {
   it("keeps camps in order and inside the route", () => {
     expect(moveCamp([1000, 2000], 1, 1500, 3000)).toEqual({ campsM: [1500, 2000] });
     expect(moveCamp([1000, 2000], 1, 2100, 3000)).toEqual({ error: "Camp 1 has to stay between the start and Camp 2." });
     expect(moveCamp([1000, 2000], 2, 3000, 3000)).toEqual({ error: "Camp 2 has to stay between Camp 1 and the end." });
-  });
-  it("moves tonight's camp, never one behind you, and nothing on the last day", () => {
-    expect(campHereIndex(1, 2)).toBe(1); expect(campHereIndex(2, 2)).toBe(2);
-    expect(campHereIndex(3, 2)).toBeNull(); expect(campHereIndex(null, 2)).toBeNull();
   });
   it("reads the current camps", () => { expect(campsOf(candidate())).toEqual([1500]); });
 });

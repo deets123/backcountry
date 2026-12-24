@@ -1,4 +1,4 @@
-import { M_PER_MI, miles, shortDate } from "../format";
+import { M_PER_MI, miles, shortLocalDate } from "../format";
 import { megabytes } from "../offline/tiles";
 import type { SavedTrip } from "../offline/db";
 import type { State } from "../store";
@@ -29,9 +29,9 @@ export function renderSaved(s: State): string {
     const c = t.run.candidates[t.index - 1];
     return `<div class="card saved-trip"><h2>${esc(c ? tripName(t.run, c) : "Trip")}</h2>
 <div>${c ? `${(c.length_m / M_PER_MI).toFixed(1)} mi, from ` : ""}${esc(t.startName)}</div>
-<div class="note">Saved ${shortDate(t.savedAt)} · ${megabytes(t.bytes)} · ${t.complete ? "complete" : "<b>incomplete</b>"} · ${t.persisted ? "storage kept" : "may be cleared if the phone runs low on storage"}${t.campsM ? " · camps moved by you" : ""}</div>
+<div class="note">Saved ${shortLocalDate(t.savedAt)} · ${megabytes(t.bytes)} · ${t.complete ? "complete" : "<b>incomplete</b>"} · ${t.persisted ? "storage kept" : "may be cleared if the phone runs low on storage"}${t.campsM ? " · camps moved by you" : ""}</div>
 ${share(t)}
-<div class="row"><button class="primary" data-open="${esc(t.id)}">Open</button><button class="link" data-delete="${esc(t.id)}">Delete</button></div></div>`;
+<div class="row"><button class="primary" data-open="${esc(t.id)}">Open</button>${s.hike?.tripId === t.id ? `<span class="note">Hiking now</span>` : `<button class="link" data-delete="${esc(t.id)}">Delete</button>`}</div></div>`;
   }).join("");
   return `${head}<p class="note">Map tiles for saved trips: ${megabytes(total)}.</p><div class="saved-list">${cards}</div>${others}`;
 }

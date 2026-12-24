@@ -83,17 +83,9 @@ export function daysHtml(c: Candidate, day: number | null, opts: { editable: boo
     c.suggestion ? `<p class="note" id="suggestion">${esc(c.suggestion.text)}</p>` : ""}`
     : `<p class="note">Days weren't planned (no nights given). Change the settings to split this trip into days.</p>`;
   const edit = opts.editable && p?.camps.length
-    ? `<p class="note">Drag a camp marker along the route to move it, or tap Camp here at your location.</p>${
+    ? `<p class="note">Drag a camp marker along the route to move it, or use Camp here tonight during your hike.</p>${
       p.camps.some((cp) => cp.moved) ? `<button class="link" id="reset-camps">Reset camps to the planned ones</button>` : ""}` : "";
   return `${nav}<div class="days">${(picked ? [picked] : days).map((d) => dayHtml(c, d, days.length === 1, picked !== null, opts.markerM)).join("")}</div>${notes}${edit}`;
-}
-
-/** Moves the "where you are" line without redrawing the page under the user's finger. */
-export function patchDayMarkers(root: HTMLElement, c: Candidate, markerM: number | null): void {
-  for (const d of tripDays(c)) {
-    const box = root.querySelector<HTMLElement>(`section.day[data-index="${d.index}"] .day-profile`);
-    if (box) box.innerHTML = dayProfileSvg(c, d, markerM);
-  }
 }
 
 export interface DayActions { pickDay(day: number | null): void }

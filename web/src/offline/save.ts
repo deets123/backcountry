@@ -122,9 +122,10 @@ export async function saveTrip(run: Run, n: number, startName: string, onProgres
     }
     if (signal.aborted) throw cancelled();
 
+    const now = await getTrip(tripId(run, n)).catch(() => undefined);  // a camp may have moved while the map downloaded
     const persisted = await deps.persist().catch(() => false);
     const rec: SavedTrip = {
-      id: tripId(run, n), savedAt: deps.now().toISOString(), startName, run, index: n, campsM,
+      id: tripId(run, n), savedAt: deps.now().toISOString(), startName, run, index: n, campsM: now ? now.campsM : campsM,
       gpx: { whole, days }, trails, box, tiles: { cache: cacheName, total: tiles.length, saved, missingByZoom: missing, basemaps: SAVED_BASEMAPS },
       bytes, persisted, complete: problems.length === 0, problems,
     };

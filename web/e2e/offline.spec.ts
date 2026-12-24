@@ -50,14 +50,15 @@ test("save a trip, go offline, reopen it, see where I am, move a camp, delete it
     return [(p[0]![0]! + p[1]![0]!) / 2, (p[0]![1]! + p[1]![1]!) / 2];
   });
   await context.setGeolocation({ longitude: lon!, latitude: lat!, accuracy: 10 });
-  await page.click("#locate");
-  await expect(page.locator("#gps-line")).toContainText(/mile \d+\.\d of \d+\.\d · Day 1 · .* to Camp 1/);
+  await page.click("#start-hike");
+  await expect(page.locator("#hike-now")).toContainText(/mi to Camp 1.*Mile \d+\.\d of \d+\.\d/s);
+  await expect(page.locator("#hike-day")).toContainText("Day 1 of 2");
 
-  // Move tonight's camp to here; the days table and the saved record follow.
-  const before = await page.locator(".days").innerText();
-  await page.click("#camp-here");
+  // Move tonight's camp to here; the trip's days and the saved record follow.
+  await page.click("#camp-tonight");
+  await expect(page.locator("#status")).toContainText(/Camp 1 is now at mile/);
+  await page.click("#end-hike"); await page.click("#end-discard");
   await expect(page.locator("#reset-camps")).toBeVisible();
-  expect(await page.locator(".days").innerText()).not.toBe(before);
   await expect(page.locator(".note").filter({ hasText: "Camps moved by you on this phone" })).toHaveCount(1);
   await page.click("#back-compare");
   await expect(page.locator(".saved-trip")).toContainText("camps moved by you");

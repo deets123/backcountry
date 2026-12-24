@@ -1,3 +1,4 @@
+import type { SavedTrip } from "../offline/db";
 import { describe, expect, it } from "vitest";
 import type { Notice, NoticeKind, ParkNotices } from "../types";
 import { ApiError } from "../api";
@@ -71,6 +72,14 @@ describe("refreshNotices", () => {
     expect(out?.run.search.notices_pending).toBe(false);
     expect(out?.noticesNew).toEqual([noticeKey(fresh[0]!)]);
     expect(puts).toHaveLength(1);
+  });
+  it("stores the notices with the trip as it is now: a camp moved meanwhile stays, a deleted trip stays deleted", async () => {
+    const run = base([n("fee", "Entrance fee")]), before = { id: "r1-1", run, index: 1, campsM: null } as unknown as SavedTrip;
+    const puts: SavedTrip[] = [], fresh = [n("closure", "Trail closed")];
+    const deps = (now: SavedTrip | undefined) => ({ getRunNotices: async () => ({ notices: fresh, pending: false, checked_at: null }), get: async () => now, put: async (r: SavedTrip) => { puts.push(r); } });
+    await refreshNotices(run, 1, before, deps({ ...before, campsM: [1200] }));
+    expect(puts[0]!.campsM).toEqual([1200]); expect(puts[0]!.run.candidates[0]!.notices).toEqual(fresh);
+    await refreshNotices(run, 1, before, deps(undefined)); expect(puts).toHaveLength(1);
   });
   it("does nothing for a snapshot run and stores nothing for an unsaved trip", async () => {
     expect(await refreshNotices({ ...base(undefined), run_id: "partial" }, 1, null, { getRunNotices: async () => { throw new Error("not called"); } })).toBeNull();

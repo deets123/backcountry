@@ -5,7 +5,7 @@ import type { State, Store } from "./store";
 import type { Run } from "./types";
 
 type TripRef = { runId: string; n: number };
-export type Route = { page: "explore" } | { page: "results" } | { page: "saved" } | { page: "friends" }
+export type Route = { page: "explore" } | { page: "results" } | { page: "saved" } | { page: "friends" } | { page: "hike" }
   | ({ page: "trip" } & TripRef) | ({ page: "before" } & TripRef)
   | { page: "friend-trip"; owner: string; tripId: string };
 
@@ -17,7 +17,7 @@ export function parseRoute(hash: string): Route | null {
   let parts: string[];
   try { parts = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent); } catch { return null; }
   const [page, a, b, c] = parts;
-  if (parts.length === 1 && (page === "explore" || page === "results" || page === "saved" || page === "friends")) return { page };
+  if (parts.length === 1 && (page === "explore" || page === "results" || page === "saved" || page === "friends" || page === "hike")) return { page };
   if (page === "trip" && a && b && RUN_ID.test(a) && N.test(b)) {
     if (parts.length === 3) return { page: "trip", runId: a, n: Number(b) };
     if (parts.length === 4 && c === "before") return { page: "before", runId: a, n: Number(b) };
@@ -33,6 +33,7 @@ export function hashOf(r: Route): string {
 }
 
 export function routeOf(s: State): Route {
+  if (s.view === "hike") return { page: "hike" };
   if (onTrip(s.view) && s.run) return { page: s.view as "trip" | "before", runId: s.run.run_id, n: s.selected };
   if (s.view === "friend-trip" && s.friendTrip) return { page: "friend-trip", owner: s.friendTrip.owner.login, tripId: s.friendTrip.trip_id };
   if (s.view === "saved" || s.view === "friends") return { page: s.view };
@@ -47,18 +48,20 @@ export interface Nav {
   back(fallback: () => void): void;
   /** Runs a change of page that takes the place of the page shown, instead of adding one to go back to. */
   replace(change: () => void): void;
+  /** Runs a change to the page this one belongs to: back to it when it's the page before, else in this one's place. */
+  up(change: () => void): void;
   stop(): void;
 }
 
-interface Entry { depth: number; scroll: number }
+interface Entry { depth: number; scroll: number; from?: string }  // from: the address of the page before
 
 export function createNav(win: Window, store: Store, open: (r: Route) => Promise<void>, scroller: { scrollTop: number }): Nav {
   const history = win.history;
   let started = false, opening = false, replacing = false, next: { route: Route | null; scroll: number } | null = null;
-  let depth = 0, shown: Route = routeOf(store.get());
+  let silent = false, depth = 0, from: string | undefined, shown: Route = routeOf(store.get());
   const entryOf = (state: unknown): Entry | null =>
     state && typeof state === "object" && typeof (state as Entry).depth === "number" ? (state as Entry) : null;
-  const write = (how: "pushState" | "replaceState", hash: string, scroll = 0) => history[how]({ depth, scroll } satisfies Entry, "", hash);
+  const write = (how: "pushState" | "replaceState", hash: string, scroll = 0) => history[how]({ depth, scroll, from } satisfies Entry, "", hash);
 
   /** Opens an address without writing new entries; if another arrives meanwhile, the latest one wins. */
   async function go(route: Route | null, scroll: number) {
@@ -78,19 +81,21 @@ export function createNav(win: Window, store: Store, open: (r: Route) => Promise
   }
 
   const unsubscribe = store.subscribe((s) => {
-    if (!started || opening) return;
+    if (!started || opening || silent) return;
     const route = routeOf(s), hash = hashOf(route);
     if (hash === hashOf(shown)) return;
     if (replacing || route.page === shown.page) write("replaceState", hash);  // replaced, or the same page showing a newer run
     else {
       write("replaceState", hashOf(shown), scroller.scrollTop);  // where this page was, for coming back
       depth += 1;
+      from = hashOf(shown);
       write("pushState", hash);
     }
     shown = route;
   });
   const onPop = (e: PopStateEvent) => {
     const entry = entryOf(e.state);
+    from = entry?.from;
     if (entry) depth = entry.depth;
     else { depth += 1; write("replaceState", win.location.hash); }  // an address typed by hand
     void go(parseRoute(win.location.hash), entry?.scroll ?? 0);
@@ -100,13 +105,20 @@ export function createNav(win: Window, store: Store, open: (r: Route) => Promise
   return {
     async start() {
       const entry = entryOf(history.state);
-      depth = entry?.depth ?? 0;
+      depth = entry?.depth ?? 0; from = entry?.from;
       await go(parseRoute(win.location.hash), entry?.scroll ?? 0);
       if (!entry) write("replaceState", win.location.hash || hashOf(shown));
       started = true;
     },
     back(fallback) { if (depth > 0) history.back(); else fallback(); },
     replace(change) { replacing = true; try { change(); } finally { replacing = false; } },
+    up(change) {
+      silent = true;
+      try { change(); } finally { silent = false; }
+      shown = routeOf(store.get());
+      if (depth > 0 && from === hashOf(shown)) history.back();
+      else write("replaceState", hashOf(shown));
+    },
     stop() { unsubscribe(); win.removeEventListener("popstate", onPop); },
   };
 }
@@ -121,6 +133,8 @@ export interface OpenDeps {
   openFriendTrip(owner: string, tripId: string): Promise<void>;
   showExplore(): void; showResults(): void; showSaved(): Promise<void>; showFriends(): Promise<void>;
   inBeta(): Promise<boolean>;
+  /** Opens the hike under way from the phone's copy of its trip; false when there is none. */
+  resumeHike(): Promise<boolean>;
   /** Asks for the open trip's park notices again: the asking stops when the trip is left. */
   refreshNotices(): void;
 }
@@ -132,6 +146,13 @@ export async function openRoute(r: Route, d: OpenDeps): Promise<void> {
   if (r.page === "explore") return d.showExplore();
   if (r.page === "results") return d.results() ? d.showResults() : d.showExplore();
   if (r.page === "saved") return d.showSaved();
+  if (r.page === "hike") { 
+    if (await d.resumeHike()) return;
+    const { error } = store.get();
+    d.showExplore();
+    if (error) store.set({ error });  // why it didn't open
+    return;
+  }
   if (r.page === "friends" || r.page === "friend-trip") {
     if (!(await d.inBeta())) return d.showExplore();
     if (r.page === "friends") return d.showFriends();

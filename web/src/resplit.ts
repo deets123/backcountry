@@ -111,8 +111,3 @@ export function moveCamp(current: number[], index: number, alongM: number, endM:
   out[index - 1] = alongM;
   return { campsM: out };
 }
-
-/** "Camp here" moves tonight's camp: the end of the day you're on. None on the last day. */
-export function campHereIndex(day: number | null, nights: number): number | null {
-  return day !== null && day >= 1 && day <= nights ? day : null;
-}

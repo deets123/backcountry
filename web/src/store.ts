@@ -1,13 +1,16 @@
 import { DEFAULT_FORM, type FormState } from "./request";
 import type { ChatMessage, Destination, Finish, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, ParkNotices, RecentArea, Region, Run, SearchResult, Trailhead } from "./types";
-import type { Fix, Where } from "./gps";
+import type { Fix } from "./gps";
+import type { Hike, HikeRecord } from "./hike";
+import type { Track } from "./track";
+import type { Awake } from "./wakelock";
 import type { SavedTrip } from "./offline/db";
 import type { SaveProgress } from "./offline/save";
 import type { TripUpdate } from "./panels/update";
 
-export type View = "plan" | "compare" | "trip" | "before" | "saved" | "friends" | "friend-trip";
+export type View = "plan" | "compare" | "trip" | "before" | "hike" | "saved" | "friends" | "friend-trip";
 export type Basemap = "topo" | "satellite";
-export type Gps = { mode: "off" } | { mode: "waiting" } | { mode: "on"; fix: Fix; where: Where | null } | { mode: "error"; message: string };
+export type Gps = { mode: "off" } | { mode: "waiting" } | { mode: "on"; fix: Fix; track: Track; at: number } | { mode: "error"; message: string };
 
 export interface State {
   regions: Region[]; region: string | null; trailheads: Trailhead[]; form: FormState; run: Run | null; selected: number;
@@ -44,6 +47,9 @@ export interface State {
   friendTrip: FriendTripView | null;
   /** The day picked on the trip page; null shows them all. */
   day: number | null;
+  /** The hike under way (hike.ts), finished ones not sent yet, and the hike page's own state. */
+  hike: Hike | null; hikes: HikeRecord[];
+  awake: Awake; following: boolean; ending: boolean;
 }
 
 export const INITIAL: State = {
@@ -53,7 +59,7 @@ export const INITIAL: State = {
   chat: [], chatBusy: false, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
   destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
-  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null,
+  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], awake: "off", following: true, ending: false,
 };
 
 type Listener = (next: State, prev: State) => void;
