@@ -1414,7 +1414,9 @@ its run was silently ignored.
 edit to an existing hike then got a misleading 400: reads now refuse it too, with a plain 503 ("Your hike log can't be
 read right now. Nothing was changed."), which a phone retries. Moved-camp climbing was off by up to 24 ft because the
 copy was thinned to 240 points: the whole profile is kept now, and rounding elevations to 2 decimals was itself enough
-to move the climbing by a foot, so they keep 3.
+to move the climbing by a foot, so they keep 3. Second review notes, both fixed: the list was slower near the limit (2–3 s at 999 hikes) because each
+card's strip converted the elevations again for every point, now once (17 times faster); a backpacking trip stopped on
+day 1 was rated on the day-hike scale, now its own scale (all of it in one day is still a day hike).
 
 **Known to be wrong or open (deferred minors).**
 - A record of the wrong shape in the file makes that person's list a 500 (only if the file is edited by hand).

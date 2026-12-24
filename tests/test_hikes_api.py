@@ -34,7 +34,7 @@ def ramp_candidate(index=1, level="hard", known=True):
             "profile": {"d_m": d, "z_m": z}, "plan": {"nights": 2, "days": days}}
 
 
-def rated(cand, spans):
+def rated(cand, spans, scale=None):
     """The engine's level for these days of a candidate (its own rules, as for camps moved on a saved trip)."""
     import numpy as np
 
@@ -43,7 +43,7 @@ def rated(cand, spans):
 
     d, z = cand["profile"]["d_m"], cand["profile"]["z_m"]
     g = cumulative_gain_loss(smooth(np.array(z, dtype=float)))[0] * FT_PER_M
-    scale = "day_hike" if len(spans) == 1 else "backpacking"
+    scale = scale or ("day_hike" if len(spans) == 1 else "backpacking")
     return trip_level([rate_stretch(d, z, cand.get("terrain") or [], a, b,
                                     float(np.interp(b, d, g) - np.interp(a, d, g)), scale) for a, b in spans])
 
@@ -372,3 +372,12 @@ def test_an_unknown_climb_has_no_level_when_changed(app, client):
     run = save_run(app, candidates=[ramp_candidate(known=False)])
     assert put(client, new_id(), body(run, walked_m=12000.0)).json()["level"] is None
     assert put(client, new_id(), body(run, day_ends_m=[12000.0])).json()["level"] is None
+
+
+def test_a_backpacking_trip_stopped_on_day_1_stays_on_the_backpacking_scale(app, client):
+    """Second review of PR 21: one day walked with a full pack is still a backpacking day."""
+    h = put(client, new_id(), body(save_run(app), walked_m=6000.0)).json()
+    assert h["level"] == rated(ramp_candidate(), [(0, 6000)], "backpacking") == "moderate"
+    assert rated(ramp_candidate(), [(0, 6000)], "day_hike") == "easy"  # the day-hike scale would have said easy
+    day = put(client, new_id(), body(save_run(app), day_ends_m=[])).json()  # all of it as one day, no camp
+    assert day["level"] == rated(ramp_candidate(), [(0, 30000)], "day_hike")

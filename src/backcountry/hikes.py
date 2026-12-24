@@ -151,7 +151,8 @@ def answer(hike_id: str, rec: dict, available: bool) -> dict:
         level, gain = snap["level"], snap["gain_ft"]
     else:
         gain = snap["gain_ft"] if walked is None else climb(0.0, end)
-        scale = "day_hike" if len(days) == 1 else "backpacking"
+        # all of it in one day (no camps): rated as the engine rates a trip with no nights; stopped early: the trip's scale
+        scale = "day_hike" if (len(days) == 1 and (ends is not None or not snap["days"])) else "backpacking"
         level = None if g is None else trip_level(
             [rate_stretch(d, z, snap.get("terrain") or [], a, b, gain_ft, scale) for a, b, _, gain_ft in days])
     profiles = card_profile({"d_m": d, "z_m": z} if d else None, [(a, b) for a, b, _, _ in days])
