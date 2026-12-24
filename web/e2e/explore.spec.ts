@@ -28,6 +28,11 @@ test("a first visit asks where and what, then shows trips; one opens, and Back r
   await page.click("#back-compare"); await expect(page).toHaveURL(/#\/explore$/); await expect(cards(page)).toHaveCount(4); expect(Math.abs((await top(page)) - at)).toBeLessThan(3);
 });
 
+test("a trip opened after coming back to the app has its area's trails on the map, and nobody is moved when they come", async ({ page }) => {
+  await dayHikes(page); await page.goto("about:blank"); await page.goto("/"); await expect(cards(page)).toHaveCount(4); const loaded = () => page.evaluate(() => (window as unknown as { backcountry: { store: { get(): { trailheads: unknown[] } } } }).backcountry.store.get().trailheads.length);
+  expect(await loaded()).toBe(0); await cards(page).first().locator(".card-open").click(); await expect.poll(loaded).toBeGreaterThan(0); await expect(page).toHaveURL(/#\/trip\//); await expect(page.locator(".facts")).toBeVisible();
+});
+
 test("page 2, Back to page 1, and a reload each keep their place without a new search", async ({ page }) => {
   await dayHikes(page); let started = 0; page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/feeds")) started++; });
   const first = await ids(page); await page.click(".pager >> text=Next page"); await expect(page).toHaveURL(/#\/explore\/2$/); await expect(cards(page).first()).toBeVisible(); expect(await top(page)).toBe(0);

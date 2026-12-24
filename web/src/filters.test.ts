@@ -59,7 +59,7 @@ describe("the filter to drop", () => {
     const all = f({ mustVisit: ["A"], levels: ["strenuous"], campsAtSites: true, type: "loop", maxGain: 1500, noRoads: true, avoidPermit: true, avoid: ["B"] }), seen: string[] = [];
     let now = all;
     for (let d = filterToDrop(now); d; d = filterToDrop(now)) { seen.push(d.label); now = d.next; }
-    expect(seen).toEqual(["A", "Strenuous", "Mapped campsites only", "Loop", "Up to 1,500 ft of climbing a day", "No roads", "No permit trails", "B"]);
+    expect(seen).toEqual(["A", "Strenuous", "Loop", "No roads", "Mapped campsites only", "Up to 1,500 ft of climbing a day", "B", "No permit trails"]);
     expect(now).toEqual(f());
     expect(filterToDrop(f({ levels: ["easy", "hard"] }))!.label).toBe("Easy, Hard");
   });

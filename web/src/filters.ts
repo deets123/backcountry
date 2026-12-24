@@ -71,16 +71,17 @@ export function shownMisses(misses: string[], f: Filters): string[] {
   return misses.filter((m) => !(/^(Day \d+ is|It's) /.test(m) && m.endsWith(ours)));
 }
 
-/** The one filter to try without when little or nothing fits: those that usually rule out the most trips come first. */
+/** The one filter to try without when little or nothing fits: those that rule out the most trips come first, as counted
+ * one at a time on real searches of Dolly Sods and Zion (PROGRESS.md, milestone 4). */
 export function filterToDrop(f: Filters): { label: string; next: Filters } | null {
   if (f.mustVisit.length) return { label: f.mustVisit.join(", "), next: { ...f, mustVisit: [] } };
   if (f.levels.length) return { label: levelNames(f).join(", "), next: { ...f, levels: [] } };
-  if (camping(f) && f.campsAtSites) return { label: "Mapped campsites only", next: { ...f, campsAtSites: false } };
   if (f.type !== "any") return { label: typeName(f.type), next: { ...f, type: "any" } };
-  if (f.maxGain !== null) return { label: gainText(f.maxGain), next: { ...f, maxGain: null } };
   if (f.noRoads) return { label: "No roads", next: { ...f, noRoads: false } };
-  if (f.avoidPermit) return { label: "No permit trails", next: { ...f, avoidPermit: false } };
+  if (camping(f) && f.campsAtSites) return { label: "Mapped campsites only", next: { ...f, campsAtSites: false } };
+  if (f.maxGain !== null) return { label: gainText(f.maxGain), next: { ...f, maxGain: null } };
   if (f.avoid.length) return { label: f.avoid.join(", "), next: { ...f, avoid: [] } };
+  if (f.avoidPermit) return { label: "No permit trails", next: { ...f, avoidPermit: false } };
   return null;
 }
 

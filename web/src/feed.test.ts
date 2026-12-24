@@ -64,6 +64,10 @@ describe("asking for news", () => {
     await t.feed.start("d", "D", req); t.d.getPage.mockImplementation(gone as never); t.feed.watch(true); for (let i = 0; i < 5; i++) await t.tick();
     expect(t.d.getPage).toHaveBeenCalledTimes(1); expect(t.d.startFeed).toHaveBeenCalledTimes(1); expect(t.f()).toMatchObject({ phase: "lost", problem: LOST });
   });
+  it("a search that failed on the server stops, says why, keeps its trips, and can be started again", async () => {
+    t.d.startFeed.mockResolvedValueOnce(feedPage({ trips: trips(2) })); await t.feed.start("d", "D", req); t.d.getPage.mockResolvedValueOnce(feedPage({ status: "failed", more: "no", message: "Couldn't search this area. Try again.", trips: trips(2) })); t.feed.watch(true); await t.tick(); await t.tick();
+    expect(t.f()).toMatchObject({ phase: "failed", problem: "Couldn't search this area. Try again." }); expect(ids()).toHaveLength(2); expect(t.d.getPage).toHaveBeenCalledTimes(1);
+  });
   it("an answer for a search they have since changed is dropped", async () => {
     await t.feed.start("d", "D", req); const slow = later<ReturnType<typeof feedPage>>(); t.d.getPage.mockReturnValueOnce(slow.p); t.feed.watch(true); await t.tick();
     t.d.startFeed.mockResolvedValueOnce(feedPage({ feed_id: "n2" })); await t.feed.start("z", "Z", day); slow.fail(new ApiError("gone", 404)); await settle(); expect(t.f()).toMatchObject({ id: "n2", phase: "live" });

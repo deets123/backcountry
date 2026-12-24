@@ -37,7 +37,6 @@ function state(s: State): string {
   if (f.phase === "lost") return say(f.problem ?? "", again);
   if (f.problem) return say(f.problem);
   if (!p) return say("Looking for trips.");
-  if (p.status === "failed") return `<p class="status error">${esc(p.message ?? "The search stopped.")}</p>${again}${change}`;
   if (p.status === "searching") return say(`Looking for trips. Searched ${p.starts.searched.toLocaleString("en-US")} of ${starts(p.starts.total)}.`);
   if (p.more !== "no") return "";
   const drop = filterToDrop(a.filters), nothing = !p.trips.length && f.page === 1;
@@ -48,7 +47,7 @@ function state(s: State): string {
 function pager(f: Feed | null): string {
   const p = page(f);
   if (!f || !p) return "";
-  const read = Object.keys(f.pages).map(Number), last = f.phase === "lost" ? Math.max(...read) : Math.max(f.page, ...read, ...Object.values(f.pages).map((x) => x.pages_ready));
+  const read = Object.keys(f.pages).map(Number), last = f.phase !== "live" ? Math.max(...read) : Math.max(f.page, ...read, ...Object.values(f.pages).map((x) => x.pages_ready));
   const next = f.phase === "live" && (p.more === "yes" || (p.more === "maybe" && p.trips.length >= PAGE));
   if (last < 2 && !next) return "";
   return `<nav class="pager" aria-label="Pages">${Array.from({ length: last }, (_, i) => i + 1).map((n) =>

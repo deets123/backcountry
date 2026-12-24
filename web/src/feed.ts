@@ -49,7 +49,7 @@ export function createFeed(d: FeedDeps) {
       return x && typeof x.id === "string" && typeof x.key === "string" && Number.isInteger(x.page) && x.page > 0 && x.opened && typeof x.opened === "object" ? x : null;
     } catch { return null; }
   };
-  const take = (page: number, p: FeedPage) => patch({ phase: "live", problem: null, pages: { ...d.get()!.pages, [page]: merge(d.get()!.pages[page], p) } });
+  const take = (page: number, p: FeedPage) => patch({ phase: p.status === "failed" ? "failed" : "live", problem: p.status === "failed" ? p.message ?? "The search stopped." : null, pages: { ...d.get()!.pages, [page]: merge(d.get()!.pages[page], p) } });
 
   async function start(region: string, regionName: string, req: FeedRequest): Promise<void> {
     const mine = ++turn;

@@ -1573,3 +1573,49 @@ Only the web app changed.
 - Not tried on a real phone, the on-screen keyboard above all.
 - A card says nothing about days when no nights were given: day hikes and unplanned days are stored alike.
 - Conversations last until the app is closed.
+
+## Redesign milestone 4: Search, Explore and the planner (2026-12-24; branch `search-feed`)
+
+Design: `docs/superpowers/specs/2026-12-23-redesign-design.md`. Plan: `docs/superpowers/plans/2026-12-24-redesign-m4-search-explore-planner.md`.
+Only the web app changed. It uses the real feed from piece 1, not sample answers.
+
+**Built**
+- **Search** (`#/search`): where, then day hike or backpacking, nights, miles, difficulty, shape, and more filters. Trails to include or
+  avoid are picked by name from the ones the area has. A first visit starts here.
+- **Explore** (`#/explore`, `#/explore/2`): the feed as large cards, ten to a page: aerial map with each day in its color, elevation, facts,
+  Save. New trips go below and nothing moves. A reload, Back, and opening the app again keep the same list and place.
+- **Plan from a trailhead** (`#/plan`): the exact planner, with everything it had. Its results are the same cards, opened with one tap.
+- The app reconnects by itself when the phone's signal returns. Before, it stayed offline until it was opened again.
+
+**Measured** (laptop, copies of real data, beta off)
+- Opening 18 feed trips in Dolly Sods: name, miles, climbing, difficulty and days all match the card, and every line point is on its route.
+- Ten cards load about 100 tiles, 0.7 MB.
+- Zion day hikes through the app: first cards at 12 s, ten at 35 s, with other searches running on the laptop.
+- @@SHEN@@
+- Trips per start with one filter on (day hikes of 5 to 10 mi; without any, 2.0 in both): the order "Search without…" offers them in.
+
+| Filter | Dolly Sods | Zion |
+|---|---|---|
+| A trail to include | 0.96 (its longest trail) | 0 |
+| Difficulty: easy / hard | 0 / 0.44 | 0.33 / 0.33 |
+| Shape: loop | 0.84 | 0.71 |
+| No roads | 1.60 | 0.63 |
+| Mapped campsites only (backpacking) | no change | not counted |
+| Climbing up to 1,500 ft | 2.00 | 2.00 |
+| A trail to avoid | 1.92 | not counted |
+| No permit trails | 2.53 | 2.00 |
+
+**My calls, easy to change**
+- Under 6 miles a day searches 2 to 6, over 11 searches 11 to 18; day hikes 1 to 5 and 10 to 20. A miss against an end nobody picked isn't shown.
+- When a list has ended (an hour unread, or a search on another device), it says so and waits for "Search again". Two devices that
+  restarted by themselves would end each other's for ever.
+- The chips on Explore open Search instead of switching on and off, because each change is a new search.
+
+**Found while building**
+- The planner said a start can be tapped anywhere on a trail. The engine takes points within 650 ft of a junction only; the page now says that.
+
+**Known gaps**
+- Not tried on a real phone.
+- A trip saved from an earlier search shows as not saved when a new search finds it again: the server gives it a new id.
+- The planner takes one difficulty, so a search for several carries none over, and it says so.
+- Names from the server can hold a road crossing ("Lot | Trail @ Road"); the phone cuts it. Better fixed in the feed.

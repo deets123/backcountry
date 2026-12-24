@@ -1126,7 +1126,10 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (s.view === "explore" && prev.view === "explore" && s.feed?.page !== prev.feed?.page) panel.scrollTop = 0;  // another page starts at its top
     }
     if (prev.view === "plan" && s.view !== "plan" && s.planNote) store.set({ planNote: null });  // read there
-    if (s.view !== prev.view || s.offline !== prev.offline) { watchFeed(); if (usesArea(s.view)) needArea(); }
+    if (s.view !== prev.view || s.offline !== prev.offline) {
+      watchFeed();
+      if (usesArea(s.view) || (s.view === "trip" && !s.savedId && s.run?.region === s.region)) needArea();  // a trip's map shows the trails around it
+    }
     if (s.finishes !== prev.finishes && s.view === "plan" && !(changed.length || formChanged)) patchFinishes(panel, s);  // in place
     if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);
     if (s.day !== prev.day && s.view !== "hike") map?.setDay(s.day);
