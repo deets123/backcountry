@@ -1544,8 +1544,24 @@ tried again after an hour. Areas without a state (hand-made regions) search with
 Re-checked on the trial's saved pages: of 96 quotes the three models kept, only 2 more are dropped, both with the wrong
 kind; all 6 misleading items from the first run are still dropped.
 
+**PR #24 review (Codex and a second Claude reviewer).** All 13 comments addressed, each with a test:
+- Trail names match whole ("Rocky Ridge Trail" is never "Ridge Trail"; only a leading verb like "Hike" may be left
+  out); plural "Trails", "A and B Trails" and "Trailhead" are checked too (trailhead names are on the area's map list).
+- Another area sharing one word is still another area ("Great Smoky Mountains" isn't "Great Basin").
+- Every item of a list counts, however spaced out or long; a list item must make a real statement ("is prohibited",
+  "must", "may not", "$6", "No permits will be issued"), not just contain a weak word ("not", "may").
+- A quote never ends at "5 p.m." or "Fri."; the page cap never cuts inside a sentence.
+- Quotes held back because the map wasn't loaded are shown once it loads, without a new search.
+- Pages fetched for a check the model couldn't finish are used again for a day, so a model that is off doesn't spend
+  the month's searches; one bad model answer keeps the others ("Some pages couldn't be read.").
+- The month just ended in UTC still counts on its last US evening; "2027-01\n" and other digits are refused.
+Re-checked on the trial's saved pages: of 96 good quotes only the 2 with the wrong kind are dropped; every misleading
+item from the first run is still dropped.
+
 **Known to be wrong or open.**
-- Areas whose map isn't loaded lose any quote that names a trail (Baxter lost its Hunt Trail line).
+- Areas whose map isn't loaded hold back any quote that names a trail until the map loads.
+- Forest-wide notices are dropped ("Permits are required in the White Mountain National Forest." for Pemigewasset): the
+  area data doesn't say which forest an area sits in.
 - Deferred minors: a rare race can run one check twice (2 extra searches); a hand-damaged cache file answers 500.
 - Creeks and roads aren't checked against the map (the area data holds trails, not every stream).
 - "Permits are required for ALL visitors." (Alpine Lakes) is true in season; read alone in December it can overstate.

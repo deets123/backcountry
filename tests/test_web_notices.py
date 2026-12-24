@@ -382,7 +382,8 @@ def test_the_apps_trail_names_come_from_the_areas_own_map(settings, grid):
     loaded = app.state.regions.get("dolly_sods")
     names = svc.trail_names("dolly_sods")
     edge = {d["name"].lower() for *_, d in loaded.tg.graph.edges(data=True) if d.get("name")}
-    assert names == edge and names
+    heads = {t["name"].lower() for t in loaded.trailheads() if t.get("name")}
+    assert names == edge | heads and edge <= names
 
 
 @pytest.mark.parametrize("kind, quote, kept", [
@@ -505,3 +506,135 @@ def test_a_sentence_under_a_heading_that_says_it_alone_is_kept():
     ps = pages([{"url": FS, "title": "t", "raw_content": text}], [])
     assert check({"page": 1, "kind": "fee", "quote": "The fee is $6 per person per day for day hiking."}, ps)[0]
     assert check({"page": 1, "kind": "rule", "quote": "Northbound hikers may camp at The Birches."}, ps)[0]
+
+
+# --- PR 24 review fixes (Codex and a second Claude reviewer) ------------------------------------------------
+
+
+def _one(text, quote, kind="rule", trails=None, area=None):
+    ps = pages([{"url": FS, "title": "t", "raw_content": text}], [])
+    return check({"page": 1, "kind": kind, "quote": quote}, ps, trails, area)
+
+
+def test_a_trail_name_is_matched_whole_not_by_its_last_word():
+    """Codex: "Rocky Ridge Trail" was kept when the map had only "Ridge Trail"."""
+    text = "Rocky Ridge Trail is closed. Hike Ridge Trail with care."
+    assert _one(text, "Rocky Ridge Trail is closed.", "closure", {"ridge trail"})[0] is None
+    assert _one(text, "Hike Ridge Trail with care.", "rule", {"ridge trail"})[0] is not None  # a leading verb
+
+
+def test_another_area_sharing_one_word_is_still_another_area():
+    """Codex: Great Smoky Mountains National Park was kept for Great Basin National Park."""
+    text = "The Great Smoky Mountains National Park is closed. Great Basin National Park is closed at night."
+    assert _one(text, "The Great Smoky Mountains National Park is closed.", "closure", set(),
+                "Great Basin National Park")[0] is None
+    assert _one(text, "Great Basin National Park is closed at night.", "closure", set(),
+                "Great Basin National Park")[0] is not None
+
+
+def test_later_items_of_a_spaced_out_or_long_list_are_list_items():
+    spaced = "The following are prohibited:\n\nCamping within 300 feet of the road.\n\nBuilding or using a campfire.\n"
+    assert _one(spaced, "Building or using a campfire.") == (None, "list item that doesn't say it on its own")
+    long = "The following are prohibited:\n" + "".join(f"Doing thing number {i} here.\n" for i in range(25))
+    assert _one(long, "Doing thing number 19 here.") == (None, "list item that doesn't say it on its own")
+
+
+@pytest.mark.parametrize("quote", ["Camping in groups of up to 10 in areas not posted as closed.",
+                                   "Camping at sites that may be reserved.", "Parking in a permitted space overnight."])
+def test_a_weak_word_doesnt_let_a_list_item_through(quote):
+    text = f"The following are prohibited:\n{quote}\nDogs must be leashed.\n"
+    assert _one(text, quote) == (None, "list item that doesn't say it on its own")
+    assert _one(text, "Dogs must be leashed.")[0] is not None
+
+
+@pytest.mark.parametrize("quote", ["Blue Bend and Otter Creek Trails are closed.", "Blue Bend Trailhead is closed."])
+def test_plural_trails_and_trailheads_are_checked_too(quote):
+    assert _one(quote, quote, "closure", {"red creek trail"}) == (None, "names a trail that isn't in this area")
+    assert _one(quote, quote, "closure", None)[0] is None  # no map: can't confirm
+
+
+def test_red_creek_and_rocky_ridge_trails_are_kept_when_both_are_on_the_map():
+    q = "Red Creek and Rocky Ridge Trails are closed."
+    assert _one(q, q, "closure", {"red creek trail", "rocky ridge trail"})[0] is not None
+
+
+@pytest.mark.parametrize("quote", ["The gate is closed at 5 p.m.", "The road is closed until Fri."])
+def test_a_quote_never_ends_at_a_time_or_a_weekday(quote):
+    text = "The gate is closed at 5 p.m. Friday through Sunday only. The road is closed until Fri. Dec 4."
+    assert _one(text, quote, "closure") == (None, "not a whole sentence")
+
+
+def test_the_page_cap_never_cuts_inside_a_sentence():
+    from backcountry.web_notices import MAX_PAGE_CHARS
+
+    lead = MAX_PAGE_CHARS - len("The fee is $7.")
+    text = ("A. " * (lead // 3)).ljust(lead) + "The fee is $7.50 per person per night."  # the cap lands after "$7."
+    assert text[:MAX_PAGE_CHARS].endswith("The fee is $7.")
+    ps = pages([{"url": FS, "title": "t", "raw_content": text}], [])
+    assert not ps[0]["text"].endswith("$7.") and len(ps[0]["text"]) <= MAX_PAGE_CHARS
+    assert check({"page": 1, "kind": "fee", "quote": "The fee is $7."}, ps)[0] is None
+
+
+def test_quotes_held_for_the_map_are_shown_once_it_loads_without_a_new_search(settings):
+    official = [{"url": FS, "title": "Dolly Sods alerts", "raw_content": ALERTS, "published_date": None}]
+    answer = {"items": [{"page": 1, "kind": "closure", "quote": "Red Creek Trail is closed at the Left Fork crossing."},
+                        {"page": 1, "kind": "rule",
+                         "quote": "Prohibits the use of saddle, pack or draft animals on Blue Bend Trail."}]}
+    search = FakeSearch(official, [])
+    c, svc, _ = make(settings, search=search, answers=[answer] * 5)
+    names = [None]
+    svc.trail_names = lambda region_id: names[0]
+    assert get(c)["items"] == []  # the map isn't loaded: held back, not shown
+    names[0] = {"red creek trail"}  # the area's map loads
+    later = get(c)
+    assert [i["quote"] for i in later["items"]] == ["Red Creek Trail is closed at the Left Fork crossing."]
+    assert len(search.queries) == 2  # no new search
+
+
+def test_searches_arent_spent_again_while_the_model_is_off(settings):
+    clock = Clock()
+    search = FakeSearch()
+    c, svc, model = make(settings, search=search, clock=clock, answers=[ModelUnavailable("off")] * 3 + [good_answer()])
+    assert get(c)["status"] == "failed"
+    for _ in range(2):
+        clock.t += 3601
+        get(c)
+    assert len(search.queries) == 2  # the pages fetched first are used again
+    clock.t += 3601
+    assert get(c)["status"] == "ready" and len(search.queries) == 2
+
+
+def test_one_bad_answer_keeps_the_good_ones(settings):
+    from backcountry.chat.models import ModelBadOutput
+
+    big = PAGE + " " + "Filler text goes here. " * 450  # makes two model calls
+    official = [{"url": FS, "title": "a", "raw_content": big, "published_date": None},
+                {"url": "https://www.nps.gov/x", "title": "b", "raw_content": "Dogs must be leashed. " * 300,
+                 "published_date": None}]
+    first = {"items": [{"page": 1, "kind": "rule", "quote": "Groups over 10 persons are prohibited in the Wilderness."}]}
+    c, _, _ = make(settings, search=FakeSearch(official, []), answers=[first, ModelBadOutput("junk")])
+    body = get(c)
+    assert body["status"] == "ready" and len(body["items"]) == 1 and "couldn't be read" in body["message"]
+
+
+def test_the_month_just_ended_in_utc_is_still_this_month_for_a_day(settings):
+    clock = Clock(1_798_761_600.0 + 3600)  # 2027-01-01 01:00 UTC: still Dec 31 evening in the US
+    c, svc, _ = make(settings, clock=clock)
+    assert svc.month_ok("2026-12") and svc.month_ok("2027-01")
+    clock.t += 2 * 86400
+    assert not svc.month_ok("2026-12")
+
+
+@pytest.mark.parametrize("bad", ["2027-01\n", "２０２７-01", "2027-1"])
+def test_odd_spellings_of_a_month_are_refused(settings, bad):
+    c, svc, _ = make(settings)
+    assert not svc.month_ok(bad)
+
+
+@pytest.mark.parametrize("quote", ["Scheduled trail maintenance will be taking place in April 19-22, 2027. No permits "
+                                   "will be issued for these dates.",
+                                   "April 19-22, 2027 there will be scheduled maintenance. No permits issued for these "
+                                   "dates."])
+def test_no_permits_issued_says_it_on_its_own(quote):
+    """Found re-checking the real Zion page: a closure under a heading was dropped."""
+    assert _one(f"Angels Landing\n{quote}\n", quote, "closure")[0] is not None

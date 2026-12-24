@@ -222,7 +222,8 @@ def _web_notices(settings, app):
         loaded = app.state.regions.loaded(region_id)
         if loaded is None:
             return None
-        return {d["name"].lower() for *_, d in loaded.tg.graph.edges(data=True) if d.get("name")}
+        names = {d["name"].lower() for *_, d in loaded.tg.graph.edges(data=True) if d.get("name")}
+        return names | {t["name"].lower() for t in loaded.trailheads() if t.get("name")}  # "X Trailhead" too
 
     search = Tavily(settings.search_key, OFFICIAL_SITES) if settings.search_key else None
     svc = WebNotices(settings.web_notices_dir, settings.search_key, search, model, thread=settings.area_thread,
