@@ -83,6 +83,14 @@ _POINTS_AWAY = re.compile(r"\b(the following|below|listed here)\b", re.I)
 _TO_A_MODEL = re.compile(r"\b(ignore (all |your |any |previous |the )*(instructions|rules)|instructions?|prompt|"
                          r"assistant|language model|chatbot|you are now|system:)", re.I)
 _LIST_MARK = re.compile(r"^\s*(\d+\\?\.|[a-z]\)|[•*\-–])\s*$")
+# a quote's own words must fit its kind, so a wrong kind can't set the wrong flag ("rule" fits anything said there)
+_FITS = {"fee": re.compile(r"\$|\b(fees?|cost\w*|price\w*|charge\w*|pay\w*|free|dollars?)\b", re.I),
+         "closure": re.compile(r"\b(clos\w*|gated?|shut\w*|reopen\w*|suspend\w*|not (be )?issued|no permits will be "
+                               r"issued|unavailable|not open)\b", re.I),
+         "permit": re.compile(r"\b(permits?|tickets?|pass(es)?|reservations?|reserve\w*|lottery|licen[cs]es?|"
+                              r"register\w*|registration)\b", re.I)}
+# "<Name> Trail": the name must be on this area's own map (an official page can carry another place's notice)
+_TRAIL = re.compile(r"((?:[A-Z0-9][\w'’.&-]*\s+){1,5})Trail\b")
 _LEADING_MARK = re.compile(r"^(\d{1,2}\\?\.|\(?[a-z]\)|[•*\-–])\s+")
 
 
@@ -173,8 +181,24 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-def check(item, ps: list[dict]) -> tuple[dict | None, str]:
-    """Code's check of one quote the model pointed at: (the item to show, "kept") or (None, why it was dropped)."""
+def named_trails(quote: str) -> list[list[str]]:
+    """The trails a quote names ("Blue Bend Trail"), each as the capitalised words before "Trail"."""
+    return [m.group(1).split() for m in _TRAIL.finditer(quote)]
+
+
+def _on_map(words: list[str], trails: set[str]) -> bool:
+    """A named trail is on the map when its name, or its last words (at least two, or the one word it has), is part
+    of a trail name there: "Hike Rocky Ridge Trail" names Rocky Ridge."""
+    for start in range(0, max(1, len(words) - 1)):
+        base = " ".join(words[start:]).lower()
+        if any(base in t for t in trails):
+            return True
+    return False
+
+
+def check(item, ps: list[dict], trails: set[str] | None = None) -> tuple[dict | None, str]:
+    """Code's check of one quote the model pointed at: (the item to show, "kept") or (None, why it was dropped).
+    `trails`: the area's trail names from its own map (lowercase), or None when the map isn't loaded."""
     if not isinstance(item, dict):
         return None, "not an item"
     n, kind = item.get("page"), item.get("kind")
@@ -206,10 +230,17 @@ def check(item, ps: list[dict]) -> tuple[dict | None, str]:
         return None, "points at text it doesn't quote"
     if _TO_A_MODEL.search(quote):
         return None, "addressed to a model"
+    if kind in _FITS and not _FITS[kind].search(quote):
+        return None, "its words don't fit its kind"
     line = lead[lead.rfind("\n") + 1:]
     in_list = bool(numbered) or bool(_LIST_MARK.match(line)) or lead.rstrip().endswith(":")
     if in_list and not _SAYS_IT.search(quote):
         return None, "list item that doesn't say it on its own"
+    named = named_trails(quote)
+    if named and trails is None:
+        return None, "names a trail this area's map can't confirm"
+    if any(not _on_map(words, trails) for words in named):
+        return None, "names a trail that isn't in this area"
     return {"kind": kind, "quote": quote, "title": page["title"], "site": page["site"], "url": page["url"],
             "source": page["source"], "page_date": page["page_date"]}, "kept"
 
@@ -252,6 +283,7 @@ class WebNotices:
         self.key, self.search, self.model, self.clock = key, search, model, clock
         self.thread, self.chat_busy, self._start = thread, chat_busy, start
         self._sleep = time.sleep
+        self.trail_names = lambda region_id: None  # the area's trail names from its loaded map (the app sets it)
         self._lock = threading.Lock()
         self._memory: dict[str, dict] = {}
         self._queued: set[tuple[str, str]] = set()
@@ -374,7 +406,7 @@ class WebNotices:
         doc = self._load(cache) or {}
         now = self.clock()
         try:
-            items = self._find(name, state, month)
+            items = self._find(region_id, name, state, month)
         except _Stop as e:
             self._store(cache, doc | {"tried_ts": now, "error": str(e)})
             return
@@ -385,7 +417,7 @@ class WebNotices:
             return
         self._store(cache, {"tried_ts": now, "error": None, "good": {"checked_at": _iso(now), "items": items}})
 
-    def _find(self, name: str, state: str | None, month: str) -> list[dict]:
+    def _find(self, region_id: str, name: str, state: str | None, month: str) -> list[dict]:
         with self._lock:
             credits = self._credits()
             if credits["used"] + SEARCHES_PER_CHECK > MAX_CREDITS:
@@ -399,6 +431,7 @@ class WebNotices:
             raise _Stop(f"{e} The last answer is kept.") from None
         where = ", ".join(x for x in (name, state) if x)
         kept: list[dict] = []
+        trails = self.trail_names(region_id)
         for group in chunks(ps):
             while self.chat_busy():  # the chat shares the local model, and it goes first
                 self._sleep(WAIT_S)
@@ -412,7 +445,7 @@ class WebNotices:
             except ModelError:
                 raise _Stop("The local model's answer couldn't be used. The last answer is kept.")
             for item in (answer.get("items") or [])[:MAX_ITEMS * 2] if isinstance(answer, dict) else []:
-                ok, _ = check(item, group)
+                ok, _ = check(item, group, trails)
                 if ok and not any(k["quote"] == ok["quote"] for k in kept):
                     kept.append(ok)
         return ordered(kept)

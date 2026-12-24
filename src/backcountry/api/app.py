@@ -217,6 +217,15 @@ def _web_notices(settings, app):
         slots = app.state.chat_slots
         return getattr(slots, "_value", CHAT_SLOTS) < CHAT_SLOTS  # a slot is taken: someone is chatting
 
+    def trail_names(region_id: str) -> set[str] | None:
+        """The area's trail names from its own map, when it is loaded (opening an area loads it); else None."""
+        loaded = app.state.regions.loaded(region_id)
+        if loaded is None:
+            return None
+        return {d["name"].lower() for *_, d in loaded.tg.graph.edges(data=True) if d.get("name")}
+
     search = Tavily(settings.search_key, OFFICIAL_SITES) if settings.search_key else None
-    return WebNotices(settings.web_notices_dir, settings.search_key, search, model, thread=settings.area_thread,
-                      chat_busy=chat_busy)
+    svc = WebNotices(settings.web_notices_dir, settings.search_key, search, model, thread=settings.area_thread,
+                     chat_busy=chat_busy)
+    svc.trail_names = trail_names
+    return svc

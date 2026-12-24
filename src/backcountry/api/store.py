@@ -216,6 +216,12 @@ class RegionStore:
             for key in [k for k in self._loaded if k[0] == region_id]:
                 del self._loaded[key]
 
+    def loaded(self, region_id: str) -> "LoadedRegion | None":
+        """The area as already built in memory (its most recently used data cut), without building or reordering."""
+        with self._lock:
+            found = [v for k, v in self._loaded.items() if k[0] == region_id]
+        return found[-1] if found else None
+
     def _region(self, region_id: str):
         try:
             return load_region(region_id, self.settings.regions_dir, self.settings.areas)

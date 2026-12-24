@@ -342,3 +342,61 @@ def test_a_list_item_copied_with_its_number_is_still_a_list_item():
     ok, _ = check({"page": 1, "kind": "rule", "quote": "3. Recreation use by a group larger than ten (10) people at "
                    "one time. Groups larger than 10 people must split into smaller groups."}, ps)
     assert ok and ok["quote"].startswith("Recreation use")  # the item's number isn't part of the sentence
+
+
+# --- a named trail must be in this area's own map data (the Blue Bend case, owner's choice 2026-12-24) ---------
+
+ALERTS = ("Dolly Sods Wilderness and Scenic Areas\nProhibits the use of saddle, pack or draft animals on Blue Bend "
+          "Trail.\nRed Creek Trail is closed at the Left Fork crossing.\nHike Rocky Ridge Trail with care.\n")
+
+
+def test_a_quote_naming_a_trail_from_another_area_is_dropped():
+    from backcountry.web_notices import check
+
+    ps = pages([{"url": FS, "title": "t", "raw_content": ALERTS}], [])
+    mine = {"red creek trail", "rocky ridge trail", "blackbird knob trail"}
+    blue = {"page": 1, "kind": "rule", "quote": "Prohibits the use of saddle, pack or draft animals on Blue Bend Trail."}
+    red = {"page": 1, "kind": "closure", "quote": "Red Creek Trail is closed at the Left Fork crossing."}
+    hike = {"page": 1, "kind": "rule", "quote": "Hike Rocky Ridge Trail with care."}
+    assert check(blue, ps, mine) == (None, "names a trail that isn't in this area")
+    assert check(red, ps, mine)[0] is not None
+    assert check(hike, ps, mine)[0] is not None  # the sentence's first word isn't part of the trail's name
+    assert check(red, ps, None) == (None, "names a trail this area's map can't confirm")  # the map isn't loaded
+    assert check({"page": 1, "kind": "rule", "quote": "Hike Rocky Ridge Trail with care."}, ps, set())[0] is None
+
+
+def test_the_service_checks_trails_against_the_loaded_area(settings):
+    official = [{"url": FS, "title": "Dolly Sods alerts", "raw_content": ALERTS, "published_date": None}]
+    answer = {"items": [{"page": 1, "kind": "rule",
+                         "quote": "Prohibits the use of saddle, pack or draft animals on Blue Bend Trail."},
+                        {"page": 1, "kind": "closure", "quote": "Red Creek Trail is closed at the Left Fork crossing."}]}
+    c, svc, _ = make(settings, search=FakeSearch(official, []), answers=[answer] * 5)
+    svc.trail_names = lambda region_id: {"red creek trail"} if region_id == "dolly_sods" else None
+    assert [i["quote"] for i in get(c)["items"]] == ["Red Creek Trail is closed at the Left Fork crossing."]
+
+
+def test_the_apps_trail_names_come_from_the_areas_own_map(settings, grid):
+    app = create_app(settings, web_dist=settings.runs_dir / "no-web")
+    svc = app.state.web_notices
+    assert svc.trail_names("dolly_sods") is None  # not loaded yet: nothing to confirm a trail with
+    loaded = app.state.regions.get("dolly_sods")
+    names = svc.trail_names("dolly_sods")
+    edge = {d["name"].lower() for *_, d in loaded.tg.graph.edges(data=True) if d.get("name")}
+    assert names == edge and names
+
+
+@pytest.mark.parametrize("kind, quote, kept", [
+    ("fee", "A permit is an opportunity, not a guarantee that conditions will allow a hike.", False),
+    ("fee", "The fee is $6 per person per day for day hiking.", True),
+    ("closure", "There may be additional small stream crossings as well.", False),
+    ("closure", "All roads leading into the Park's interior are gated at the sanctuary lines.", True),
+    ("closure", "Scheduled trail maintenance is planned. No permits will be issued for these dates.", True),
+    ("permit", "Permits are required to hike any portion of Angels Landing.", True),
+    ("permit", "Pets must be under your control at all times.", False),
+    ("rule", "Pets must be under your control at all times.", True),
+])
+def test_a_quotes_words_must_fit_its_kind(kind, quote, kept):
+    """Found on the real runs: the model sometimes gives a quote the wrong kind, which would set the wrong flag."""
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": kind, "quote": quote}, ps)
+    assert (ok is not None) == kept and (kept or why == "its words don't fit its kind")
