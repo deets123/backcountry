@@ -1667,9 +1667,8 @@ dropped.
 
 **Known to be wrong or open.**
 - Areas whose map isn't loaded hold back any quote that names a trail until the map loads.
-- Forest-wide notices are dropped ("Permits are required in the White Mountain National Forest." for Pemigewasset): the
-  area data doesn't say which forest an area sits in.
-- Deferred minors: a rare race can run one check twice (2 extra searches); a hand-damaged cache file answers 500.
+- (Forest-wide notices, the rare double check and damaged cache files: fixed later, see "Deferred minors and the forest
+  lookup" below.)
 - Creeks and roads aren't checked against the map (the area data holds trails, not every stream).
 - "Permits are required for ALL visitors." (Alpine Lakes) is true in season; read alone in December it can overstate.
 - While a check's model call runs (about 15 s now), a chat question waits for Ollama. With a different notices model
@@ -1696,6 +1695,16 @@ The minors deferred by pieces 1–3, each fixed with a test that failed first:
   same forest is still another place, even when the forest shares its name (review fix: a containing area vouches only
   for a place of its own kind, so "Teton Wilderness" isn't Bridger-Teton National Forest). Grouped areas look up from
   their first member; a map box has no surroundings.
+
+PR #26 review, fixed test-first: a notice about "the rest of" (or "elsewhere in", "outside") a containing forest isn't
+vouched for by it (a real Pemigewasset food-storage sentence about the rest of the White Mountain National Forest); a
+hike log where no record can be read answers 503 instead of looking empty, and skipped records are logged with their
+count; damaged saved pages in a web-notices cache are dropped so the next check searches again; a feed notes how many
+trailheads ran out of search time before finding a trip (with those settings, 4 of 11 Shenandoah starts did).
+
+Known limits of the forest lookup: a closure elsewhere in the forest still passes if it names the forest ("Blue Bend
+Campground in the Monongahela National Forest is closed."; none on the trial's pages); an area in two forests gets only
+the one at its lookup point.
 
 Review (fresh reviewer): 1 Important (above) and 3 Minors fixed test-first (the lookup point for grouped and box areas;
 hand-damaged web-notice caches and hike records skipped instead of a 500). Deferred: a trip's title and waypoints still

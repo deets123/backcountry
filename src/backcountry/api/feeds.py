@@ -97,6 +97,7 @@ class Feed:
         self.starts = usable_starts(loaded)
         self.searched = 0
         self.failed_starts = 0
+        self.timed_out = 0  # starts whose search ran out of time before finding a trip
         self.pages = Pages()
         self.kept: list[dict] = []  # every trip kept so far (placed, waiting or held back): what a new one must not copy
         self.held: list[dict] = []  # better near-copies of published trips: they take those trips' place in the cache
@@ -117,6 +118,9 @@ class Feed:
             out.append(NO_STARTS)
         if self.no_elevation:
             out.append(NO_ELEVATION)
+        if self.timed_out:
+            n = self.timed_out
+            out.append(f"{n} trailhead{'s' if n != 1 else ''} ran out of search time before finding a trip.")
         if self.failed_starts:
             n = self.failed_starts
             out.append(f"{n} trailhead{'s' if n != 1 else ''} couldn't be searched.")
@@ -176,6 +180,7 @@ class FeedService:
                 feed.pages.done = True
                 feed.kept = feed.pages.published()
                 feed.searched, feed.status, feed.loaded = cached["searched"], "done", None
+                feed.timed_out = cached.get("timed_out", 0)
             self._feeds[feed.id] = feed
             self._by_user[user] = feed.id
         if feed.status == "searching":
@@ -321,6 +326,8 @@ class FeedService:
             if batch is None:
                 feed.failed_starts += 1
             else:
+                if not batch and result.report.get("truncated"):
+                    feed.timed_out += 1
                 self._place(feed, batch)
             # published trips count too: one a held-back trip beat is still on its page. Stopping here, in the step
             # that reached 50, means the trim in _finish only takes trips nobody has been shown yet.
@@ -384,7 +391,7 @@ class FeedService:
             ranked.add(dict(trip, beaten=False))
         ranked.finish(limit=MAX_TRIPS)
         # the next person gets the whole feed ranked, with the starts really searched; this one keeps its order
-        self._cache[feed.key] = {"pages": ranked.pages, "searched": feed.searched}
+        self._cache[feed.key] = {"pages": ranked.pages, "searched": feed.searched, "timed_out": feed.timed_out}
         self._cache.move_to_end(feed.key)
         while len(self._cache) > CACHE_SIZE:
             self._cache.popitem(last=False)

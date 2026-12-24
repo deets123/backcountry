@@ -297,6 +297,7 @@ def _same_place(words: list[str], area: str) -> bool:
     return False
 
 
+_ELSEWHERE = re.compile(r"\b(rest of|elsewhere in|other parts of|outside( of)?|beyond)\b", re.I)
 _SKIP = object()  # check() without the map test (the service holds such quotes until the map loads)
 
 
@@ -397,9 +398,12 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
         return None, "names a trail this area's map can't confirm"
     if on_map is False:
         return None, "names a trail that isn't in this area"
+    elsewhere = bool(_ELSEWHERE.search(quote))  # "the rest of the forest": about everywhere but this area
+
     def vouched(m) -> bool:  # this area, or a containing area of the same kind ("Teton Wilderness" isn't a forest)
         words, kind_ = _words(m.group(1)), m.group(2).lower()
-        return _same_place(words, area) or any(kind_ in a.lower() and _same_place(words, a) for a in around)
+        return _same_place(words, area) or (not elsewhere and any(kind_ in a.lower() and _same_place(words, a)
+                                                                  for a in around))
 
     if area and any(not vouched(m) for m in _PLACE.finditer(places)):
         return None, "names another wilderness or park"
@@ -488,6 +492,12 @@ class WebNotices:
         doc = self._load(name)
         if not isinstance(doc, dict) or not isinstance(doc.get("tried_ts", 0), (int, float)):
             return {}
+        pages_ok = (isinstance(doc.get("pages_ts"), (int, float)) and isinstance(doc.get("pages"), list)
+                    and all(isinstance(p, dict) and isinstance(p.get("n"), int) and isinstance(p.get("text"), str)
+                            and all(isinstance(p.get(k), str) for k in ("url", "title", "site", "source"))
+                            for p in doc["pages"]))
+        if not pages_ok:  # damaged saved pages are dropped, so the next check searches again
+            doc = {k: v for k, v in doc.items() if k not in ("pages", "pages_ts")}
         good = doc.get("good")
         if good is not None and not (isinstance(good, dict) and isinstance(good.get("checked_at"), str)
                                      and isinstance(good.get("items"), list) and isinstance(good.get("held", []), list)

@@ -69,6 +69,11 @@ class HikeStore(_JsonFile):
         mine = self._read_for_write().get(normalize_login(user) or "", {})
         return {k: v for k, v in mine.items() if _whole(v)} if isinstance(mine, dict) else {}
 
+    def stored(self, user: str) -> int:
+        """How many records this person has, readable or not."""
+        mine = self._read_for_write().get(normalize_login(user) or "", {})
+        return len(mine) if isinstance(mine, dict) else 0
+
     def delete(self, user: str, hike_id: str) -> bool:
         user = normalize_login(user)
         with self._lock:

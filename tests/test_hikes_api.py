@@ -423,3 +423,27 @@ def test_other_hand_damage_is_skipped_too(app, client, settings, damage):
     path.write_text(json.dumps(data))
     r = client.get("/api/hikes")
     assert r.status_code == 200 and len(r.json()["hikes"]) == 1
+
+
+def test_a_log_where_no_record_can_be_read_is_a_503_not_empty(app, client, settings, caplog):
+    for _ in range(3):
+        put(client, new_id(), body(save_run(app)))
+    path = settings.runs_dir.parent / "hikes.json"
+    data = json.loads(path.read_text())
+    for rec in data["local"].values():
+        rec["snap"].pop("gain_ft")
+    path.write_text(json.dumps(data))
+    c = TestClient(app, raise_server_exceptions=False)
+    r = c.get("/api/hikes")
+    assert r.status_code == 503 and "can't be read" in r.json()["error"]
+    assert "3 hike records couldn't be read" in caplog.text
+
+
+def test_one_unreadable_record_among_good_ones_is_skipped_and_logged(app, client, settings, caplog):
+    put(client, new_id(), body(save_run(app)))
+    put(client, new_id(), body(save_run(app)))
+    path = settings.runs_dir.parent / "hikes.json"
+    data = json.loads(path.read_text())
+    next(iter(data["local"].values()))["snap"].pop("gain_ft")
+    path.write_text(json.dumps(data))
+    assert len(client.get("/api/hikes").json()["hikes"]) == 1 and "1 hike record couldn't be read" in caplog.text

@@ -551,3 +551,18 @@ def test_a_start_with_several_names_in_the_data_is_called_by_the_first():
     assert named_start({"name": "Doyles River Falls | Doyles River Parking | Browns Gap"}) == "Doyles River Falls"
     assert named_start({"name": "Bear Rocks Trailhead"}) == "Bear Rocks Trailhead"
     assert named_start({"name": "an unnamed start point"}) is None
+
+
+def test_trailheads_that_ran_out_of_time_are_noted(app, client):
+    svc = app.state.feeds
+    real = svc._plan
+
+    def slow(feed, s):
+        result = real(feed, s)
+        result.report["truncated"], result.report["candidates"] = True, []  # the clock stopped it, nothing found
+        return result
+
+    svc._plan = slow
+    feed = start(client)
+    n = feed["starts"]["total"]
+    assert f"{n} trailhead{'s' if n != 1 else ''} ran out of search time before finding a trip." in feed["notes"]

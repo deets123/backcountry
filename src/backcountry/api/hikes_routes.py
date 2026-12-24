@@ -1,16 +1,19 @@
 """Hike log routes (contract section 2): log what someone hiked, list it with totals, delete it. Private: only the
 person who logged a hike can read, change or delete it; anyone else gets the same 404 as a missing hike."""
 
+import logging
 import uuid
 
 from fastapi import APIRouter, Request
 
 from backcountry.api import beta
+from backcountry.api.hikes import Unreadable
 from backcountry.api.store import NotFound
 from backcountry.hikes import HikeError, answer, check_dates, check_walk, snapshot, totals
 from backcountry.planning import RequestError
 
 router = APIRouter(prefix="/api")
+log = logging.getLogger("backcountry.api")
 LOCAL = "local"  # beta mode off: one person
 
 
@@ -95,7 +98,8 @@ def put_hike(hike_id: str, request: Request, body: dict):
 
 @router.get("/hikes")
 def list_hikes(request: Request):
-    mine = request.app.state.hikes.of(_me(request))
+    store = request.app.state.hikes
+    mine = store.of(_me(request))
     available = _available(request)
     order = sorted(mine.items(), key=lambda kv: (str(kv[1]["started_on"]), str(kv[1]["finished_on"]),
                                                  str(kv[1].get("saved_at", ""))), reverse=True)
@@ -105,6 +109,11 @@ def list_hikes(request: Request):
             hikes.append(answer(hid, rec, available(rec["run_id"])))
         except (KeyError, TypeError, ValueError, AttributeError):  # edited by hand: skipped, never a 500 for the list
             continue
+    skipped = store.stored(_me(request)) - len(hikes)
+    if skipped:  # never silently: a whole history that can't be read is a 503, not an empty log
+        log.warning("%d hike record%s couldn't be read", skipped, "s" if skipped != 1 else "")
+        if not hikes:
+            raise Unreadable("no hike record could be read")
     return {"hikes": hikes, "totals": totals(hikes)}
 
 

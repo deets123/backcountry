@@ -888,3 +888,20 @@ def test_a_cache_file_with_damaged_quotes_is_treated_as_missing(settings, bad):
     path.write_text(bad)
     r = c.get("/api/regions/dolly_sods/web-notices", params={"month": "2026-12"})
     assert r.status_code == 200
+
+
+def test_a_notice_about_the_rest_of_the_forest_isnt_this_areas():
+    """Review of PR 26, from the real Pemigewasset food storage order: it is about everywhere *but* the area."""
+    q = ("Throughout the rest of the White Mountain National Forest, all food and refuse must be stored properly, "
+         "however there are additional storage options permitted.")
+    ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
+    around = ["Pemigewasset Wilderness", "White Mountain National Forest"]
+    assert check({"page": 1, "kind": "rule", "quote": q}, ps, set(), "Pemigewasset Wilderness", around)[0] is None
+
+
+def test_damaged_saved_pages_dont_stop_searches_for_good(settings):
+    c, svc, _ = make(settings, search=FakeSearch())
+    path = settings.web_notices_dir / "dolly_sods" / "2026-12.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"tried_ts": 0, "error": "x", "pages": [1], "pages_ts": "soon"}')
+    assert get(c)["status"] == "ready"
