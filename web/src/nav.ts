@@ -6,7 +6,7 @@ import type { Run } from "./types";
 
 type TripRef = { runId: string; n: number };
 export type Route = { page: "explore" } | { page: "results" } | { page: "saved" } | { page: "friends" } | { page: "hike" }
-  | ({ page: "trip" } & TripRef) | ({ page: "before" } & TripRef)
+  | ({ page: "trip" } & TripRef) | ({ page: "before" } & TripRef) | ({ page: "chat" } & TripRef)
   | { page: "friend-trip"; owner: string; tripId: string };
 
 // The server's ids are URL-safe base64, so _ and - both occur (store.py).
@@ -20,21 +20,21 @@ export function parseRoute(hash: string): Route | null {
   if (parts.length === 1 && (page === "explore" || page === "results" || page === "saved" || page === "friends" || page === "hike")) return { page };
   if (page === "trip" && a && b && RUN_ID.test(a) && N.test(b)) {
     if (parts.length === 3) return { page: "trip", runId: a, n: Number(b) };
-    if (parts.length === 4 && c === "before") return { page: "before", runId: a, n: Number(b) };
+    if (parts.length === 4 && (c === "before" || c === "chat")) return { page: c, runId: a, n: Number(b) };
   }
   if (page === "friends" && parts.length === 3 && a && b && TRIP_ID.test(b)) return { page: "friend-trip", owner: a, tripId: b };
   return null;
 }
 
 export function hashOf(r: Route): string {
-  if (r.page === "trip" || r.page === "before") return `#/trip/${encodeURIComponent(r.runId)}/${r.n}${r.page === "before" ? "/before" : ""}`;
+  if (r.page === "trip" || r.page === "before" || r.page === "chat") return `#/trip/${encodeURIComponent(r.runId)}/${r.n}${r.page === "trip" ? "" : `/${r.page}`}`;
   if (r.page === "friend-trip") return `#/friends/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.tripId)}`;
   return `#/${r.page}`;
 }
 
 export function routeOf(s: State): Route {
   if (s.view === "hike") return { page: "hike" };
-  if (onTrip(s.view) && s.run) return { page: s.view as "trip" | "before", runId: s.run.run_id, n: s.selected };
+  if (onTrip(s.view) && s.run) return { page: s.view as "trip" | "before" | "chat", runId: s.run.run_id, n: s.selected };
   if (s.view === "friend-trip" && s.friendTrip) return { page: "friend-trip", owner: s.friendTrip.owner.login, tripId: s.friendTrip.trip_id };
   if (s.view === "saved" || s.view === "friends") return { page: s.view };
   if (s.view === "friend-trip") return { page: "friends" };
@@ -183,5 +183,5 @@ export async function openRoute(r: Route, d: OpenDeps): Promise<void> {
     if (!run!.candidates[r.n - 1]) { d.showExplore(); store.set({ error: "That trip isn't in these results any more." }); return; }
     d.openRun(run!, r.n);
   }
-  if (r.page === "before" && store.get().view === "trip") store.set({ view: "before" });
+  if (r.page !== "trip" && store.get().view === "trip") store.set({ view: r.page });
 }

@@ -14,7 +14,8 @@ import { createNav, openRoute } from "./nav";
 import { afterFailedPlan, runPlanJob } from "./planjob";
 import { coverageNote } from "./offline/tiles";
 import { bindBefore, renderBefore } from "./panels/before";
-import { bindChat } from "./panels/chat";
+import { forTrip, foundText, historyFor } from "./chatlog";
+import { bindChat, patchChat, renderChatPage } from "./panels/chat";
 import { bindCompare, renderCompare, startLabel } from "./panels/compare";
 import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
@@ -37,7 +38,7 @@ import { track } from "./track";
 import { tripName } from "./tripname";
 import { createWakeLock } from "./wakelock";
 import { M_PER_MI } from "./format";
-import type { GenerateRequest, RecentArea, Region, Run, TrailFeatureCollection, Trailhead } from "./types";
+import type { ChatMessage, GenerateRequest, RecentArea, Region, Run, TrailFeatureCollection, Trailhead } from "./types";
 
 const DRAG_SNAP_M = 150; // a dropped camp must land this close to the route line
 
@@ -49,6 +50,7 @@ const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", 
   "hikes", "ending", "awake", "following"];
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving", "awake", "following"]); // updated in place (patchTrip, patchHike)
 const HIKE_TICK_MS = 20_000; // how old the last position is, while the hike page is open
+const PLAN_LIMIT_MS = 120_000;
 const BOOT_TIMEOUT_MS = 5000; // with saved trips on the phone, don't wait longer than this for the server
 const BOOT_TIMEOUT_NO_SAVED_MS = 15_000; // without them, still don't leave a blank screen for ever
 
@@ -291,6 +293,15 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     else if (hike?.id !== s.hike?.id || e.key === "backcountry.hikes") store.set({ hike, hikes: hikes.records() });
   });
 
+  // The keyboard covers the bottom of the page on phones that don't make the page shorter for it.
+  const vv = win?.visualViewport;
+  const keyboard = () => {
+    const covered = Math.max(0, Math.round(win!.innerHeight - vv!.height - vv!.offsetTop));
+    doc.body.style.setProperty("--keyboard", `${covered > 80 ? covered : 0}px`);
+    if (store.get().view === "chat" && covered > 80) panel.scrollTop = panel.scrollHeight;
+  };
+  vv?.addEventListener("resize", keyboard); vv?.addEventListener("scroll", keyboard);
+
   const HIKING = "You're hiking this trip. End the hike first.";
 
   async function showSavedTrip(rec: SavedTrip, view: "trip" | "hike") {
@@ -381,16 +392,15 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (store.get().view !== "plan") return;
       store.set((s) => ({ form: { ...s.form, trailhead: `${lat.toFixed(5)},${lon.toFixed(5)}` }, error: null, status: tapMessage(trailName) }));
     },
-    async generate(override?: GenerateRequest) {
+    async generate() {
       const s = store.get();
-      const built = override ? { request: override } : toRequest(s.form, s.trailheads, s.destination?.ref ?? null);
+      const built = toRequest(s.form, s.trailheads, s.destination?.ref ?? null);
       if ("error" in built) return store.set({ error: built.error });
-      // a chat proposal changes the open trip: it's planned in that trip's area (a copy may come from elsewhere)
-      const region = override ? planRegion(s) : s.region;
+      const region = s.region;
       if (!region) return store.set({ error: "Pick a region first." });
       abort?.abort();
       abort = new AbortController();
-      const mine = abort, timer = setTimeout(() => mine.abort(), 120_000);
+      const mine = abort, timer = setTimeout(() => mine.abort(), PLAN_LIMIT_MS);
       planning = true;
       store.set({ busy: true, error: null, status: "Searching… the first trips show in about 8 s." });
       const formAtStart = store.get().form;
@@ -399,21 +409,23 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         const run = await runPlanJob({
           startPlan, getPlan, cancelPlan, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
           // the first trips found: shown while the search goes on (status stays busy; not saved)
-          onPartial: (partial) => { if (store.get().view !== "hike") store.set({ run: partial, selected: 1, view: "compare", savedId: null, campsM: null, day: null }); },
+          onPartial: (partial) => { if (!onTrip(store.get().view)) store.set({ run: partial, selected: 1, view: "compare", savedId: null, campsM: null, day: null }); },
         }, region, built.request, signal);
         const now = store.get();
         const untouched = now.form === formAtStart;  // the user may have gone back and edited while the search went on
         const left = now.run?.partial && now.view !== "compare";
         results = run;
-        if (now.view === "hike") return store.set({ busy: false });  // on the trail nothing takes the page over; Explore leads to them
+        // nobody is pulled off a trip, its chat or the trail: Explore leads to the results
+        if (onTrip(now.view)) return store.set({ busy: false, ...(now.view === "trip" ? { status: "Your search is done: see the last results in Explore." } : {}) });
         store.set({ run, selected: 1, busy: false, savedId: null, campsM: null, day: null,
           ...(untouched ? { form: fromRun(run) } : {}),
           ...(left ? { status: "The results are ready: see the last results." } : { view: "compare", status: "" }) });
       } catch (e) {
-        const msg = (e as Error).name === "AbortError"
+        if (abort !== mine && planning) return;  // another search took its place, and the page is that one's
+        const msg = abort !== mine ? "That search was stopped for the one in your chat." : (e as Error).name === "AbortError"
           ? "The search took longer than 2 minutes and was stopped. Try a narrower range or fewer must-visits."
           : e instanceof ApiError ? e.message : `Unexpected error: ${(e as Error).message}`;
-        store.set(store.get().view === "hike" ? { busy: false } : afterFailedPlan(store.get().run, s.run, msg)); // the run from before this plan stays
+        store.set(onTrip(store.get().view) ? { busy: false } : afterFailedPlan(store.get().run, s.run, msg)); // the run from before this plan stays
       } finally { clearTimeout(timer); if (abort === mine) planning = false; }
     },
     select(i: number) { store.set({ selected: i }); },
@@ -466,29 +478,53 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         try { store.set({ trailheads: await getTrailheads(run.region, ref) }); } catch { /* the plain list stays */ }
       }
     },
+    openChat() { store.set({ view: "chat", status: "", error: null }); },
+    leaveChat() { nav.up(() => store.set({ view: "trip" })); },
     async sendChat(text: string) {
-      const s = store.get();
-      const message = text.trim();
-      if (!message || !s.run || s.chatBusy) return;
-      const runId = s.run.run_id;
-      const history = s.chat.filter((m) => m.runId === runId).slice(-6).map((m) => ({ role: m.role, text: m.text })); // this result's only
-      store.set({ chat: [...s.chat, { role: "user", text: message, runId }], chatBusy: true, chatError: null });
+      const s = store.get(), message = text.trim(), tripKey = openTripId(s);
+      if (!message || !s.run || !tripKey || s.chatBusy) return;
+      const history = historyFor(s.chat, tripKey);
+      store.set({ chat: [...s.chat, { role: "user", text: message, tripKey }], chatBusy: tripKey, chatError: null });
       try {
         const a = await chat({ run_id: s.run.run_id, candidate: s.selected, message, history });
-        store.set((x) => ({ chatBusy: false, chat: [...x.chat, { role: "assistant", text: a.reply, proposal: a.proposal, note: a.note,
-          withheld: a.withheld, status: a.proposal ? "open" : undefined, runId }] }));
+        store.set((x) => ({ chatBusy: null, chat: [...x.chat, { role: "assistant", text: a.reply, proposal: a.proposal, note: a.note,
+          withheld: a.withheld, status: a.proposal ? "open" : undefined, tripKey }] }));
       } catch (e) {
-        store.set({ chatBusy: false, chatError: (e as Error).message }); // the rest of the app keeps working
+        store.set({ chatBusy: null, chatError: { tripKey, text: (e as Error).message } }); // the rest of the app keeps working
       }
     },
-    async runProposal(i: number) {
-      const m = store.get().chat[i];
-      if (!m?.proposal || m.status !== "open" || m.runId !== store.get().run?.run_id) return;
-      store.set((x) => ({ chat: x.chat.map((c, j) => (j === i ? { ...c, status: "ran" } : c)) }));
-      await actions.generate(m.proposal.request);
+    /** Looks for a suggested change and answers in the conversation: the open trip and page stay as they are. */
+    async findProposal(i: number) {
+      const s = store.get(), m = s.chat[i], mine = currentCandidate(s), region = planRegion(s);
+      if (!m?.proposal || (m.status !== "open" && m.status !== "failed") || !mine || !region || m.tripKey !== openTripId(s)) return;
+      const mark = (patch: Partial<ChatMessage>) => store.set((x) => ({ chat: x.chat.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
+      abort?.abort();
+      const ctl = abort = new AbortController(), timer = setTimeout(() => ctl.abort(), PLAN_LIMIT_MS);
+      planning = false;  // a search on Explore gives way, and says so there
+      mark({ status: "searching", problem: undefined });
+      try {
+        const run = await runPlanJob({ startPlan, getPlan, cancelPlan, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), onPartial: () => { /* the best trip is worth the wait */ } },
+          region, m.proposal.request, ctl.signal);
+        const text = foundText(run, mine);
+        if (!text) return mark({ status: "failed", problem: "No trip fits that. Try asking for a smaller change." });
+        // right after the change it answers, whatever was said meanwhile
+        store.set((x) => ({ chat: [...x.chat.map((c, j) => (j === i ? { ...c, status: "ran" as const } : c)), { role: "assistant", text, tripKey: m.tripKey, status: "found", found: run }] }));
+      } catch (e) {
+        mark({ status: "failed", problem: ctl !== abort ? "Stopped." : (e as Error).name === "AbortError" ? "That took longer than 2 minutes and was stopped. Try a smaller change." : (e as Error).message });
+      } finally { clearTimeout(timer); }
     },
-    dismissProposal(i: number) {
-      store.set((x) => ({ chat: x.chat.map((c, j) => (j === i ? { ...c, status: "dismissed" } : c)) }));
+    keepMine(i: number) { store.set((x) => ({ chat: x.chat.map((c, j) => (j === i ? { ...c, status: "dismissed" } : c)) })); },
+    useFound(i: number) {
+      const run = store.get().chat[i]?.found;
+      if (!run) return;
+      results = run;
+      actions.openRun(run, 1);
+    },
+    seeAllFound(i: number) {
+      const run = store.get().chat[i]?.found;
+      if (!run) return;
+      results = run;
+      store.set({ run, selected: 1, savedId: null, campsM: null, day: null, view: "compare", status: "", error: null });
     },
     setBasemap(b: Basemap) { store.set({ basemap: b }); map?.setBasemap(b); updateMapNote(); },
     showJunctions(show: boolean) { store.set({ junctions: show }); map?.setJunctions(currentCandidate(store.get()), show); },
@@ -768,12 +804,13 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     nav.up(() => store.set({ hike: null, hikes: hikes.records(), view: "trip", day: null, ending: false, status, error: null }));
   }
 
-  const renderers: Record<string, (s: State) => string> = { plan: renderPlan, compare: renderCompare, trip: renderTrip, hike: (s) => renderHike(s), before: renderBefore, saved: renderSaved,
+  const renderers: Record<string, (s: State) => string> = { plan: renderPlan, compare: renderCompare, trip: renderTrip, hike: (s) => renderHike(s), chat: renderChatPage, before: renderBefore, saved: renderSaved,
     friends: renderFriends, "friend-trip": renderFriendTrip };
   const binders: Record<string, (root: HTMLElement) => void> = {
     plan: (root) => bindPlan(root, store, actions),
-    compare: (root) => { bindCompare(root, store, actions); bindChat(root, actions); },
-    trip: (root) => { bindTrip(root, store, actions); bindChat(root, actions); },
+    compare: (root) => bindCompare(root, store, actions),
+    trip: (root) => bindTrip(root, store, actions),
+    chat: (root) => bindChat(root, store.get, actions),
     hike: (root) => bindHike(root, actions),
     before: (root) => bindBefore(root, actions),
     saved: (root) => bindSaved(root, actions),
@@ -812,7 +849,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     tabs.innerHTML = renderTabs(s);
     if (strip) panel.querySelector(".day-nav")!.scrollLeft = strip;
     else if (s.view !== shownView) showPickedDay();
-    if (s.view !== shownView) panel.scrollTop = 0; // a new view starts at its heading, not where the last one was scrolled
+    if (s.view === "chat") panel.scrollTop = panel.scrollHeight;  // the newest message
+    else if (s.view !== shownView) panel.scrollTop = 0; // a new view starts at its heading, not where the last one was scrolled
     shownView = s.view;
   }
   // Before the render below: it notes how far down the old page was scrolled, for coming back to it.
@@ -836,6 +874,14 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     const s = store.get(), c = tripOnMap(s), box = c ? dayBox(c, s.day) : null;
     map?.setInset(panelCovers());
     if (box) map?.fitBounds(box, animate);
+  }
+  /** New messages in place; the newest stays in sight, unless they've scrolled up to read. */
+  function patchChatPage(s: State): boolean {
+    const atEnd = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 120, key = openTripId(s);
+    const mine = key !== null && forTrip(s.chat, key).at(-1)?.m.role === "user";
+    if (!patchChat(panel, s)) return false;
+    if (atEnd || mine) panel.scrollTop = panel.scrollHeight;
+    return true;
   }
   /** The trail lines around what's shown: a saved trip's own (it may be from another area), else the open area's. */
   function syncTrails(s: State) {
@@ -867,11 +913,13 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   store.subscribe((s, prev) => {
     const changed = RENDER_KEYS.filter((k) => s[k] !== prev[k]);
     const formChanged = s.form !== prev.form && !editingInPanel;
-    const live = changed.length > 0 && !formChanged && changed.every((k) => LIVE_KEYS.has(k));
+    // on the chat page nothing but the banners and another trip draws the page again: someone may be typing
+    const inChat = s.view === "chat" && prev.view === "chat" && openTripId(s) === openTripId(prev) && !changed.includes("offline") && !changed.includes("updateReady");
+    const live = changed.length > 0 && !formChanged && (inChat || changed.every((k) => LIVE_KEYS.has(k)));
     // GPS fixes and save progress arrive several times a second: patch them in place in the trip view and
     // don't touch other views, so buttons and form fields aren't replaced under the user's finger.
     if (s.sheet !== prev.sheet) handle.parentElement!.className = `sheet sheet-${s.sheet}`;  // never a redraw: a drag mid-typing keeps the text
-    if (live && (s.view === "hike" ? patchHike(panel, s) : s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
+    if (live && (s.view === "hike" ? patchHike(panel, s) : s.view === "chat" ? patchChatPage(s) : s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
     else if (changed.length || formChanged) render();
     if (s.finishes !== prev.finishes && s.view === "plan" && !(changed.length || formChanged)) patchFinishes(panel, s);  // in place
     if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);

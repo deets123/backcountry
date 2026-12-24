@@ -3,7 +3,6 @@ import { miles, signedFeet } from "../format";
 import type { State, Store } from "../store";
 import { tripName } from "../tripname";
 import type { Candidate, Run, Trailhead } from "../types";
-import { renderChat } from "./chat";
 import { esc, levelName, notesHtml } from "./common";
 import { chipsHtml } from "./notices";
 
@@ -58,7 +57,7 @@ ${run.candidates.length ? `<div class="cards">${run.candidates.map((c) => cardHt
 ${run.partial ? `<p class="status">Still looking for better trips…</p>` : ""}
 ${run.candidates.length ? `<button class="primary" id="open-trip"${run.partial ? " disabled" : ""}>Open this trip</button>` : ""}
 ${changesHtml(run)}
-${renderChat(s)}
+
 <button class="link" id="replan">Change the settings</button>`;
 }
 

@@ -89,9 +89,21 @@ ul.notices li:last-child { border-bottom: 0; }
 .saved-list .card, .panel > .card { margin: 0 0 12px; } .saved-list h2 { margin: 0 0 4px; }
 
 /* Chat */
-.chat-msg { margin: 8px 0; padding: 11px 15px; border-radius: 20px; }
-.chat-user { background: var(--green); color: #fff; margin-left: 18%; border-bottom-right-radius: 5px; }
-.chat-assistant { background: var(--lichen); margin-right: 10%; border-bottom-left-radius: 5px; }
+.chat-msg { width: fit-content; max-width: 86%; margin: 10px 0; padding: 11px 15px; border-radius: 20px; overflow-wrap: anywhere; } .chat-msg.wide { width: auto; max-width: none; }
+.chat-user { background: var(--green); color: #fff; margin-left: auto; border-bottom-right-radius: 5px; }
+.chat-assistant { background: var(--lichen); border-bottom-left-radius: 5px; } .chat-assistant .note { margin: 6px 0 0; }
+.change { margin-top: 8px; } .change ul { margin: 4px 0 0; padding-left: 20px; } .change:first-child { margin-top: 0; }
+.chat-msg .trip-card { border: 0; padding: 10px 0 0; } .chat-msg button.quiet { background: var(--paper); } .chat-msg .row button.primary { padding: 11px 12px; }
+.chat-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; } .chat-head h1 { margin: 0; font-size: 21px; } .chat-head .note { margin: 0; }
+.round { width: 48px; height: 48px; flex: none; border: 0; border-radius: 50%; background: var(--lichen); font-size: 22px; font-weight: 700; }
+.thinking { color: var(--soft); } .dots { margin-right: 8px; } .dots i { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--soft); animation: dot 1.2s infinite; } .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes dot { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } } @media (prefers-reduced-motion: reduce) { .dots { display: none; } }
+body[data-view="chat"] .panel { display: flex; flex-direction: column; padding-bottom: 0; } body[data-view="chat"] #chat-log { flex: 1 0 auto; } body[data-view="chat"] .sheet { bottom: var(--keyboard, 0px); }
+.chat-bar { position: sticky; bottom: 0; margin: 0 -18px; padding: 8px 18px calc(12px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); }
+.ask { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px 8px; padding: 0 18px; scrollbar-width: none; } .chip-button { flex: none; min-height: 44px; padding: 8px 15px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--paper); font-weight: 600; font-size: 15px; } .chip-button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.composer { display: flex; align-items: flex-end; gap: 8px; padding: 4px 4px 4px 16px; border: 1.5px solid var(--line); border-radius: 27px; } .composer:focus-within { border-color: var(--green); }
+.composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 118px; padding: 10px 0; border: 0; border-radius: 0; background: none; resize: none; line-height: 24px; outline: none; }
+#chat-send { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--green); } #chat-send:disabled { opacity: .45; } #chat-send svg { width: 24px; height: 24px; display: block; margin: auto; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .proposal { margin-top: 8px; background: var(--paper); } .proposal ul { margin: 6px 0; padding-left: 18px; }
 
 /* The planning form's levels and day strip */
@@ -127,7 +139,7 @@ ul.notices li:last-child { border-bottom: 0; }
 .facts { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0; } .facts div { display: flex; flex-direction: column-reverse; }
 .facts dd { margin: 0; font-size: 23px; line-height: 1.15; font-weight: 700; } .facts dt { font-size: 14px; color: var(--soft); }
 .day-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; margin: 16px -18px 4px; padding: 8px 18px; background: var(--paper); scrollbar-width: none; }
-.day-nav ~ #files, .day-nav ~ #chat { scroll-margin-top: 80px; }  /* below the buttons stuck to the top */
+.day-nav ~ #files { scroll-margin-top: 80px; }  /* below the buttons stuck to the top */
 .day-nav button { flex: 1 0 auto; min-width: 70px; min-height: 52px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--paper); font-weight: 700; white-space: nowrap; }
 .day-nav button[aria-pressed="true"] { border-color: var(--ink); background: var(--lichen); }
 .day-nav .bar { display: block; height: 5px; margin: 5px 6px 0; border-radius: 3px; }
