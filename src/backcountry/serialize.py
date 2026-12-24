@@ -106,7 +106,9 @@ def trip_title(kind: str, start_text: str, finish_text: str | None = None) -> tu
 def named_start(start: dict) -> str | None:
     """The start's own name for a trip name: a trailhead's or the data's, not "map point ..." or "an unnamed start point"."""
     name = start.get("name")
-    return None if not name or name == "an unnamed start point" or name.startswith("map point ") else name
+    if not name or name == "an unnamed start point" or name.startswith("map point "):
+        return None
+    return name.split(" | ")[0]  # a place the data names several ways: its first name, not all of them
 
 
 def candidate_payload(i: int, c, start_text: str, osm_retrieved_at: str, finish_text: str | None = None,

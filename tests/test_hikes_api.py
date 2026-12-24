@@ -381,3 +381,69 @@ def test_a_backpacking_trip_stopped_on_day_1_stays_on_the_backpacking_scale(app,
     assert rated(ramp_candidate(), [(0, 6000)], "day_hike") == "easy"  # the day-hike scale would have said easy
     day = put(client, new_id(), body(save_run(app), day_ends_m=[])).json()  # all of it as one day, no camp
     assert day["level"] == rated(ramp_candidate(), [(0, 30000)], "day_hike")
+
+
+# --- deferred minors (2026-12-24) ------------------------------------------------------------------------------
+
+
+def test_a_malformed_record_is_skipped_not_a_500(app, client, settings):
+    put(client, new_id(), body(save_run(app)))
+    path = settings.runs_dir.parent / "hikes.json"
+    data = json.loads(path.read_text())
+    data["local"]["bad"] = {"started_on": "2026-10-01"}  # edited by hand: no trip copy
+    path.write_text(json.dumps(data))
+    r = client.get("/api/hikes")
+    assert r.status_code == 200 and len(r.json()["hikes"]) == 1
+
+
+def test_stopping_just_past_a_camp_doesnt_make_a_tiny_day(app, client):
+    h = put(client, new_id(), body(save_run(app), walked_m=10030.0)).json()  # 30 m past camp 1
+    assert [d["length_m"] for d in h["days"]] == [10030.0] and h["length_m"] == 10030.0
+    far = put(client, new_id(), body(save_run(app), walked_m=10500.0)).json()
+    assert len(far["days"]) == 2
+
+
+def test_a_trip_is_available_when_its_run_exists_even_if_the_index_lost_it(app, client, settings):
+    run, hid = save_run(app), new_id()
+    put(client, hid, body(run))
+    (settings.runs_dir / "index.json").write_text("{}")  # the index lost it; the run file is still there
+    assert client.get("/api/hikes").json()["hikes"][0]["trip"]["available"] is True
+
+
+@pytest.mark.parametrize("damage", [lambda r: r["snap"].pop("gain_ft"), lambda r: r["snap"].__setitem__("days", [1]),
+                                    lambda r: r.__setitem__("started_on", "x"),
+                                    lambda r: r.__setitem__("started_on", None),
+                                    lambda r: r.__setitem__("run_id", [])])
+def test_other_hand_damage_is_skipped_too(app, client, settings, damage):
+    put(client, new_id(), body(save_run(app)))
+    put(client, new_id(), body(save_run(app)))
+    path = settings.runs_dir.parent / "hikes.json"
+    data = json.loads(path.read_text())
+    damage(next(iter(data["local"].values())))
+    path.write_text(json.dumps(data))
+    r = client.get("/api/hikes")
+    assert r.status_code == 200 and len(r.json()["hikes"]) == 1
+
+
+def test_a_log_where_no_record_can_be_read_is_a_503_not_empty(app, client, settings, caplog):
+    for _ in range(3):
+        put(client, new_id(), body(save_run(app)))
+    path = settings.runs_dir.parent / "hikes.json"
+    data = json.loads(path.read_text())
+    for rec in data["local"].values():
+        rec["snap"].pop("gain_ft")
+    path.write_text(json.dumps(data))
+    c = TestClient(app, raise_server_exceptions=False)
+    r = c.get("/api/hikes")
+    assert r.status_code == 503 and "can't be read" in r.json()["error"]
+    assert "3 hike records couldn't be read" in caplog.text
+
+
+def test_one_unreadable_record_among_good_ones_is_skipped_and_logged(app, client, settings, caplog):
+    put(client, new_id(), body(save_run(app)))
+    put(client, new_id(), body(save_run(app)))
+    path = settings.runs_dir.parent / "hikes.json"
+    data = json.loads(path.read_text())
+    next(iter(data["local"].values()))["snap"].pop("gain_ft")
+    path.write_text(json.dumps(data))
+    assert len(client.get("/api/hikes").json()["hikes"]) == 1 and "1 hike record couldn't be read" in caplog.text

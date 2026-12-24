@@ -297,6 +297,7 @@ def _same_place(words: list[str], area: str) -> bool:
     return False
 
 
+_ELSEWHERE = re.compile(r"\b(rest of|elsewhere in|other parts of|outside( of)?|beyond)\b", re.I)
 _SKIP = object()  # check() without the map test (the service holds such quotes until the map loads)
 
 
@@ -323,10 +324,12 @@ def says_it(quote: str, instructions: bool = True) -> bool:
     return True
 
 
-def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None = None) -> tuple[dict | None, str]:
+def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None = None,
+          around: list[str] | tuple = ()) -> tuple[dict | None, str]:
     """Code's check of one quote the model pointed at: (the item to show, "kept") or (None, why it was dropped).
     `trails`: the area's trail names from its own map (lowercase), or None when the map isn't loaded. `area`: its
-    name, for a quote that names another wilderness or park."""
+    name, for a quote that names another wilderness or park. `around`: the protected areas that contain this one (the
+    national forest it sits in): their notices apply here too."""
     if not isinstance(item, dict):
         return None, "not an item"
     n, kind = item.get("page"), item.get("kind")
@@ -395,7 +398,14 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
         return None, "names a trail this area's map can't confirm"
     if on_map is False:
         return None, "names a trail that isn't in this area"
-    if area and any(not _same_place(_words(m.group(1)), area) for m in _PLACE.finditer(places)):
+    elsewhere = bool(_ELSEWHERE.search(quote))  # "the rest of the forest": about everywhere but this area
+
+    def vouched(m) -> bool:  # this area, or a containing area of the same kind ("Teton Wilderness" isn't a forest)
+        words, kind_ = _words(m.group(1)), m.group(2).lower()
+        return _same_place(words, area) or (not elsewhere and any(kind_ in a.lower() and _same_place(words, a)
+                                                                  for a in around))
+
+    if area and any(not vouched(m) for m in _PLACE.finditer(places)):
         return None, "names another wilderness or park"
     return {"kind": kind, "quote": quote, "title": page["title"], "site": page["site"], "url": page["url"],
             "source": page["source"], "page_date": page["page_date"]}, "kept"
@@ -409,6 +419,13 @@ def ordered(items: list[dict]) -> list[dict]:
 
 def _neg(day: str) -> str:
     return "".join(chr(ord("9") - ord(c) + ord("0")) if c.isdigit() else c for c in day)  # newest sorts first
+
+
+def _item_ok(i) -> bool:
+    """A stored quote with every field an answer shows (a hand-damaged file is treated as missing)."""
+    return (isinstance(i, dict) and i.get("kind") in KINDS and isinstance(i.get("quote"), str)
+            and all(isinstance(i.get(k), str) for k in ("title", "site", "url", "source"))
+            and (i.get("page_date") is None or isinstance(i.get("page_date"), str)))
 
 
 def found(items: list[dict]) -> dict:
@@ -440,6 +457,7 @@ class WebNotices:
         self.thread, self.chat_busy, self._start = thread, chat_busy, start
         self._sleep = time.sleep
         self.trail_names = lambda region_id: None  # the area's trail names from its loaded map (the app sets it)
+        self.around = lambda region_id: []  # the protected areas containing it, e.g. its national forest (the app sets it)
         self._lock = threading.Lock()
         self._memory: dict[str, dict] = {}
         self._queued: set[tuple[str, str]] = set()
@@ -468,6 +486,24 @@ class WebNotices:
 
     def _path(self, name: str) -> Path | None:
         return self.cache_dir / name if self.cache_dir else None
+
+    def _cached(self, name: str) -> dict:
+        """An area's cached answer, or {} when there is none or its file is damaged (then it is checked again)."""
+        doc = self._load(name)
+        if not isinstance(doc, dict) or not isinstance(doc.get("tried_ts", 0), (int, float)):
+            return {}
+        pages_ok = (isinstance(doc.get("pages_ts"), (int, float)) and isinstance(doc.get("pages"), list)
+                    and all(isinstance(p, dict) and isinstance(p.get("n"), int) and isinstance(p.get("text"), str)
+                            and all(isinstance(p.get(k), str) for k in ("url", "title", "site", "source"))
+                            for p in doc["pages"]))
+        if not pages_ok:  # damaged saved pages are dropped, so the next check searches again
+            doc = {k: v for k, v in doc.items() if k not in ("pages", "pages_ts")}
+        good = doc.get("good")
+        if good is not None and not (isinstance(good, dict) and isinstance(good.get("checked_at"), str)
+                                     and isinstance(good.get("items"), list) and isinstance(good.get("held", []), list)
+                                     and all(_item_ok(i) for i in good["items"] + good.get("held", []))):
+            return {}
+        return doc
 
     def _load(self, name: str) -> dict | None:
         path = self._path(name)
@@ -513,7 +549,7 @@ class WebNotices:
                  "items": []}
         if not self.configured:
             return empty | {"status": "off", "message": "Web notices aren't set up (no search key)."}
-        doc = self._load(self._name(region_id, month)) or {}
+        doc = self._cached(self._name(region_id, month))
         good = doc.get("good")
         body = empty if good is None else empty | {"status": "ready", "checked_at": good["checked_at"],
                                                    "found": found(good["items"]), "items": good["items"],
@@ -536,13 +572,13 @@ class WebNotices:
             if last is not None and self.clock() - last < REFRESH_S:
                 raise Busy("This area was checked less than an hour ago. Try again later.")
             self._refreshed[region_id] = self.clock()
-        self._enqueue(region_id, name, state, month)
+        self._enqueue(region_id, name, state, month, force=True)
         return self.view(region_id, month)
 
     def _release(self, region_id: str, month: str) -> None:
         """Quotes held back because the area's map wasn't loaded are checked against it once it is (no new search)."""
         cache = self._name(region_id, month)
-        doc = self._load(cache) or {}
+        doc = self._cached(cache)
         good = doc.get("good") or {}
         if not good.get("held"):
             return
@@ -555,24 +591,24 @@ class WebNotices:
             self._store(cache, doc | {"good": good | {"items": items, "held": []}})
 
     def _due(self, region_id: str, month: str) -> bool:
-        doc = self._load(self._name(region_id, month))
-        if doc is None:
+        doc = self._cached(self._name(region_id, month))
+        if not doc:
             return True
         wait = RETRY_FAILED_S if doc.get("error") else CACHE_S
         return self.clock() - float(doc.get("tried_ts", 0)) >= wait
 
     # --- the worker: one check at a time ---
 
-    def _enqueue(self, region_id, name, state, month) -> None:
+    def _enqueue(self, region_id, name, state, month, force: bool = False) -> None:
         job = (region_id, month)
         with self._lock:
             if job in self._queued:
                 return
             self._queued.add(job)
         if not self.thread:
-            self._run(region_id, name, state, month)
+            self._run(region_id, name, state, month, force)
             return
-        self._queue.put((region_id, name, state, month))
+        self._queue.put((region_id, name, state, month, force))
         with self._lock:
             if self._start and (self._worker is None or not self._worker.is_alive()):
                 self._worker = threading.Thread(target=self._work, name="web-notices", daemon=True)
@@ -582,9 +618,10 @@ class WebNotices:
         while True:
             self._run(*self._queue.get())
 
-    def _run(self, region_id, name, state, month) -> None:
+    def _run(self, region_id, name, state, month, force: bool = False) -> None:
         try:
-            self._check(region_id, name, state, month)
+            if force or self._due(region_id, month):  # a check finished meanwhile isn't run (and paid for) again
+                self._check(region_id, name, state, month)
         except Exception as e:  # saving failed (disk full...): the worker goes on with the next area
             log.warning("web notices check in %s couldn't be saved (%s)", region_id, type(e).__name__)
         finally:
@@ -593,7 +630,7 @@ class WebNotices:
 
     def _check(self, region_id: str, name: str, state: str | None, month: str) -> None:
         cache = self._name(region_id, month)
-        doc = self._load(cache) or {}
+        doc = self._cached(cache)
         now = self.clock()
         try:
             items, held, message, fetched_ts = self._find(region_id, name, state, month, doc)
@@ -637,6 +674,11 @@ class WebNotices:
         kept: list[dict] = []
         held: list[dict] = []
         trails = self.trail_names(region_id)
+        try:
+            around = self.around(region_id)
+        except Exception as e:  # no index here: only this area's own name counts
+            log.warning("web notices: surroundings unknown for %s (%s)", region_id, type(e).__name__)
+            around = []
         answered = failed = 0
         for group in chunks(ps):
             while self.chat_busy():  # the chat shares the local model, and it goes first
@@ -654,7 +696,7 @@ class WebNotices:
                 continue
             answered += 1
             for item in (answer.get("items") or [])[:MAX_ITEMS * 2] if isinstance(answer, dict) else []:
-                ok, _ = check(item, group, _SKIP if trails is None else trails, name)
+                ok, _ = check(item, group, _SKIP if trails is None else trails, name, around)
                 if not ok or any(k["quote"] == ok["quote"] for k in kept + held):
                     continue
                 (held if trails is None and named_trails(_places(ok["quote"])) else kept).append(ok)

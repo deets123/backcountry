@@ -514,7 +514,7 @@ def test_the_snapshot_day_plans_only_a_few(grid, tg, monkeypatch):
     monkeypatch.setattr(loops, "SNAPSHOT_EVALUATED", 2)
     seen, snaps = [], []
     loops.search(tg, grid.ids["g00"], 2 * KM, 12 * KM, count=1, on_snapshot=snaps.append, first_s=8,
-                 clock=_ticking_clock(5), evaluate=lambda c: seen.append(c) or 0.0)
+                 clock=_ticking_clock(2), evaluate=lambda c: seen.append(c) or 0.0)  # the search reads the clock often
     assert snaps and snaps[0]["evaluated"] == 2 < len(seen)  # the final pass still plans every trip
 
 
@@ -759,3 +759,16 @@ def test_stems_are_spread_out_before_the_tangle_next_to_the_start_is_tried(monke
     assert order[0] == b.ids["g00"]
     assert order[1] not in tangle, "the second stem should be a junction well away from the first, not 20 m from it"
     assert set(order) >= tangle_stems  # every stem still gets its turn
+
+
+def test_waypoint_loops_check_the_deadline_between_second_junctions_too():
+    """Found profiling Shenandoah feed starts: one first junction's inner loop ran 8,000 shortest-path searches (40 s)
+    past a 6 s budget, because the deadline was only checked between first junctions."""
+    from backcountry import loops
+
+    b = _big_grid(5)
+    tg = build_graph(b.doc(), crs=CRS)
+    H = loop_graph(tg, b.ids["T"]).graph
+    report = {"via_pairs_tried": 0}
+    loops.waypoint_loops(H, b.ids["T"], 3 * KM, 30 * KM, deadline=3, report=report, clock=_ticking_clock(1))
+    assert report["truncated"] is True and report["via_pairs_tried"] <= 3
