@@ -73,3 +73,36 @@ test("I hiked this on another trip starts with its own dates, and says when it's
   await page.click('#hiked-form [data-hiked=""]'); await page.click('[data-filter="to-hike"]'); await buttons.nth(0).click(); await page.click("#hiked-save");
   await expect(page.locator(".saved-trip")).toHaveCount(1); await expect(page.locator("#status")).toContainText(/Added: hiked /);
 });
+
+// A search held back until `answer` is called, with the "I hiked this" form open on Saved meanwhile.
+async function hikedFormDuringSearch(page: Page, withFirstTrips: boolean, end: object | null) {
+  await saveOne(page);
+  let answered = false, polls = 0;
+  await page.route(/\/api\/plans\/[0-9a-f]+$/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const real = await route.fetch(), job = await real.json();
+    if (answered) return end ? route.fulfill({ json: { ...job, ...end } }) : route.fulfill({ response: real });
+    polls++;
+    await route.fulfill({ json: { ...job, status: "searching", run: withFirstTrips && job.run ? { ...job.run, partial: true } : null } });
+  });
+  await page.click('[data-tab="explore"]'); await expect(page.locator("#generate")).toBeEnabled(); await page.click("#generate");
+  if (withFirstTrips) await expect(page.locator("#panel")).toContainText("Still looking for better trips", { timeout: 20_000 }); else await expect.poll(() => polls).toBeGreaterThan(0);
+  await page.click('[data-tab="saved"]'); await page.click('[data-hiked]:not([data-hiked=""])'); await page.fill('#hiked-form [name="started"]', "2026-10-09");
+  return () => { answered = true; };
+}
+const busy = (page: Page) => page.evaluate(() => (window as unknown as { backcountry: { store: { get(): { busy: boolean } } } }).backcountry.store.get().busy);
+
+for (const first of [false, true]) test(`a search that finishes ${first ? "after its first trips showed" : "in the background"} leaves Saved and its form alone`, async ({ page }) => {
+  const answer = await hikedFormDuringSearch(page, first, null); answer();
+  await expect.poll(() => busy(page), { timeout: 20_000 }).toBe(false);
+  await expect(page).toHaveURL(/#\/saved$/); await expect(page.locator('#hiked-form [name="started"]')).toHaveValue("2026-10-09"); await expect(page.locator("#status")).toContainText("Your search is done");
+  await page.click('[data-tab="explore"]'); await expect(page.locator("#status")).toContainText("Your search is done: see the last results.");
+  await page.click("#back-to-compare"); await expect(page.locator(".card")).toHaveCount(3); await expect(page.locator("#panel")).not.toContainText("Still looking");
+});
+
+test("a search that fails after its first trips showed leaves Saved and its form alone", async ({ page }) => {
+  const answer = await hikedFormDuringSearch(page, true, { status: "failed", run: null, message: "It broke." }); answer();
+  await expect.poll(() => busy(page), { timeout: 20_000 }).toBe(false);
+  await expect(page).toHaveURL(/#\/saved$/); await expect(page.locator('#hiked-form [name="started"]')).toHaveValue("2026-10-09");
+  await page.click('[data-tab="explore"]'); await expect(page.locator("#status")).toContainText("It broke.");
+});

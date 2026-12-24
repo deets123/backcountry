@@ -32,7 +32,7 @@ import { bindHike, isOld, patchHike, renderHike, type HikeEnd } from "./panels/h
 import { fromRun, toRequest, type FormState } from "./request";
 import { campsOf, moveCamp } from "./resplit";
 import { RouteLine } from "./routeline";
-import { currentCandidate, dayBox, onTrip, openTripId, planRegion, runBox } from "./selectors";
+import { currentCandidate, dayBox, onExplore, onTrip, openTripId, planRegion, runBox } from "./selectors";
 import { nextSheet } from "./sheet";
 import { createStore, loadPersisted, persist, type Basemap, type State, type Store, type View } from "./store";
 import type { Box } from "./offline/tiles";
@@ -77,7 +77,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let areaTrails: TrailFeatureCollection | null = null;  // the open area's; a saved trip shows its own instead
   let drawnTrails: string | null = null;  // whose lines are on the map
   let live: AbortController | null = null;  // the search still holding the server, until it has really stopped
-  let exploreNote: string | null = null;  // what became of a search while they were on a trip, said when Explore is next opened
+  let exploreNote: string | null = null;  // what became of a search while they were on another page, said when Explore is next opened
   let planning = false;  // a trip search is running
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
 
@@ -442,25 +442,28 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         const run = await runPlanJob({
           startPlan: start, getPlan, cancelPlan, sleep: pause,
           // the first trips found: shown while the search goes on (status stays busy; not saved)
-          onPartial: (partial) => { if (!onTrip(store.get().view)) store.set({ run: partial, selected: 1, view: "compare", savedId: null, campsM: null, day: null }); },
+          onPartial: (partial) => { if (onExplore(store.get().view)) store.set({ run: partial, selected: 1, view: "compare", savedId: null, campsM: null, day: null }); },
         }, region, built.request, signal);
         const now = store.get();
         const untouched = now.form === formAtStart;  // the user may have gone back and edited while the search went on
         const left = now.run?.partial && now.view !== "compare";
         results = run;
-        // nobody is pulled off a trip, its chat or the trail: Explore leads to the results
-        if (onTrip(now.view)) exploreNote = "Your search is done: see the last results.";
+        // nobody is pulled off another page, or loses what they were filling in there: Explore leads to the results
+        const away = !onExplore(now.view);
+        if (away) exploreNote = "Your search is done: see the last results.";
         if (onTrip(now.view)) return store.set({ busy: false, ...(now.view === "trip" ? { status: "Your search is done: see the last results in Explore." } : {}) });
-        store.set({ run, selected: 1, busy: false, savedId: null, campsM: null, day: null,
+        store.set({ run, selected: 1, busy: false, savedId: null, campsM: null, ...(away ? {} : { day: null }),  // a friend's trip may have a day picked
           ...(untouched ? { form: fromRun(run) } : {}),
-          ...(left ? { status: "The results are ready: see the last results." } : { view: "compare", status: "" }) });
+          ...(away ? { status: "Your search is done: see the last results in Explore." } : left ? { status: "The results are ready: see the last results." } : { view: "compare", status: "" }) });
       } catch (e) {
         if (abort !== mine && planning) return;  // another search took its place, and the page is that one's
         const msg = abort !== mine ? "That search was stopped for the one in your chat." : (e as Error).name === "AbortError"
           ? "The search took longer than 2 minutes and was stopped. Try a narrower range or fewer must-visits."
           : e instanceof ApiError ? e.message : `Unexpected error: ${(e as Error).message}`;
-        if (onTrip(store.get().view)) exploreNote = msg;
-        store.set(onTrip(store.get().view) ? { busy: false } : afterFailedPlan(store.get().run, s.run, msg)); // the run from before this plan stays
+        const { view, run } = store.get();
+        if (!onExplore(view)) exploreNote = msg;
+        // the run from before this plan stays, and so does the page they went to
+        store.set(onTrip(view) ? { busy: false } : onExplore(view) ? afterFailedPlan(run, s.run, msg) : { ...afterFailedPlan(run, s.run, msg), view });
       } finally { clearTimeout(timer); if (abort === mine) planning = false; if (live === mine) live = null; }
     },
     select(i: number) { store.set({ selected: i }); },

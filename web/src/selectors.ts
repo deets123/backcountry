@@ -13,6 +13,9 @@ export function onTrip(view: View): boolean {
   return view === "trip" || view === "before" || view === "chat" || view === "hike";
 }
 
+/** Explore's own pages, the form and the results: the only ones a search may change. */
+export function onExplore(view: View): boolean { return view === "plan" || view === "compare"; }
+
 /** The id of the trip open on the trip or Before you go page (`<run_id>-<n>`), or null. */
 export function openTripId(s: State): string | null {
   return onTrip(s.view) && s.run && s.run.candidates[s.selected - 1] ? `${s.run.run_id}-${s.selected}` : null;
