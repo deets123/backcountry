@@ -747,3 +747,15 @@ def test_a_trail_in_capitals_waits_for_the_map_too(settings):
     assert get(c)["items"] == []  # held: the map isn't loaded
     names[0] = {"red creek trail"}
     assert get(c)["items"] == []  # the map loads: Blue Bend isn't on it
+
+
+def test_the_day_long_cache_counts_from_when_the_pages_were_fetched(settings):
+    clock = Clock()
+    search = FakeSearch()
+    c, svc, _ = make(settings, search=search, clock=clock, answers=[ModelUnavailable("off"), good_answer(), good_answer()])
+    get(c)
+    clock.t += 23 * 3600  # the model is back: the pages fetched 23 hours ago are read
+    assert get(c)["status"] == "ready" and len(search.queries) == 2
+    clock.t += 3600 + 1  # a day after the fetch, not after the retry
+    get(c)
+    assert len(search.queries) == 4

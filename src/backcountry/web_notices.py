@@ -607,7 +607,7 @@ class WebNotices:
             self._store(cache, doc | {"tried_ts": now, "error": "Couldn't check the web for this area. The last "
                                                                 "answer is kept."})
             return
-        self._store(cache, {"tried_ts": now, "error": None,
+        self._store(cache, {"tried_ts": fetched_ts, "error": None,  # a day from the fetch, not from a retry
                             "good": {"checked_at": _iso(fetched_ts), "items": items, "held": held,
                                      "message": message}})  # the day the pages were fetched, not a later retry
 

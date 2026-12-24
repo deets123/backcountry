@@ -1609,7 +1609,10 @@ Second round (6 more findings), each with a test:
 - A one-word name before a lowercase "trail" is checked ("Ridge trail is closed."), but not words that name no trail
   ("Scheduled trail maintenance", "Wilderness trails").
 - Text in capitals is checked for places too; "the Blue Bend and the Red Creek Trails" checks both names.
-- An answer from reused pages carries the day they were fetched; a partly read check never replaces a good answer.
+- An answer from reused pages carries the day they were fetched, and its day-long cache counts from then; a partly
+  read check never replaces a good answer.
+- Third round: an instruction inside a "prohibited" list isn't a statement ("It is prohibited to:\nCamp within 300
+  feet of the road." is dropped); a trail named in capitals is held for the map like any other.
 Re-checked on the trial's saved pages: of 96 good quotes only the 2 with the wrong kind are dropped, plus Baxter's
 "Katahdin and Traveler trails remain closed" held until its map loads; every misleading item from the first run is still
 dropped.
