@@ -252,9 +252,10 @@ def _route_of(request) -> str:
     route = request.scope.get("route")
     if route is None:
         from backcountry.api.endpoints import router  # the API's own routes (FastAPI wraps them in the app)
+        from backcountry.api.feed_routes import router as feed_router
         from backcountry.api.friends_routes import router as friends_router
 
-        route = next((r for r in [*router.routes, *friends_router.routes] if r.matches(request.scope)[0] == Match.FULL),
+        route = next((r for r in [*router.routes, *feed_router.routes, *friends_router.routes] if r.matches(request.scope)[0] == Match.FULL),
                      None)
         if route is None and not request.url.path.startswith("/api/"):
             return "(static)" if request.app.state.web_mounted else "(none)"

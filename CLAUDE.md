@@ -19,6 +19,8 @@ docs live in `docs/superpowers/specs/`.
 2. **Never invent facts** about water, campsites, permits, closures, trail conditions,
    or trailhead access. Not in code, comments, fixtures, or output text.
    If a fact isn't in a sourced dataset, the output says "unknown".
+   A dated, linked quote from a web page may be shown as that page's words, never as this
+   app's own claim.
 3. **Never call a route "safe."** Output describes distance, gain, and data gaps only.
 4. **Provenance on everything.** Each edge carries its source (e.g. `osm:way/12345`)
    and `retrieved_at`. Each generated route lists its data sources and known gaps.
