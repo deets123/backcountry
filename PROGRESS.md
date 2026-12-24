@@ -1454,6 +1454,9 @@ Design: `docs/superpowers/specs/2026-12-23-redesign-design.md` ("Start hike"). P
 - The reviews on PR 23 found four more, fixed the same way: a hike could start on a trip being replaced; "Camp here tonight" named the
   wrong camp when Start was tapped the evening before or after midnight (it now offers both camps when date and day disagree);
   walking a loop backwards gave confident wrong numbers; the screen could stay on after a quick off and on.
+  A fifth came from fixing those: someone coming home on an out and back, with the phone locked at the turnaround, was told they were
+  going the other way. On trail walked twice, going toward lower miles now means the way back (112 simulated walks with such gaps on
+  real out and backs: never said with normal GPS).
 - A hike finished in the browser test is accepted as is by the real hike log.
 
 **Limits**

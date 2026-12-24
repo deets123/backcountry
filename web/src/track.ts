@@ -17,6 +17,8 @@ export interface Progress {
   /** The last position that counted, and the furthest point in the direction they're walking: together they tell when
    * someone walks the route the other way. */
   atM?: number; turnM?: number; reverse?: boolean;
+  /** The furthest mile of the stretch they're on that the route walks twice, while they're on one. */
+  pairM?: number;
   /** Where a jump ahead landed, until they've walked on from there. */
   leapM?: number;
   /** They jumped ahead and then walked back from there: a loop walked the other way round. How far along they "got"
@@ -45,17 +47,26 @@ const AT_CAMP_M = 150;
 const AHEAD_M = 30;         // a stop nearer than this is here, not next
 const CAMPS = new Set(["camp_site", "camp_pitch"]);
 
-/** Progress after a position at `alongM`; `twice` when the route also comes through there at another mile. */
-function advance(p: Progress, alongM: number, twice: boolean): Progress {
+/** Progress after a position at `alongM`; `other` is the other mile at which the route comes through there, if any. */
+function advance(p: Progress, alongM: number, other: number | null): Progress {
+  const twice = other !== null;
   const { jumpM, ...was } = p, from = p.atM ?? p.anchorM;
   const jump = Math.min(Math.abs(alongM - from), Math.abs(alongM - p.anchorM)) > TURNED_BACK_M;
   if (jump && !(jumpM !== undefined && Math.abs(alongM - jumpM) <= TURNED_BACK_M)) return { ...p, jumpM: alongM };
   const next: Progress = { ...was, atM: alongM };
 
-  // Which way: it changes after a quarter of a mile against the way they were going.
+  // On trail the route walks out and back, going toward lower miles is the way back, not the other way round: the phone
+  // was locked when they turned. Whether they got to the far end stays unknown.
+  next.pairM = twice && !jump ? Math.max(p.pairM ?? alongM, alongM) : undefined;
+  if (other !== null && other > alongM && next.pairM !== undefined && next.pairM - alongM > TURNED_BACK_M) {
+    return { anchorM: other, atM: other, turnM: other, furthestM: p.furthestM, sure: false, ...(p.guess ? { guess: true } : {}) };
+  }
+
+  // Which way: it changes after a quarter of a mile against the way they were going, but never on trail walked twice,
+  // which the lines above settle.
   const turn = p.turnM ?? from;
   if (jump) { next.turnM = alongM; next.reverse = false; next.leapM = alongM > from ? alongM : undefined; }
-  else if ((p.reverse ? alongM - turn : turn - alongM) > TURNED_BACK_M) {
+  else if ((p.reverse ? alongM - turn : turn - alongM) > TURNED_BACK_M && !(!p.reverse && other !== null && other > alongM)) {
     next.turnM = alongM; next.reverse = !p.reverse;
     if (next.reverse && p.leapM !== undefined) next.guess = true;
   } else next.turnM = p.reverse ? Math.min(turn, alongM) : Math.max(turn, alongM);
@@ -78,10 +89,12 @@ export function track(c: Candidate, fix: Fix, p: Progress, line: RouteLine = Rou
   const cost = (m: number) => (m >= p.anchorM ? m - p.anchorM : BEHIND_COST * (p.anchorM - m));
   const pick = passes.reduce((a, b) => (cost(b.alongM) < cost(a.alongM) ? b : a));
   if (pick.offM > OFF_ROUTE_M) return { track: { on: false, offM: Math.min(...passes.map((s) => s.offM)), rough }, progress: p };
-  const alongM = pick.alongM;
-  const other = passes.filter((s) => Math.abs(s.alongM - alongM) > TURNED_BACK_M)
+  const picked = pick.alongM;
+  const twin = passes.filter((s) => Math.abs(s.alongM - picked) > TURNED_BACK_M)
     .reduce<number | null>((best, s) => (best === null || cost(s.alongM) < cost(best) ? s.alongM : best), null);
-  const progress = rough ? p : advance(p, alongM, other !== null);
+  const progress = rough ? p : advance(p, picked, twin);
+  const crossed = progress !== p && twin !== null && progress.atM === twin;  // it's the other pass after all
+  const alongM = crossed ? twin : picked, other = crossed ? picked : twin;
 
   const days = tripDays(c);
   const camp = c.plan?.camps.find((cp) => Math.abs(cp.dist_m - alongM) <= AT_CAMP_M) ?? null;

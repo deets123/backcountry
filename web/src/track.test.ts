@@ -137,4 +137,19 @@ describe("the other way round", () => {
     for (const { t } of walk(outAndBack(12, [6]), range(0.05, 11.95, 0.05)).seen) expect(t.reverse).toBe(false);
     for (const { t } of walk(loop(), [...range(0, 5, 0.05), 4.9, 4.85, 4.9, ...range(5, 6, 0.05)]).seen) expect(t.reverse).toBe(false);
   });
+  it("coming home on an out and back after the phone was locked at the turnaround is the way back, not the other way", () => {
+    const { seen, last } = walk(outAndBack(12, [6]), [...range(0, 5, 0.05), ...range(7.6, 11.9, 0.05)]), home = seen.filter((x) => x.mile >= 7.59);
+    for (const { t } of home) expect(t.reverse).toBe(false);
+    for (const { mile, t } of home.filter((x) => x.mile > 7.95)) { expect(t.alongM / MI, `mile ${mile}`).toBeCloseTo(mile, 1); expect(t.day).toBe(2); }
+    expect(last.p.furthestM / MI).toBeCloseTo(5, 1); expect(last.p.sure).toBe(false);  // they may have turned back early: it can't tell
+  });
+  it("back on a lollipop's stem, the way out is the way out", () => {
+    const M = MI / 111195.08, E = M / Math.cos((39 * Math.PI) / 180), c = trip(12, [6]);  // 2 mi stem, 8 mi loop, the stem again
+    const lolly = { ...c, kind: "lollipop" as const, geometry: { type: "LineString" as const,
+      coordinates: [[0, 0], [2, 0], [4, 0], [4, 2], [2, 2], [2, 0], [0, 0]].map(([y, x]) => [-79.4 + x! * E, 39 + y! * M] as [number, number]) } };
+    const { seen } = walk(lolly, [...range(0, 4, 0.05), ...range(-3.95, -0.1, 0.05).map((m) => -m)]);  // turned back on the loop
+    const near = (mile: number) => seen.slice(81).find((x) => Math.abs(x.mile - mile) < 0.01)!.t;
+    expect(near(2.5).reverse).toBe(true);
+    expect(near(1)).toMatchObject({ reverse: false }); expect(near(1).toEndM / MI).toBeCloseTo(1, 1);  // a mile from the car, and it says so
+  });
 });
