@@ -240,7 +240,8 @@ def _web_notices(settings, app):
         except (NotFound, NoIndex):
             return []
         try:
-            return [a["name"] for a in osm_index.containing_areas(con, *_inside_point(region, con))]
+            point = _inside_point(region, con)
+            return [a["name"] for a in osm_index.containing_areas(con, *point)] if point else []
         finally:
             con.close()
 
@@ -249,12 +250,19 @@ def _web_notices(settings, app):
     return svc
 
 
-def _inside_point(region, con) -> tuple[float, float]:
+def _inside_point(region, con) -> tuple[float, float] | None:
     """A point inside the area: inside its own outline when the index has it (a thin park's box centre can lie
-    outside it), else its box centre (hand-made regions)."""
+    outside it), or its first member's for a group; a hand-made region's box centre; None for a map box or spot,
+    which holds no area of its own whose surroundings could vouch for a notice."""
     from backcountry import osm_index
 
-    osm = (region.area or {}).get("osm") if getattr(region, "area", None) else None
+    area = getattr(region, "area", None)
+    osm = None
+    if area:
+        members = area.get("members") or []
+        osm = area.get("osm") or (members[0][0] if members else None)
+        if osm is None:
+            return None
     shape = osm_index.area_shape(con, osm) if osm else None
     if shape is not None and not shape.is_empty:
         p = shape.representative_point()

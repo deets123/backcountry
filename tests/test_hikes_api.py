@@ -408,3 +408,18 @@ def test_a_trip_is_available_when_its_run_exists_even_if_the_index_lost_it(app, 
     put(client, hid, body(run))
     (settings.runs_dir / "index.json").write_text("{}")  # the index lost it; the run file is still there
     assert client.get("/api/hikes").json()["hikes"][0]["trip"]["available"] is True
+
+
+@pytest.mark.parametrize("damage", [lambda r: r["snap"].pop("gain_ft"), lambda r: r["snap"].__setitem__("days", [1]),
+                                    lambda r: r.__setitem__("started_on", "x"),
+                                    lambda r: r.__setitem__("started_on", None),
+                                    lambda r: r.__setitem__("run_id", [])])
+def test_other_hand_damage_is_skipped_too(app, client, settings, damage):
+    put(client, new_id(), body(save_run(app)))
+    put(client, new_id(), body(save_run(app)))
+    path = settings.runs_dir.parent / "hikes.json"
+    data = json.loads(path.read_text())
+    damage(next(iter(data["local"].values())))
+    path.write_text(json.dumps(data))
+    r = client.get("/api/hikes")
+    assert r.status_code == 200 and len(r.json()["hikes"]) == 1

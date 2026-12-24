@@ -42,6 +42,8 @@ def _available(request: Request) -> callable:
     seen: dict[str, bool] = {}
 
     def check(run_id: str) -> bool:
+        if not isinstance(run_id, str):
+            return False
         if run_id in seen:
             return seen[run_id]
         meta = index.get(run_id)
@@ -95,9 +97,14 @@ def put_hike(hike_id: str, request: Request, body: dict):
 def list_hikes(request: Request):
     mine = request.app.state.hikes.of(_me(request))
     available = _available(request)
-    order = sorted(mine.items(), key=lambda kv: (kv[1]["started_on"], kv[1]["finished_on"], kv[1].get("saved_at", "")),
-                   reverse=True)
-    hikes = [answer(hid, rec, available(rec["run_id"])) for hid, rec in order]
+    order = sorted(mine.items(), key=lambda kv: (str(kv[1]["started_on"]), str(kv[1]["finished_on"]),
+                                                 str(kv[1].get("saved_at", ""))), reverse=True)
+    hikes = []
+    for hid, rec in order:
+        try:
+            hikes.append(answer(hid, rec, available(rec["run_id"])))
+        except (KeyError, TypeError, ValueError, AttributeError):  # edited by hand: skipped, never a 500 for the list
+            continue
     return {"hikes": hikes, "totals": totals(hikes)}
 
 

@@ -15,6 +15,7 @@ def _whole(rec) -> bool:
     """A record with everything an answer needs (one edited by hand may not have it: it is skipped, not a 500)."""
     snap = rec.get("snap") if isinstance(rec, dict) else None
     return (isinstance(snap, dict) and all(k in rec for k in ("run_id", "candidate", "started_on", "finished_on"))
+            and isinstance(rec["run_id"], str)
             and isinstance(snap.get("length_m"), (int, float)) and isinstance(snap.get("days"), list))
 
 

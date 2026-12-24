@@ -1693,7 +1693,13 @@ The minors deferred by pieces 1–3, each fixed with a test that failed first:
 - **Forest-wide notices (your call: build it):** a quote may name this area or any protected area holding it in the
   OpenStreetMap index (looked up inside the area's own outline). Dolly Sods → Monongahela National Forest, Pemigewasset
   → White Mountain National Forest, Alpine Lakes → Okanogan-Wenatchee National Forest. A neighbouring wilderness in the
-  same forest is still another place.
+  same forest is still another place, even when the forest shares its name (review fix: a containing area vouches only
+  for a place of its own kind, so "Teton Wilderness" isn't Bridger-Teton National Forest). Grouped areas look up from
+  their first member; a map box has no surroundings.
+
+Review (fresh reviewer): 1 Important (above) and 3 Minors fixed test-first (the lookup point for grouped and box areas;
+hand-damaged web-notice caches and hike records skipped instead of a 500). Deferred: a trip's title and waypoints still
+show a many-named start's full name while its card shows the first name (cosmetic).
 
 Left as they are: unknown climbing for moved camps when the profile has gaps (the engine can't know it); the hike log
 file rewritten whole on each save (fine for the beta); replacing Tavily (later, your call).

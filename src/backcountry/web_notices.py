@@ -397,8 +397,11 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
         return None, "names a trail this area's map can't confirm"
     if on_map is False:
         return None, "names a trail that isn't in this area"
-    if area and any(not any(_same_place(_words(m.group(1)), a) for a in (area, *around))
-                    for m in _PLACE.finditer(places)):
+    def vouched(m) -> bool:  # this area, or a containing area of the same kind ("Teton Wilderness" isn't a forest)
+        words, kind_ = _words(m.group(1)), m.group(2).lower()
+        return _same_place(words, area) or any(kind_ in a.lower() and _same_place(words, a) for a in around)
+
+    if area and any(not vouched(m) for m in _PLACE.finditer(places)):
         return None, "names another wilderness or park"
     return {"kind": kind, "quote": quote, "title": page["title"], "site": page["site"], "url": page["url"],
             "source": page["source"], "page_date": page["page_date"]}, "kept"
@@ -412,6 +415,13 @@ def ordered(items: list[dict]) -> list[dict]:
 
 def _neg(day: str) -> str:
     return "".join(chr(ord("9") - ord(c) + ord("0")) if c.isdigit() else c for c in day)  # newest sorts first
+
+
+def _item_ok(i) -> bool:
+    """A stored quote with every field an answer shows (a hand-damaged file is treated as missing)."""
+    return (isinstance(i, dict) and i.get("kind") in KINDS and isinstance(i.get("quote"), str)
+            and all(isinstance(i.get(k), str) for k in ("title", "site", "url", "source"))
+            and (i.get("page_date") is None or isinstance(i.get("page_date"), str)))
 
 
 def found(items: list[dict]) -> dict:
@@ -480,9 +490,8 @@ class WebNotices:
             return {}
         good = doc.get("good")
         if good is not None and not (isinstance(good, dict) and isinstance(good.get("checked_at"), str)
-                                     and isinstance(good.get("items"), list)
-                                     and all(isinstance(i, dict) for i in good["items"])
-                                     and isinstance(good.get("held", []), list)):
+                                     and isinstance(good.get("items"), list) and isinstance(good.get("held", []), list)
+                                     and all(_item_ok(i) for i in good["items"] + good.get("held", []))):
             return {}
         return doc
 

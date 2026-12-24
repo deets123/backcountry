@@ -844,3 +844,47 @@ def test_a_thin_parks_surroundings_are_looked_up_inside_it(monkeypatch):
     point = app_mod._inside_point(SimpleNamespace(bbox=SimpleNamespace(west=0, east=10.2, south=0, north=10),
                                                   area={"osm": "relation/1"}), con=None)
     assert thin.contains(__import__("shapely.geometry", fromlist=["Point"]).Point(*point))
+
+
+@pytest.mark.parametrize("quote, area, around", [
+    ("Teton Wilderness is closed due to fire.", "Gros Ventre Wilderness",
+     ["Gros Ventre Wilderness", "Bridger-Teton National Forest"]),
+    ("Mount Hood Wilderness is closed.", "Badger Creek Wilderness",
+     ["Badger Creek Wilderness", "Mount Hood National Forest"]),
+])
+def test_a_forest_doesnt_vouch_for_a_wilderness_sharing_its_name(quote, area, around):
+    """Review: "Teton Wilderness" matched the words of Bridger-Teton National Forest."""
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    assert check({"page": 1, "kind": "closure", "quote": quote}, ps, set(), area, around)[0] is None
+    forest = around[1]
+    q2 = f"Campfires are banned in the {forest}."
+    ps2 = pages([{"url": FS, "title": "t", "raw_content": q2}], [])
+    assert check({"page": 1, "kind": "rule", "quote": q2}, ps2, set(), area, around)[0] is not None
+
+
+def test_a_group_or_box_area_looks_up_its_surroundings_carefully(monkeypatch):
+    from types import SimpleNamespace
+
+    from shapely.geometry import Point, box
+
+    from backcountry import osm_index
+    from backcountry.api import app as app_mod
+
+    monkeypatch.setattr(osm_index, "area_shape", lambda con, osm: box(0, 0, 1, 1) if osm == "relation/7" else None)
+    group = SimpleNamespace(bbox=SimpleNamespace(west=0, east=10, south=0, north=10),
+                            area={"osm": None, "members": [["relation/7", "First"], ["relation/8", "Second"]]})
+    assert box(0, 0, 1, 1).contains(Point(*app_mod._inside_point(group, con=None)))  # inside the first member
+    boxed = SimpleNamespace(bbox=SimpleNamespace(west=0, east=10, south=0, north=10), area={"osm": None})
+    assert app_mod._inside_point(boxed, con=None) is None  # a map box: no surroundings to vouch for
+
+
+@pytest.mark.parametrize("bad", ['{"good": {"checked_at": "2026-12-01T00:00:00Z", "items": [{}]}}',
+                                 '{"good": {"checked_at": "2026-12-01T00:00:00Z", "items": [], "held": [1]}}'])
+def test_a_cache_file_with_damaged_quotes_is_treated_as_missing(settings, bad):
+    c, svc, _ = make(settings, search=FakeSearch())
+    svc.trail_names = lambda region_id: {"red creek trail"}
+    path = settings.web_notices_dir / "dolly_sods" / "2026-12.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(bad)
+    r = c.get("/api/regions/dolly_sods/web-notices", params={"month": "2026-12"})
+    assert r.status_code == 200
