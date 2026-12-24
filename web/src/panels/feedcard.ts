@@ -43,7 +43,18 @@ export function feedMap(t: CardTrip): string {
   if (!pts.length) return "";
   let l = 1, r = 0, top = 1, b = 0;
   for (const [x, y] of pts) { l = Math.min(l, x); r = Math.max(r, x); top = Math.min(top, y); b = Math.max(b, y); }
-  const w = Math.max((r - l) / (1 - 2 * MARGIN), ((b - top) / (1 - 2 * MARGIN)) * (W / H), MIN_WORLD), h = (w * H) / W, x0 = (l + r - w) / 2, y0 = (top + b - h) / 2;
+  const frame = (right: number) => {
+    const w = Math.max((r - l) / (1 - MARGIN - right), ((b - top) / (1 - 2 * MARGIN)) * (W / H), MIN_WORLD), h = (w * H) / W, spare = 1 - (r - l) / w;
+    return { w, h, x0: l - (w * spare * MARGIN) / (MARGIN + right), y0: (top + b - h) / 2 };
+  };
+  // Save sits in the top right corner: a route that would run under it is moved left
+  const under = ({ w, h, x0, y0 }: ReturnType<typeof frame>) => pts.some(([x, y], i) => {
+    const [px, py] = pts[i + 1] ?? [x, y];
+    return [0, 0.25, 0.5, 0.75].some((k) => (x + (px - x) * k - x0) / w > 0.82 && (y + (py - y) * k - y0) / h < 0.27);
+  });
+  let at0 = frame(MARGIN);
+  if (under(at0)) at0 = frame(0.2);
+  const { w, h, x0, y0 } = at0;
   let z = 1;
   while (z < MAX_ZOOM && w * 2 ** z < TILES_ACROSS) z++;
   const n = 2 ** z, imgs: string[] = [], pc = (v: number) => (v * 100).toFixed(3);

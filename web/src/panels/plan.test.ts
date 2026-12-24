@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { FormState } from "../request";
 import { createStore, INITIAL } from "../store";
 import type { Trailhead } from "../types";
 import { bindPlan, renderPlan, tapMessage } from "./plan";
 
-const NO_SEARCH = { setQuery() {}, async searchAreas() {}, async openTarget() {}, async openRecent() {}, async planHere() {}, retryOpen() {} };
+const NO_SEARCH = { showSearch() {}, async planHere() {}, retryOpen() {} };
 const th = (over: Partial<Trailhead>): Trailhead => ({ id: "x", name: "X", node: 1, source: "yaml", verified: false, in_graph: true,
   lat: 39, lon: -79, component: "C0", ...over });
 
@@ -127,30 +127,16 @@ describe("bindPlan with outside changes", () => {
   });
 });
 
-describe("plan panel search", () => {
-  it("replaces the region list with the search box, and a result opens through the actions", async () => {
-    const root = document.createElement("div");
-    const regions = [{ id: "dolly_sods", name: "Dolly Sods", crs: "", bbox: { south: 0, west: 0, north: 1, east: 1 }, osm_retrieved_at: null, dem: false, usfs: false, trailheads: 0 },
-      { id: "pemi", name: "Pemi", crs: "", bbox: { south: 0, west: 0, north: 1, east: 1 }, osm_retrieved_at: null, dem: false, usfs: false, trailheads: 0 }];
-    const store = createStore({ ...INITIAL, regions, region: "dolly_sods" });
-    root.innerHTML = renderPlan(store.get());
-    expect(root.querySelector('select[name="region"]')).toBeNull();
-    expect(root.querySelector(".where")!.textContent).toBe("Planning in Dolly Sods");
-    const opened: unknown[] = [];
-    const actions = { ...NO_SEARCH, generate() {}, backToCompare() {}, editForm() {},
-      setQuery: (q: string) => store.set({ searchQuery: q }),
-      async searchAreas(q: string) { store.set({ searchQuery: q, searchResults: [{ kind: "region", id: "pemi", name: "Pemi", type_label: "Region", state: null }] }); },
-      async openTarget(t: unknown) { opened.push(t); } };
-    bindPlan(root, store, actions);
-    const input = root.querySelector<HTMLInputElement>("#area-search")!;
-    input.value = "pem";
-    input.dispatchEvent(new Event("input"));
-    await new Promise((r) => setTimeout(r, 300));
-    root.querySelector<HTMLButtonElement>("[data-result='0']")!.click();
-    expect(opened).toEqual([{ kind: "region", id: "pemi", name: "Pemi", type_label: "Region", state: null }]);
+describe("the area", () => {
+  it("is named, and changed on Search or from the map", () => {
+    const root = document.createElement("div"), regions = [{ id: "dolly_sods", name: "Dolly Sods" }] as never, store = createStore({ ...INITIAL, regions, region: "dolly_sods" }), showSearch = vi.fn(), planHere = vi.fn(async () => {});
+    root.innerHTML = renderPlan(store.get()); expect(root.querySelector('select[name="region"]')).toBeNull(); expect(root.querySelector(".where")!.textContent).toBe("Planning in Dolly Sods");
+    bindPlan(root, store, { ...NO_SEARCH, generate() {}, backToCompare() {}, editForm() {}, showSearch, planHere }); root.querySelector<HTMLElement>("#change-area")!.click(); root.querySelector<HTMLElement>("#plan-here")!.click(); expect(showSearch).toHaveBeenCalledTimes(1); expect(planHere).toHaveBeenCalledTimes(1);
+  });
+  it("a search that ended while they were elsewhere says how, and leads to its results", () => {
+    const ended = renderPlan({ ...INITIAL, planNote: { text: "It <b>broke</b>.", results: false } }); expect(ended).toContain("It &lt;b&gt;broke&lt;/b&gt;."); expect(ended).not.toContain("back-to-compare"); expect(renderPlan({ ...INITIAL, results: {} as never })).toContain("back-to-compare");
   });
 });
-
 
 describe("elevation still coming", () => {
   it("Plan is disabled while elevation is coming, and says why", () => {

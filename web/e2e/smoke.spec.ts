@@ -8,7 +8,7 @@ const openTripId = (page: import("@playwright/test").Page) => page.evaluate(() =
 });
 
 test("plan, compare, open a trip, download its GPX", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/plan");
   await expect(page.locator("#map canvas")).toBeVisible();
   const trailhead = page.locator('select[name="trailhead"]');
   await expect(trailhead.locator("optgroup[label='Other start points from the data'] option")).not.toHaveCount(0);
@@ -62,7 +62,7 @@ test("every view opens scrolled to its top", async ({ page }) => {
 });
 
 test("attribution and the base-map switcher are reachable on a phone", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/plan");
   await expect(page.locator("#map canvas")).toBeVisible();
   for (const sel of [".maplibregl-ctrl-attrib", "#basemap"]) {
     const box = (await page.locator(sel).boundingBox())!;
@@ -74,7 +74,7 @@ test("attribution and the base-map switcher are reachable on a phone", async ({ 
 
 test("attribution and the base-map switcher are reachable beside the docked panel", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
-  await page.goto("/");
+  await page.goto("/#/plan");
   await expect(page.locator("#map canvas")).toBeVisible();
   for (const sel of [".maplibregl-ctrl-attrib", "#basemap"]) {
     const box = (await page.locator(sel).boundingBox())!;
@@ -85,7 +85,7 @@ test("attribution and the base-map switcher are reachable beside the docked pane
 });
 
 test("data-derived start points are drawn as a map layer, not one DOM marker each", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/plan");
   await expect(page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option")).not.toHaveCount(0);
   await expect(page.locator("#map canvas")).toBeVisible();
   await page.waitForTimeout(1500);  // markers are added once the map has loaded
@@ -106,19 +106,20 @@ test("set day 1 easy in the day strip and generate", async ({ page }) => {
 });
 
 test("search for a place and open it", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/plan");
   await expect(page.locator(".where")).toContainText("Dolly Sods");
+  await page.click("#change-area"); await expect(page).toHaveURL(/#\/search$/); await page.click("#change-area");
   await page.fill("#area-search", "Dolly");
   const result = page.locator("#search-results [data-result]").first();
   await expect(result).toContainText("Dolly Sods Wilderness");
   await expect(result).toContainText("Region");
-  await result.click();
+  await result.click(); await expect(page.locator("#change-area")).toContainText("Dolly Sods"); await page.click("#to-planner");
   await expect(page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option")).not.toHaveCount(0);
   await expect(page.locator("#panel")).not.toContainText(/download|geofabrik/i);
 });
 
 test("one way: pick a suggested finish, plan, and see the shuttle links", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/plan");
   const trailhead = page.locator('select[name="trailhead"]');
   const starts = trailhead.locator("optgroup[label='Other start points from the data'] option");
   await expect(starts).not.toHaveCount(0);

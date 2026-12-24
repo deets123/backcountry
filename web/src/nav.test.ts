@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runOf, trip } from "./fixtures/trip";
 import { createNav, hashOf, openRoute, parseRoute, routeOf, type Nav, type Route } from "./nav";
+import type { Feed } from "./feed";
 import { createStore, INITIAL, type Store } from "./store";
 import type { FriendTripView } from "./types";
 
-const routes: Route[] = [{ page: "explore" }, { page: "results" }, { page: "saved" }, { page: "friends" }, { page: "hike" }, { page: "chat", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "trip", runId: "20261202T023354Z-c1ef", n: 2 },
+const routes: Route[] = [{ page: "explore", n: 1 }, { page: "explore", n: 12 }, { page: "search" }, { page: "plan" }, { page: "results" }, { page: "saved" }, { page: "friends" }, { page: "hike" }, { page: "chat", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "trip", runId: "20261202T023354Z-c1ef", n: 2 },
   { page: "before", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "friend-trip", owner: "sam+a@x.com", tripId: "r1-2" },
   // the server's ids are URL-safe base64: they can hold _ and - anywhere
   { page: "trip", runId: "20261223T160201Z-a_B-9xQ_z0Lk", n: 1 }, { page: "before", runId: "20261223T160201Z-a_B-9xQ_z0Lk", n: 1 },
@@ -12,13 +13,14 @@ const routes: Route[] = [{ page: "explore" }, { page: "results" }, { page: "save
 
 describe("addresses", () => {
   it.each(routes)("round-trips %o", (r) => { expect(parseRoute(hashOf(r))).toEqual(r); });
-  it.each(["", "#", "#/nope", "#/trip/../../etc/1", "#/trip/r1/0", "#/trip/r1/x", "#/trip/r1/1.5", "#/trip/r1/100", "#/trip/r1", "#/trip/r%2F1/1", "#/trip/r1/1/nope", "#/friends/%E0%A4%A/1", "#/saved/x"])(
+  it.each(["", "#", "#/nope", "#/trip/../../etc/1", "#/trip/r1/0", "#/trip/r1/x", "#/trip/r1/1.5", "#/trip/r1/100", "#/trip/r1", "#/trip/r%2F1/1", "#/trip/r1/1/nope", "#/friends/%E0%A4%A/1", "#/saved/x", "#/explore/0", "#/explore/x", "#/explore/1/2", "#/explore/100", "#/search/1"])(
     "rejects %s", (h) => { expect(parseRoute(h)).toBeNull(); });
   it("come from what's on screen", () => {
     const run = runOf(trip(6, null)), s = { ...INITIAL, run, selected: 1 };
     expect(hashOf(routeOf({ ...s, view: "trip" }))).toBe("#/trip/r1/1"); expect(hashOf(routeOf({ ...s, view: "before" }))).toBe("#/trip/r1/1/before");
-    expect(routeOf({ ...s, view: "compare" })).toEqual({ page: "results" }); expect(routeOf({ ...s, view: "plan" })).toEqual({ page: "explore" });
-    expect(routeOf({ ...INITIAL, view: "trip" })).toEqual({ page: "explore" });
+    expect(routeOf({ ...s, view: "compare" })).toEqual({ page: "results" }); expect(routeOf({ ...s, view: "plan" })).toEqual({ page: "plan" }); expect(routeOf({ ...s, view: "search" })).toEqual({ page: "search" });
+    expect(hashOf(routeOf({ ...s, view: "explore" }))).toBe("#/explore"); expect(hashOf(routeOf({ ...s, view: "explore", feed: { page: 3 } as Feed }))).toBe("#/explore/3");
+    expect(routeOf({ ...INITIAL, view: "trip" })).toEqual({ page: "explore", n: 1 });
     const friendTrip = { owner: { login: "sam@x.com" }, trip_id: "r1-2" } as FriendTripView;
     expect(routeOf({ ...s, view: "friend-trip", friendTrip })).toEqual({ page: "friend-trip", owner: "sam@x.com", tripId: "r1-2" });
   });
@@ -62,6 +64,13 @@ describe("the back button", () => {
     store.set({ run: { ...run, run_id: "r2" } });
     expect(history.length).toBe(n); expect(location.hash).toBe("#/results");
   });
+  it("another page of the list is a page to come back from, where it was scrolled", async () => {
+    const feed = (page: number) => ({ page }) as Feed;
+    store.set({ view: "explore", feed: feed(1) }); expect(location.hash).toBe("#/explore"); scroller.scrollTop = 900; const n = history.length;
+    store.set({ feed: feed(2) }); expect(location.hash).toBe("#/explore/2"); expect(history.length).toBe(n + 1);
+    store.set({ feed: { ...feed(2), problem: "x" } }); expect(history.length).toBe(n + 1);
+    history.back(); await settle(); expect(opened.at(-1)).toEqual({ page: "explore", n: 1 }); expect(scroller.scrollTop).toBe(900);
+  });
   it("a trip replaced by its update keeps one entry, at the new address", () => {
     store.set({ view: "trip" });
     const n = history.length;
@@ -103,9 +112,13 @@ describe("opening an address", () => {
     const deps = { store, results: () => null as typeof run | null, getRun: vi.fn(async () => run), openSaved: vi.fn(async () => { store.set({ view: "trip" }); }),
       openRun: vi.fn(() => { store.set({ view: "trip" }); }), openFriendTrip: vi.fn(async () => {}),
       showExplore: vi.fn(() => { store.set({ view: "plan" }); }), showSaved: vi.fn(async () => { store.set({ view: "saved" }); }), showFriends: vi.fn(async () => { store.set({ view: "friends" }); }),
-      showResults: vi.fn(() => { store.set({ view: "compare" }); }), inBeta: async () => true, refreshNotices: vi.fn(), resumeHike: vi.fn(async () => false) };
+      showSearch: vi.fn(() => { store.set({ view: "search" }); }), showPlanner: vi.fn(() => { store.set({ view: "plan" }); }), showResults: vi.fn(() => { store.set({ view: "compare" }); }), inBeta: async () => true, refreshNotices: vi.fn(), resumeHike: vi.fn(async () => false) };
     return { store, deps };
   };
+  it("opens Search, the planner and a page of the list", async () => {
+    const { store, deps } = setup(); await openRoute({ page: "search" }, deps); expect(store.get().view).toBe("search"); await openRoute({ page: "explore", n: 3 }, deps); expect(deps.showExplore).toHaveBeenCalledWith(3);
+    await openRoute({ page: "plan" }, deps); expect(deps.showPlanner).toHaveBeenCalled();
+  });
   const at = (page: "trip" | "before"): Route => ({ page, runId: "r1", n: 1 } as Route);
   it("opens the hike under way, or Explore when there is none", async () => {
     const none = setup(); await openRoute({ page: "hike" }, none.deps); expect(none.store.get().view).toBe("plan");

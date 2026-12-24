@@ -1,7 +1,7 @@
 // What someone picked on Search: the request it makes to the area feed, how it reads in words, and which filter to
 // drop when it finds nothing.
 import { levelName } from "./panels/common";
-import { LEVELS } from "./request";
+import { type FormState, LEVELS } from "./request";
 import type { FeedRequest, Level } from "./types";
 
 type Band = "under" | "mid" | "over";
@@ -31,6 +31,14 @@ export function toFeedRequest(f: Filters, destination: string | null): FeedReque
   const range = [...milesPicked(f).range] as [number, number], bp = camping(f);
   return { kind: f.kind, nights: bp ? f.nights : null, daily: bp ? range : null, total: bp ? null : range, levels: LEVELS.filter((l) => f.levels.includes(l)), type: f.type,
     max_gain_day: f.maxGain, no_roads: f.noRoads, avoid_permit: f.avoidPermit, camps_at_sites: bp && f.campsAtSites, must_visit: f.mustVisit, avoid: f.avoid, destination };
+}
+
+/** The planner's form with these choices. Its start, camps, direction and day targets are its own and stay. */
+export function toForm(f: Filters, form: FormState): FormState {
+  const [lo, hi] = milesPicked(f).range, days = f.nights + 1, bp = camping(f);
+  return { ...form, dayHike: !bp, total: bp ? `${lo * days}-${hi * days}` : `${lo}-${hi}`, ...(bp ? { nights: String(f.nights), daily: `${lo}-${hi}` } : {}), type: f.type,
+    tripLevel: f.levels.length === 1 ? f.levels[0]! : "", maxGainDay: f.maxGain === null ? "" : String(f.maxGain), noRoads: f.noRoads, avoidPermit: f.avoidPermit, campsAtSites: bp && f.campsAtSites,
+    mustVisit: f.mustVisit, avoid: f.avoid };
 }
 
 /** The same area and choices give the same text. */

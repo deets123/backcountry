@@ -7,7 +7,7 @@ const beta = { beta: true, login: "a@x.com", name: null };
 
 describe("views and tabs", () => {
   it.each<[View, "map" | "page", string, boolean]>([
-    ["plan", "map", "explore", true], ["compare", "map", "explore", true], ["trip", "map", "explore", false], ["before", "page", "explore", false],
+    ["explore", "page", "explore", true], ["search", "page", "explore", true], ["plan", "map", "explore", true], ["compare", "map", "explore", true], ["trip", "map", "explore", false], ["before", "page", "explore", false],
     ["saved", "page", "saved", true], ["friends", "page", "friends", true], ["friend-trip", "map", "friends", false],
   ])("%s", (view, layout, tab, tabs) => {
     expect(layoutOf(view)).toBe(layout); expect(tabOf({ ...INITIAL, view })).toBe(tab); expect(showTabs(view)).toBe(tabs);

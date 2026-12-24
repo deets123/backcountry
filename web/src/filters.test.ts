@@ -70,3 +70,12 @@ it("choices read back from the phone are checked, one by one", () => {
   expect(loadFilters({ kind: "day_hike", nights: 3, levels: ["easy", "bogus"], maxGain: "x", mustVisit: "A", type: "zigzag", noRoads: true })).toEqual(f({ kind: "day_hike", nights: 3, levels: ["easy"], noRoads: true }));
   expect(loadFilters(null)).toEqual(f()); expect(loadFilters({ nights: 0 }).nights).toBe(2); expect(loadFilters({ nights: 2.5 }).nights).toBe(2);
 });
+
+describe("carried over to the planner", () => {
+  it("fills in what the planner asks, and leaves its start, camps and day targets alone", async () => {
+    const { toForm } = await import("./filters"), { DEFAULT_FORM } = await import("./request"), mine = { ...DEFAULT_FORM, trailhead: "bear_rocks", camps: ["8"], direction: "cw" as const, total: "20-24" };
+    expect(toForm(f({ nights: 3, perDay: "under", type: "one_way", levels: ["hard"], maxGain: 1500, noRoads: true, campsAtSites: true, mustVisit: ["Red Creek Trail"] }), mine))
+      .toMatchObject({ trailhead: "bear_rocks", camps: ["8"], direction: "cw", dayHike: false, nights: "3", daily: "2-6", total: "8-24", type: "one_way", tripLevel: "hard", maxGainDay: "1500", noRoads: true, campsAtSites: true, mustVisit: ["Red Creek Trail"] });
+    expect(toForm(f({ kind: "day_hike", total: "over", levels: ["easy", "hard"], campsAtSites: true }), mine)).toMatchObject({ dayHike: true, total: "10-20", nights: mine.nights, tripLevel: "", maxGainDay: "", campsAtSites: false });
+  });
+});

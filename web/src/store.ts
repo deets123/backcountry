@@ -10,7 +10,10 @@ import type { SavedTrip } from "./offline/db";
 import type { SaveProgress } from "./offline/save";
 import type { TripUpdate } from "./panels/update";
 
-export type View = "plan" | "compare" | "trip" | "before" | "chat" | "hike" | "saved" | "friends" | "friend-trip";
+/** What Explore's list was searched for. The choices on Search can be changed without touching it. */
+export interface Asked { region: string; regionName: string; filters: Filters; destination: Destination | null }
+
+export type View = "explore" | "search" | "plan" | "compare" | "trip" | "before" | "chat" | "hike" | "saved" | "friends" | "friend-trip";
 export type Basemap = "topo" | "satellite";
 export type Gps = { mode: "off" } | { mode: "waiting" } | { mode: "on"; fix: Fix; track: Track; at: number } | { mode: "error"; message: string };
 
@@ -55,19 +58,23 @@ export interface State {
   /** Saved: which trips are listed, the one whose options are open, and the one being marked as hiked. */
   savedFilter: "all" | "to-hike" | "hiked" | "friends"; cardOpen: string | null; hikedForm: string | null;
   awake: Awake; following: boolean; ending: boolean;
-  /** Search and Explore: what was picked, whether there has been a search yet, and the list it opened. */
-  filters: Filters; searched: boolean; feed: Feed | null;
+  /** Search: what's picked. Explore: what was last searched for, its list, and the trip whose Save was just tapped. */
+  filters: Filters; asked: Asked | null; feed: Feed | null; savingCard: string | null;
+  /** Search: the area is being changed, or prepared on the server; and the open area's trail and road names, longest first. */
+  pickingArea: boolean; areaBusy: boolean; trailNames: { name: string; road: boolean }[];
+  /** The planner's last results, kept while other trips are open, and what became of a search that ended while they were elsewhere. */
+  results: Run | null; planNote: { text: string; results: boolean } | null;
 }
 
 export const INITIAL: State = {
-  regions: [], region: null, trailheads: [], form: DEFAULT_FORM, run: null, selected: 1, view: "plan", status: "",
+  regions: [], region: null, trailheads: [], form: DEFAULT_FORM, run: null, selected: 1, view: "explore", status: "",
   error: null, busy: false, basemap: "satellite", sheet: "half",
   saved: [], savedId: null, campsM: null, gps: { mode: "off" }, saving: null, tilesMissing: false, junctions: false, offline: false, updateReady: false, mapNote: null,
   chat: [], chatBusy: null, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
   destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
   myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], savedFilter: "all", cardOpen: null, hikedForm: null, awake: "off", following: true, ending: false,
-  filters: DEFAULT_FILTERS, searched: false, feed: null,
+  filters: DEFAULT_FILTERS, asked: null, feed: null, savingCard: null, results: null, planNote: null, pickingArea: false, areaBusy: false, trailNames: [],
 };
 
 type Listener = (next: State, prev: State) => void;
@@ -95,7 +102,7 @@ const LOOK = 2;  // stored with the settings since the redesign; a base map stor
 
 export function persist(store: Store, storage: Storage = localStorage): () => void {
   return store.subscribe((s) => {
-    try { storage.setItem(KEY, JSON.stringify({ region: s.region, form: s.form, basemap: s.basemap, look: LOOK, filters: s.filters, searched: s.searched, destination: s.destination })); } catch { /* storage may be unavailable */ }
+    try { storage.setItem(KEY, JSON.stringify({ region: s.region, form: s.form, basemap: s.basemap, look: LOOK, filters: s.filters, asked: s.asked, destination: s.destination })); } catch { /* storage may be unavailable */ }
   });
 }
 
@@ -109,9 +116,10 @@ export function loadPersisted(storage: Storage = localStorage): Partial<State> {
     if (saved.form && typeof saved.form === "object") out.form = { ...DEFAULT_FORM, ...saved.form };
     if (saved.look === LOOK && (saved.basemap === "topo" || saved.basemap === "satellite")) out.basemap = saved.basemap;
     if (saved.filters) out.filters = loadFilters(saved.filters);
-    if (saved.searched === true) out.searched = true;
-    const to = saved.destination;
-    if (to && typeof to.ref === "string" && typeof to.name === "string" && Array.isArray(to.center) && to.center.length === 2) out.destination = to;
+    const place = (to: Destination | null | undefined) => (to && typeof to.ref === "string" && typeof to.name === "string" && Array.isArray(to.center) && to.center.length === 2 ? to : null);
+    if (place(saved.destination)) out.destination = saved.destination;
+    const a = saved.asked;
+    if (a && typeof a.region === "string" && typeof a.regionName === "string" && a.filters) out.asked = { region: a.region, regionName: a.regionName, filters: loadFilters(a.filters), destination: place(a.destination) };
     return out;
   } catch { return {}; }
 }

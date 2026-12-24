@@ -63,12 +63,12 @@ test("Explore loads its area again after a search result that couldn't be opened
   let first = true;
   await page.route(/\/regions\/dolly_sods\/trails$/, async (route) => { if (first) { first = false; await new Promise((r) => setTimeout(r, 1500)); } await route.continue(); });
   await page.route("**/api/areas", (route) => route.fulfill({ status: 500, json: { error: "That area couldn't be set up." } }));
-  await page.goto("/");
+  await page.goto("/#/plan");
   await expect(page.locator("#status")).toContainText("Loading trails");
   await page.click("#plan-here");
   await expect(page.locator("#status")).toContainText("couldn't be set up");
   await page.waitForTimeout(1800);  // the first load's answer comes, too late to count
-  await page.click('[data-tab="explore"]');
+  await page.click('[data-tab="saved"]'); await expect(page).toHaveURL(/#\/saved$/); await toPlanner(page);
   await expect(starts(page)).not.toHaveCount(0);
 });
 
@@ -100,6 +100,7 @@ test("a saved trip from another area keeps its own trail lines, and Explore gets
   });
   await page.reload();
   await expect(page.locator("#saved-line")).toBeVisible();
+  await toPlanner(page); await page.goBack(); await expect(page.locator("#saved-line")).toBeVisible();  // the planner's area is on its way
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).backcountry.store.get().trailheads.length), { timeout: 10_000 }).toBeGreaterThan(0);
   const last = () => page.evaluate(() => (window as unknown as Win).trails.at(-1));
   expect(await last()).toBeDefined(); expect(await last()).not.toBe("AREA-X");
@@ -166,7 +167,7 @@ test("park notices are asked for again on coming back to a trip that was waiting
 test("Explore opened offline fills in when the server answers", async ({ page, context }) => {
   await results(page); await openTrip(page); await saveOpenTrip(page);
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null);
-  await page.goto("/#/explore"); await expect(page.locator("#generate")).toBeVisible();
+  await toPlanner(page);
   let calls = 0;
   await context.route("**/api/regions", async (route) => { if (++calls === 1) return route.abort(); await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
   await page.reload();

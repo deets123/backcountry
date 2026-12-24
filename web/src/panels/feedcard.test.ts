@@ -30,6 +30,10 @@ describe("the map", () => {
     expect(pts.map((p) => p.length)).toEqual(t.days.map((d) => d.line.length)); expect(pts[0]!.at(-1)).toBe(pts[1]![0]); expect(pts[1]!.at(-1)).toBe(pts[2]![0]);
     for (const p of pts.flat()) { const [x, y] = p.split(",").map(Number); expect(x).toBeGreaterThan(0); expect(x).toBeLessThan(300); expect(y).toBeGreaterThan(0); expect(y).toBeLessThan(200); }
   });
+  it("keeps the route out from under Save, which sits in the top right corner", () => {
+    const corner = card({ days: [{ ...feedTrip("x").days[0]!, line: [[-79.4, 39], [-79.3, 39.066], [-79.35, 39.03]] }] }), hits = (t: CardTrip) => [...el(feedMap(t)).querySelectorAll("path[data-day]")].flatMap((p) => p.getAttribute("d")!.split(/[ML]/).filter(Boolean).map((q) => q.split(",").map(Number))).filter(([x, y]) => x! > 246 && y! < 54);
+    expect(hits(corner)).toEqual([]); expect(el(feedMap(corner)).querySelectorAll("img").length).toBeLessThanOrEqual(24);
+  });
   it("day 8 has day 1's color; a trip without a line has no map", () => {
     const d = feedTrip("x").days[0]!, t = card({ days: Array.from({ length: 8 }, (_, i) => ({ ...d, index: i + 1 })) });
     expect(el(feedMap(t)).querySelector('path[data-day="8"]')!.getAttribute("stroke")).toBe(dayColor(1)); expect(feedMap(card({ days: [{ ...d, line: [] }] }))).toBe("");

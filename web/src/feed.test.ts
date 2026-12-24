@@ -96,6 +96,9 @@ describe("after a reload", () => {
     ["what's stored is damaged", () => localStorage.setItem("backcountry.feed", '{"id":7,"key":'), req, "d"]])("starts again when %s", async (_, arrange, r, region) => {
     await stored(); arrange(); await t.feed.resume(region, "D", r); expect(t.d.startFeed).toHaveBeenCalledTimes(1); expect(t.f()).toMatchObject({ page: 1, phase: "live", opened: {} });
   });
+  it("opens at the page the address asks for, still with one request", async () => {
+    await stored(); await t.feed.resume("d", "D", req, 1); expect(t.d.getPage.mock.calls).toEqual([[expect.any(String), 1]]); expect(t.f().page).toBe(1);
+  });
   it("with no signal it keeps trying, rather than starting another", async () => {
     await stored(); t.d.getPage.mockImplementationOnce(dead as never); t.feed.watch(true); await t.feed.resume("d", "D", req); expect(t.f()).toMatchObject({ phase: "live", problem: UNREACHABLE }); await t.tick(); expect(t.f().problem).toBeNull(); expect(t.d.startFeed).not.toHaveBeenCalled();
   });

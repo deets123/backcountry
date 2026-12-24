@@ -103,11 +103,11 @@ export function createFeed(d: FeedDeps) {
   return {
     start,
     /** Picks up the list this phone had open, when it's for the same search; else starts one. */
-    async resume(region: string, regionName: string, req: FeedRequest): Promise<void> {
+    async resume(region: string, regionName: string, req: FeedRequest, page?: number): Promise<void> {
       const was = stored(), key = filtersKey(region, req);
       if (!was || was.key !== key) return start(region, regionName, req);
       turn++; request = req;
-      d.set({ id: was.id, key, region, regionName, page: was.page, pages: {}, phase: "live", problem: null, opened: was.opened });
+      d.set({ id: was.id, key, region, regionName, page: page ?? was.page, pages: {}, phase: "live", problem: null, opened: was.opened });
       await ask(true);
       void loop();
     },

@@ -4,7 +4,7 @@ import { feet, miles } from "../format";
 import type { Finish, Level, Trailhead, TripType } from "../types";
 import { esc, levelName } from "./common";
 import { parkLineHtml } from "./notices";
-import { bindSearch, renderSearch, type SearchActions } from "./search";
+import { areaName } from "../selectors";
 
 const TYPES: [TripType, string][] = [["any", "Any"], ["loop", "Loop"], ["lollipop", "Lollipop"], ["out_and_back", "Out and back"],
   ["one_way", "One way"]];
@@ -121,7 +121,7 @@ export function renderPlan(s: State): string {
   const types = TYPES.map(([t, label]) => `<option value="${t}"${f.type === t ? " selected" : ""}>${label}</option>`).join("");
   return `
 <h1>Plan a trip</h1>
-${renderSearch(s)}
+<p class="where">Planning in <b>${esc(s.region ? areaName(s, s.region) : "no area yet")}</b></p><div class="row area-row"><button type="button" class="link" id="change-area">Change area</button><button type="button" class="link" id="plan-here">Plan in this map area</button></div>
 ${parkLineHtml(s.parkNotices, s.parkNoticesOpen)}
 <div id="th-box">${renderStarts(s)}</div>
 <p class="note">Tap a TH badge or a grey start dot on the map, pick from the list, or tap anywhere on a trail to start there (snapped within 650 ft).</p>
@@ -149,9 +149,9 @@ ${parkLineHtml(s.parkNotices, s.parkNoticesOpen)}
 <label>Pin camps (miles in, or lat,lon; one per line)<textarea name="camps" rows="2">${esc(f.camps.join("\n"))}</textarea></label>
 ${s.elevationPending ? `<p class="status">Adding elevation…</p>` : ""}
 ${s.error && s.canRetryOpen ? `<button type="button" id="retry-open">Try again</button>` : ""}
-<button class="primary" id="generate"${s.busy || s.elevationPending || s.offline ? " disabled" : ""}>${s.busy ? "Searching…" : "Find trips"}</button>
+<button class="primary" id="generate"${s.busy || s.areaBusy || s.elevationPending || s.offline ? " disabled" : ""}>${s.busy ? "Searching…" : "Find trips"}</button>
 <div class="status${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>
-${s.run ? `<button class="link" id="back-to-compare">Back to the last results</button>` : ""}
+${s.planNote ? `<p class="status" id="plan-ended">${esc(s.planNote.text)}</p>` : ""}${s.results || s.run?.partial ? `<button class="link" id="back-to-compare">Back to the last results</button>` : ""}
 ${s.me?.beta && (s.me.name || s.me.login) ? `<p class="note" id="signed-in">Signed in as ${esc(s.me.name || s.me.login || "")} (Tailscale)</p>` : ""}`;
 }
 
@@ -167,8 +167,8 @@ export function tapMessage(trailName: string | null): string {
   return `Start set to the tapped point ${on}. Type a trail name under "must visit" or "avoid" to use it.`;
 }
 
-export interface PlanActions extends SearchActions {
-  generate(): void; backToCompare(): void; retryOpen(): void;
+export interface PlanActions {
+  generate(): void; backToCompare(): void; retryOpen(): void; showSearch(): void; planHere(): Promise<void>;
   /** `redraw`: the change alters the form itself (day hike, trip shape, miles, start), so redraw the panel. */
   editForm(form: FormState, redraw?: boolean): void;
 }
@@ -250,7 +250,8 @@ export function bindPlan(root: HTMLElement, store: Store, actions: PlanActions):
     edit({ ...latest(), finish: b.dataset.finish! });
     patchFinishes(root, { ...store.get(), form });
   });
-  bindSearch(root, store.get, actions);
+  root.querySelector("#change-area")?.addEventListener("click", () => actions.showSearch());
+  root.querySelector("#plan-here")?.addEventListener("click", () => void actions.planHere());
   root.querySelector("#generate")?.addEventListener("click", () => actions.generate());
   root.querySelector("#retry-open")?.addEventListener("click", () => actions.retryOpen());
   root.querySelector("#back-to-compare")?.addEventListener("click", () => actions.backToCompare());

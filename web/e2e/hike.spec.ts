@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { planGrid, openTrip } from "./helpers";
+import { planGrid, openTrip, starts, toPlanner } from "./helpers";
 
 test.beforeEach(async ({ context }) => {
   await context.route(/basemap\.nationalmap\.gov/, (route) => route.fulfill({ status: 200, contentType: "image/png", path: "e2e/tile.png", headers: { "access-control-allow-origin": "*" } }));
@@ -155,7 +155,7 @@ test("the phone failing to read the trip never loses the hike", async ({ page, c
   await page.evaluate(() => sessionStorage.setItem("fail", "1")); await page.reload();
   await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");  // tried again by itself
   await page.evaluate(() => sessionStorage.setItem("fail", "50")); await page.reload();
-  await expect(page).toHaveURL(/#\/explore$/);  // it has stopped trying: before that it would open by itself
+  await expect(page).toHaveURL(/#\/search$/);  // it has stopped trying: before that it would open by itself
   await expect(page.locator("#panel")).toContainText("Your hike is kept"); expect(await stored(page)).not.toBeNull();
   await page.evaluate(() => { (window as unknown as { failReads: number }).failReads = 0; });
   await page.click("#resume-hike"); await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");
@@ -185,7 +185,7 @@ test("a search that finishes in the background leaves the hike page alone, and i
   await page.click("#hike-back"); await page.click("#back-compare");
   let release = () => {}; const held = new Promise<void>((r) => { release = r; });
   await page.route(/\/api\/plans\/[0-9a-f]+$/, async (route) => { await held; await route.continue().catch(() => {}); });
-  await page.goto("/#/explore"); await expect(page.locator("#generate")).toBeEnabled();
+  await toPlanner(page); await expect(page.locator("#generate")).toBeEnabled();
   await page.click("#generate"); await page.click("#resume-hike"); await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");
   release(); await page.waitForTimeout(3000);
   await expect(page).toHaveURL(/#\/hike$/); await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");
@@ -198,7 +198,7 @@ test("a slow server doesn't pull someone back to a page they left", async ({ pag
   await page.click("#hike-back"); await page.click("#back-compare"); await page.click('[data-tab="saved"]').catch(() => {});
   await page.waitForTimeout(3500);
   await expect(page).toHaveURL(/#\/saved$/); await expect(page.locator(".saved-trip")).toBeVisible();
-  await page.click('[data-tab="explore"]'); await expect(page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option")).not.toHaveCount(0);
+  await page.click('[data-tab="explore"]'); await page.click("#to-planner"); await expect(starts(page)).not.toHaveCount(0);
 });
 
 test("a hike ended in one tab is over in the other", async ({ page, context }) => {

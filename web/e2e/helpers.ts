@@ -6,11 +6,11 @@ export const starts = (page: Page) => page.locator(DATA_STARTS);
 
 /** The exact planner, with the test area's start points loaded. */
 export async function openPlanner(page: Page) {
-  await page.goto("/");
+  await page.goto("/#/plan");
   await expect(starts(page)).not.toHaveCount(0);
 }
 export async function toPlanner(page: Page) {
-  await page.click('[data-tab="explore"]');
+  await page.evaluate(() => { location.hash = "#/plan"; });
   await expect(page.locator("#generate")).toBeVisible();
 }
 export async function pickStart(page: Page) {

@@ -109,7 +109,7 @@ test("nothing scrolls sideways at 320 px, tap targets are big enough, and no eng
 });
 
 test("the map credit shows in full, then folds away on a phone, and opens again", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/plan");
   const words = page.locator(".maplibregl-ctrl-attrib-inner");
   await expect(words).toBeVisible(); await expect(words).toContainText("OpenStreetMap contributors");
   await expect(words).toBeHidden({ timeout: 10_000 });
@@ -134,7 +134,7 @@ test("a reload on Explore keeps a recent area and its start", async ({ page }) =
     await route.continue({ url: url.replace("area-x", "dolly_sods") });
   });
   await page.addInitScript(() => localStorage.setItem("backcountry.v1", JSON.stringify({ region: "area-x", form: { trailhead: "123" }, look: 2, basemap: "topo" })));
-  await page.goto("/#/explore");
+  await page.goto("/#/plan");
   await expect(page.locator("#generate")).toBeVisible();
   await page.waitForTimeout(1200);
   expect(await state(page)).toMatchObject({ region: "area-x", start: "123" });
@@ -155,7 +155,7 @@ test("results that finish while you're elsewhere can be opened, and Back keeps t
   await openPlanner(page); await fillGrid(page);
   await page.click("#generate");
   await expect(page.locator("#open-trip")).toBeDisabled({ timeout: 30_000 });
-  await page.click('[data-tab="explore"]');
+  await page.goBack(); await expect(page.locator("#generate")).toBeVisible();
   release();
   await expect(page.locator("#status")).toContainText("The results are ready", { timeout: 20_000 });
   await page.click("#back-to-compare");

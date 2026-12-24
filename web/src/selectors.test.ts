@@ -54,3 +54,9 @@ describe("dayBox", () => {
   });
   it("is null for a day the trip doesn't have", () => { expect(dayBox(c, 4)).toBeNull(); });
 });
+
+it("an area's trail names are listed once each, longest first, and a name that is also a trail isn't only a road", async () => {
+  const { trailNamesOf } = await import("./selectors"), f = (name: string | null, length_m: number, is_road = false) => ({ type: "Feature", geometry: { type: "LineString", coordinates: [] }, properties: { name, is_road, length_m } });
+  expect(trailNamesOf({ type: "FeatureCollection", attribution: "", features: [f("Red Creek Trail", 10), f("Forest Road 19", 500, true), f(null, 900), f("Red Creek Trail", 50), f("Old Grade", 30, true), f("Old Grade", 5)] } as never))
+    .toEqual([{ name: "Forest Road 19", road: true }, { name: "Red Creek Trail", road: false }, { name: "Old Grade", road: false }]);
+});

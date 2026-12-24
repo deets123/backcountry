@@ -5,7 +5,7 @@ import type { State, Store } from "./store";
 import type { Run } from "./types";
 
 type TripRef = { runId: string; n: number };
-export type Route = { page: "explore" } | { page: "results" } | { page: "saved" } | { page: "friends" } | { page: "hike" }
+export type Route = { page: "explore"; n: number } | { page: "search" } | { page: "plan" } | { page: "results" } | { page: "saved" } | { page: "friends" } | { page: "hike" }
   | ({ page: "trip" } & TripRef) | ({ page: "before" } & TripRef) | ({ page: "chat" } & TripRef)
   | { page: "friend-trip"; owner: string; tripId: string };
 
@@ -17,7 +17,9 @@ export function parseRoute(hash: string): Route | null {
   let parts: string[];
   try { parts = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent); } catch { return null; }
   const [page, a, b, c] = parts;
-  if (parts.length === 1 && (page === "explore" || page === "results" || page === "saved" || page === "friends" || page === "hike")) return { page };
+  if (page === "explore" && parts.length === 1) return { page, n: 1 };
+  if (page === "explore" && parts.length === 2 && N.test(a!)) return { page, n: Number(a) };
+  if (parts.length === 1 && (page === "search" || page === "plan" || page === "results" || page === "saved" || page === "friends" || page === "hike")) return { page };
   if (page === "trip" && a && b && RUN_ID.test(a) && N.test(b)) {
     if (parts.length === 3) return { page: "trip", runId: a, n: Number(b) };
     if (parts.length === 4 && (c === "before" || c === "chat")) return { page: c, runId: a, n: Number(b) };
@@ -29,6 +31,7 @@ export function parseRoute(hash: string): Route | null {
 export function hashOf(r: Route): string {
   if (r.page === "trip" || r.page === "before" || r.page === "chat") return `#/trip/${encodeURIComponent(r.runId)}/${r.n}${r.page === "trip" ? "" : `/${r.page}`}`;
   if (r.page === "friend-trip") return `#/friends/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.tripId)}`;
+  if (r.page === "explore") return r.n > 1 ? `#/explore/${r.n}` : "#/explore";
   return `#/${r.page}`;
 }
 
@@ -38,7 +41,8 @@ export function routeOf(s: State): Route {
   if (s.view === "friend-trip" && s.friendTrip) return { page: "friend-trip", owner: s.friendTrip.owner.login, tripId: s.friendTrip.trip_id };
   if (s.view === "saved" || s.view === "friends") return { page: s.view };
   if (s.view === "friend-trip") return { page: "friends" };
-  return { page: s.view === "compare" ? "results" : "explore" };
+  if (s.view === "search" || s.view === "plan") return { page: s.view };
+  return s.view === "compare" ? { page: "results" } : { page: "explore", n: s.feed?.page ?? 1 };
 }
 
 export interface Nav {
@@ -84,7 +88,7 @@ export function createNav(win: Window, store: Store, open: (r: Route) => Promise
     if (!started || opening || silent) return;
     const route = routeOf(s), hash = hashOf(route);
     if (hash === hashOf(shown)) return;
-    if (replacing || route.page === shown.page) write("replaceState", hash);  // replaced, or the same page showing a newer run
+    if (replacing || (route.page === shown.page && route.page !== "explore")) write("replaceState", hash);  // replaced, or the same page showing a newer run
     else {
       write("replaceState", hashOf(shown), scroller.scrollTop);  // where this page was, for coming back
       depth += 1;
@@ -131,7 +135,7 @@ export interface OpenDeps {
   openSaved(id: string): Promise<void>;
   openRun(run: Run, n: number): void;
   openFriendTrip(owner: string, tripId: string): Promise<void>;
-  showExplore(): void; showResults(): void; showSaved(): Promise<void>; showFriends(): Promise<void>;
+  showExplore(page?: number): void | Promise<void>; showSearch(): void; showPlanner(): void; showResults(): void; showSaved(): Promise<void>; showFriends(): Promise<void>;
   inBeta(): Promise<boolean>;
   /** Opens the hike under way from the phone's copy of its trip; false when there is none. */
   resumeHike(): Promise<boolean>;
@@ -143,7 +147,9 @@ export interface OpenDeps {
  * what is already loaded, then from the server. */
 export async function openRoute(r: Route, d: OpenDeps): Promise<void> {
   const { store } = d;
-  if (r.page === "explore") return d.showExplore();
+  if (r.page === "explore") return d.showExplore(r.n);
+  if (r.page === "search") return d.showSearch();
+  if (r.page === "plan") return d.showPlanner();
   if (r.page === "results") return d.results() ? d.showResults() : d.showExplore();
   if (r.page === "saved") return d.showSaved();
   if (r.page === "hike") { 

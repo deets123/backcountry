@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { planGrid, openTrip } from "./helpers";
+import { planGrid, openTrip, toPlanner } from "./helpers";
 
 test.beforeEach(async ({ context }) => {
   await context.route(/basemap\.nationalmap\.gov/, (route) => route.fulfill({ status: 200, contentType: "image/png", path: "e2e/tile.png", headers: { "access-control-allow-origin": "*" } }));
@@ -86,7 +86,7 @@ test("a trip card scrolled behind the message bar doesn't take its taps", async 
 test("an answer, or the signal coming back, never touches a form being filled in elsewhere", async ({ page }) => {
   let release = () => {}; const held = new Promise<void>((r) => { release = r; });
   await page.route("**/api/chat", async (route) => { await held; await route.continue(); });
-  await openChat(page); await ask(page); await page.click("#leave-chat"); await page.click("#back-compare"); await page.click('[data-tab="explore"]');
+  await openChat(page); await ask(page); await page.click("#leave-chat"); await page.click("#back-compare"); await toPlanner(page);
   const total = page.locator('input[name="total"]'); await total.fill("12-1");
   await page.evaluate(() => window.dispatchEvent(new Event("online"))); await page.waitForTimeout(400); await expect(total).toHaveValue("12-1"); await expect(total).toBeFocused();
   release(); await page.waitForTimeout(800); await expect(total).toHaveValue("12-1"); await expect(total).toBeFocused();
@@ -102,9 +102,9 @@ test("reading further up isn't interrupted while an answer is on its way", async
 });
 
 test("a search on Explore that the chat stopped says so there", async ({ page }) => {
-  await openChat(page); await ask(page); await expect(page.locator("[data-find]")).toBeVisible(); await page.click("#leave-chat"); await page.click("#back-compare"); await page.click('[data-tab="explore"]');
+  await openChat(page); await ask(page); await expect(page.locator("[data-find]")).toBeVisible(); await page.click("#leave-chat"); await page.click("#back-compare"); await toPlanner(page);
   await page.route(/\/api\/plans\/[0-9a-f]+$/, (route) => route.request().method() === "GET" ? route.fulfill({ json: { status: "searching", run: null } }) : route.continue());
   await page.click("#generate"); await expect(page.locator("#status")).toContainText("Searching"); await page.evaluate(() => { location.hash = location.hash; });
   await page.goBack(); await openTrip(page); await page.click("#to-chat"); await page.click("[data-find]"); await page.waitForTimeout(2500);
-  await page.click("#leave-chat"); await page.click("#back-compare"); await page.click('[data-tab="explore"]'); await expect(page.locator("#status")).toContainText("That search was stopped for the one in your chat.");
+  await page.click("#leave-chat"); await page.click("#back-compare"); await page.click('[data-tab="explore"]'); await expect(page.locator("#plan-note")).toContainText("That search was stopped for the one in your chat.");
 });
