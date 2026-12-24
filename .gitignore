@@ -14,6 +14,7 @@ data/ridb/*
 !data/ridb/.gitkeep
 # private beta: per-person records and the access log (docs/beta.md)
 data/beta/*
+data/hikes.json
 !data/beta/.gitkeep
 data/logs/*
 !data/logs/.gitkeep
