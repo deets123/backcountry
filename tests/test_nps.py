@@ -325,3 +325,25 @@ def test_a_rate_limit_elsewhere_does_not_mark_fresh_park_data_stale(tmp_path):
     assert c.blocked
     park = c.park_of(shen)  # now the block does stop a fetch this park needs: say so, keep the old alerts
     assert park["data"]["stale"] is True and "429" in park["error"] and park["data"]["alerts"]
+
+
+def test_a_refresh_that_ends_while_the_cache_is_read_is_asked_for_again(tmp_path):
+    """Part of the park's data was read, then the rest landed: said to be final, the phone would never see the rest."""
+    c = _client(tmp_path, FakeFetch(_pages()), lambda: 1_000.0)
+    loaded = type("L", (), {"region": None, "park_code": "shen", "park_mapped": True})()
+    c.refresh("shen")
+    c._path("shen", "things").unlink()  # still on its way
+    c._busy.add("shen")
+    cached = c.cached
+
+    def ends_after(code):
+        data = cached(code)
+        c.cached = cached
+        c.refresh(code)
+        c._busy.discard(code)
+        return data
+    c.cached = ends_after
+    park = c.park_of(loaded)
+    assert not park["data"]["things"] and park["pending"] is True
+    park = c.park_of(loaded)
+    assert park["data"]["things"] and park["pending"] is False
