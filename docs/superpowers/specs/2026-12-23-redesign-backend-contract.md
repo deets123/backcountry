@@ -150,8 +150,11 @@ Answer:
 ```
 
 - `nights` is the difference between the dates, not the plan's nights.
-- When they stopped early, `length_m`, `gain_ft` and `days` cover only what they walked, `complete` is false, and `level`
-  is null, because the level described the whole trip.
+- When they stopped early, `length_m`, `gain_ft` and `days` cover only what they walked, and `complete` is false.
+- `level` describes the days as they were walked. Walked as planned, it is the trip's own level. When they stopped
+  early or moved camps, each day is rated again with the engine's own rules (as when camps are moved on a saved trip),
+  and the hike's level is its hardest day's. It is null only when elevation is unknown. (Changed 2026-12-24, agreed by
+  the owner: was null on an early stop, and the planned level when camps moved.)
 - Climbing comes from the engine's own elevation figures, never by adding up the thinned `profile`.
 
 ### `GET /api/hikes`

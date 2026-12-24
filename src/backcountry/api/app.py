@@ -18,6 +18,8 @@ from backcountry.api import friends
 from backcountry.api.endpoints import OldData, park_names, router
 from backcountry.api.feed_routes import router as feed_router
 from backcountry.api.feeds import FeedService
+from backcountry.api.hikes import HikeStore, Unreadable
+from backcountry.api.hikes_routes import router as hikes_router
 from backcountry.api.friends_routes import router as friends_router
 from backcountry.api.plan_jobs import PlanJobs
 from backcountry.api.store import NotFound, RegionStore, RunStore, Settings
@@ -46,6 +48,10 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     app.state.areas = AreaWorker(settings, app.state.regions, app.state.runs, dem_fetch=dem_fetch)
     app.state.plans = PlanJobs(settings)
     app.state.feeds = FeedService(app)
+    # the hike log: data/beta/hikes.json in beta mode, data/hikes.json with it off
+    hikes_dir = (settings.beta_dir or Path("data/beta")) if settings.beta else (
+        settings.runs_dir.parent if settings.runs_dir else Path("data"))
+    app.state.hikes = HikeStore(hikes_dir / "hikes.json")
     # never evict an area with a plan or a feed under way
     app.state.areas.in_use = lambda: app.state.plans.regions_in_use() | app.state.feeds.regions_in_use()
     # park notices: each loaded area is mapped to its NPS unit and refreshed in the background, never in a plan's path
@@ -75,6 +81,7 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
         app.state.runs.clean_pending()  # review runs nobody kept within a day
     app.include_router(router)
     app.include_router(feed_router)
+    app.include_router(hikes_router)
     app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     @app.middleware("http")
@@ -126,6 +133,11 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     @app.exception_handler(beta.Removed)
     def removed(request: Request, exc: beta.Removed):
         return JSONResponse(status_code=403, content={"error": str(exc)})
+
+    @app.exception_handler(Unreadable)
+    def hikes_unreadable(request: Request, exc: Unreadable):
+        logging.getLogger("backcountry.api").error("%s", exc)  # the file's name only
+        return JSONResponse(status_code=503, content={"error": Unreadable.MESSAGE})
 
     @app.exception_handler(friends.LimitError)
     def over_limit(request: Request, exc: friends.LimitError):

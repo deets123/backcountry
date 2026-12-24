@@ -12,7 +12,7 @@ export interface Progress {
   /** False when the last long jump landed where the route comes through twice: how far they got is then a guess, and
    * `furthestM` waits until it's settled. */
   sure?: boolean;
-  /** A place far ahead seen once: it counts when the next position agrees. */
+  /** A place far from the last one, seen once: it counts when the next position agrees. */
   jumpM?: number;
 }
 export const NO_PROGRESS: Progress = { anchorM: 0, furthestM: 0 };
@@ -37,7 +37,7 @@ const CAMPS = new Set(["camp_site", "camp_pitch"]);
 
 /** Progress after a position at `alongM`; `twice` when the route also comes through there at another mile. */
 function advance(p: Progress, alongM: number, twice: boolean): Progress {
-  const jump = alongM - p.anchorM > TURNED_BACK_M;
+  const jump = Math.abs(alongM - p.anchorM) > TURNED_BACK_M;
   if (jump && !(p.jumpM !== undefined && Math.abs(alongM - p.jumpM) <= TURNED_BACK_M)) return { ...p, jumpM: alongM };
   // A small step back keeps the anchor: otherwise the way back from a turnaround is followed as going backwards.
   if (alongM <= p.anchorM && p.anchorM - alongM <= TURNED_BACK_M && p.sure !== false) return p.jumpM === undefined ? p : without(p);

@@ -121,7 +121,11 @@ test("stopping early records how far, and the record can be removed", async ({ p
   await expect(page.locator("#status")).toContainText("The finish can't be before the start.");
   await expect(page.locator("[name=finished]")).toHaveValue("2020-01-01");  // the redraw keeps what was typed
   await page.fill("[name=finished]", await page.inputValue("[name=started]")); await page.fill("[name=walked]", "1.2"); await page.click("#end-early");
-  await expect(page.locator(".hiked")).toContainText("1.2 miles of it"); await expect(page.locator("#resume-hike")).toHaveCount(0);
+  await expect(page.locator(".hiked")).toContainText("1.2 miles of it");
+  // the server's hike log takes the record exactly as it's kept
+  const [rec] = await page.evaluate(() => JSON.parse(localStorage.getItem("backcountry.hikes")!) as { hike_id: string; body: object }[]);
+  const answer = await page.request.put(`/api/hikes/${rec!.hike_id}`, { data: rec!.body });
+  expect(await answer.json()).toMatchObject({ hike_id: rec!.hike_id, complete: false }); expect(answer.status()).toBe(200); await expect(page.locator("#resume-hike")).toHaveCount(0);
   await page.goBack(); await expect(page.locator("#hike-day")).toHaveCount(0);  // no way back into a hike that's over
   await page.goto("/#/saved"); await page.click("[data-open]"); await page.click("[data-unhike]"); await expect(page.locator(".hiked")).toHaveCount(0);
 });

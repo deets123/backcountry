@@ -85,12 +85,13 @@ def card_profile(profile: dict | None, spans: list[tuple[float, float]]) -> list
     d = np.asarray(profile["d_m"], dtype=float) if profile else None
     z = list(profile["z_m"]) if profile else None
     known = z is not None and len(z) > 0 and None not in z
+    za = np.asarray(z, dtype=float) if known else None  # once, not for every point
 
     def feet(at: float):
         if d is None or not len(d):
             return None
         if known:
-            return round(float(np.interp(at, d, np.asarray(z, dtype=float))) * FT_PER_M)
+            return round(float(np.interp(at, d, za)) * FT_PER_M)
         near = z[int(np.argmin(np.abs(d - at)))]
         return None if near is None else round(near * FT_PER_M)
 

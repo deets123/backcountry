@@ -1,0 +1,97 @@
+"""Hike log routes (contract section 2): log what someone hiked, list it with totals, delete it. Private: only the
+person who logged a hike can read, change or delete it; anyone else gets the same 404 as a missing hike."""
+
+import uuid
+
+from fastapi import APIRouter, Request
+
+from backcountry.api import beta
+from backcountry.api.store import NotFound
+from backcountry.hikes import HikeError, answer, check_dates, check_walk, snapshot, totals
+from backcountry.planning import RequestError
+
+router = APIRouter(prefix="/api")
+LOCAL = "local"  # beta mode off: one person
+
+
+def _me(request: Request) -> str:
+    return beta.user_of(request) or LOCAL
+
+
+def _hike_id(value: str) -> str | None:
+    """The phone's UUID, in its canonical form, or None."""
+    try:
+        parsed = uuid.UUID(value)
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return str(parsed) if str(parsed) == value.lower() else None
+
+
+def _region_name(request: Request, region_id: str) -> str:
+    try:
+        return request.app.state.regions._region(region_id).name
+    except NotFound:
+        return region_id
+
+
+def _available(request: Request) -> callable:
+    """Whether a hike's trip is still there for the caller: the run exists and is theirs."""
+    runs, settings, user = request.app.state.runs, request.app.state.settings, beta.user_of(request)
+    index = runs._index() if runs else {}
+
+    def check(run_id: str) -> bool:
+        meta = index.get(run_id)
+        if meta is None or not (runs.runs_dir / f"{run_id}.json").exists():
+            return False
+        return user is None or beta.owner_of(settings, meta) == beta.normalize_login(user)
+
+    return check
+
+
+@router.put("/hikes/{hike_id}")
+def put_hike(hike_id: str, request: Request, body: dict):
+    from backcountry.api.endpoints import _run_for
+
+    hid = _hike_id(hike_id)
+    if hid is None:
+        raise RequestError("hike_id", "hike_id must be a UUID.")
+    store, me = request.app.state.hikes, _me(request)
+    old = store.get(me, hid)
+    run_id, n = body.get("run_id"), body.get("candidate")
+    try:
+        if run_id is None and old is not None and n not in (None, old["candidate"]):
+            raise HikeError("run_id", "Changing the trip's option needs its run_id too.")
+        if old is not None and (run_id is None or (run_id == old["run_id"] and n in (None, old["candidate"]))):
+            snap, run_id, n = old["snap"], old["run_id"], old["candidate"]  # the stored copy: works after the run is gone
+        else:
+            if not isinstance(run_id, str) or not run_id:
+                raise HikeError("run_id", "A new hike needs the trip's run_id.")
+            if n is None:
+                raise HikeError("candidate", "A new hike needs the trip's candidate number.")
+            run = _run_for(request, run_id)  # someone else's run is a 404, exactly like a missing one
+            snap = snapshot(run, n, _region_name(request, run.get("region")))
+        started, finished = check_dates(body.get("started_on"), body.get("finished_on"))
+        walked, ends = check_walk(snap, body.get("walked_m"), body.get("day_ends_m"))
+    except HikeError as e:
+        raise RequestError(e.field, str(e)) from None
+    rec = store.put(me, hid, {"run_id": run_id, "candidate": n, "started_on": started, "finished_on": finished,
+                              "walked_m": walked, "day_ends_m": ends, "snap": snap})
+    return answer(hid, rec, _available(request)(run_id))
+
+
+@router.get("/hikes")
+def list_hikes(request: Request):
+    mine = request.app.state.hikes.of(_me(request))
+    available = _available(request)
+    order = sorted(mine.items(), key=lambda kv: (kv[1]["started_on"], kv[1]["finished_on"], kv[1].get("saved_at", "")),
+                   reverse=True)
+    hikes = [answer(hid, rec, available(rec["run_id"])) for hid, rec in order]
+    return {"hikes": hikes, "totals": totals(hikes)}
+
+
+@router.delete("/hikes/{hike_id}")
+def delete_hike(hike_id: str, request: Request):
+    hid = _hike_id(hike_id)
+    if hid is None or not request.app.state.hikes.delete(_me(request), hid):
+        raise NotFound("No such hike.")
+    return {"ok": True}

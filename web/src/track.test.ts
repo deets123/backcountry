@@ -45,7 +45,7 @@ describe("which pass", () => {
 
 describe("progress", () => {
   it("really going back moves the mile back but not the furthest", () => {
-    const { last } = walk(trip(12, [6]), [5, 4.9, 4.7, 4, 3]);
+    const { last } = walk(trip(12, [6]), [...range(0, 5, 0.1), ...range(-4.9, -3, 0.1).map((m) => -m)]);
     expect(last.t.alongM / MI).toBeCloseTo(3, 1); expect(last.p.furthestM / MI).toBeCloseTo(5, 1); expect(last.p.anchorM / MI).toBeLessThan(3.3);
   });
   it("a rough or off-route fix changes none of it", () => {
@@ -112,5 +112,7 @@ describe("how far they got", () => {
     expect(stray).toMatchObject(p);
     expect(track(c, at(c, 2.1), stray).progress).toEqual({ anchorM: expect.closeTo(2.1 * MI, 0), furthestM: expect.closeTo(2.1 * MI, 0) });
     expect(track(c, at(c, 8.01), stray).progress.furthestM / MI).toBeCloseTo(8, 1);
+    const late = { anchorM: 11.9 * MI, furthestM: 11.9 * MI };  // one far behind doesn't either: a loop's end is beside its start
+    expect(track(c, at(c, 0.2), late).progress).toMatchObject(late);
   });
 });
