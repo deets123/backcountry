@@ -366,6 +366,8 @@ class NpsClient:
         code = loaded.park_code
         if code and self.configured and self.due(code):
             self.kick(code)
+        # asked before the cache is read: pieces that land in between then cost one more ask, never pass for all there is
+        landing = bool(code) and self.refreshing(code) and any(self._read(self._path(code, n)) is None for n in PIECES)
         data = self.cached(code) if code else None
         failed = self._failed.get(code) if code else None
         # the shared rate-limit block only matters where it stops a fetch this park actually needs: an area with no
@@ -376,7 +378,6 @@ class NpsClient:
         if data is not None and error and not data.get("error"):
             data = data | {"stale": True, "error": error}
         # pending while nothing has been tried yet, or while a first refresh is still bringing pieces in; a failure says so
-        landing = bool(code) and self.refreshing(code) and any(self._read(self._path(code, n)) is None for n in PIECES)
         pending = bool(code) and self.configured and ((data is None and not error) or (landing and not error))
         return {"code": code, "configured": self.configured, "data": data, "pending": pending, "error": error, "tried_at": tried_at}
 

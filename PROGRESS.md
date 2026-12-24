@@ -1299,6 +1299,59 @@ Runbook: the "Friends seeing each other's trips" section of `docs/beta.md`.
   - copies have no per-person cap beyond the request rate limit;
   - "Save a copy" doesn't load notices or fit the map.
 
+## Redesign milestone 1: look, tabs, addresses and the trip page (2026-12-23; branch `redesign-web`)
+
+Design: `docs/superpowers/specs/2026-12-23-redesign-design.md`. Plan:
+`docs/superpowers/plans/2026-12-23-redesign-m1-trip-pages.md`. Only the web app changed; the server is the same.
+
+**Built**
+- **The Aerial look:** USGS aerial imagery by default, the National Park typeface (self-hosted, OFL), one color per day.
+- **The trip page:** the trip's name from its trails, miles, climbing and difficulty, then a button for each day. Picking a
+  day zooms the map to it, greys the rest and lists its stops by mile. Campsites within half a mile share a line, and
+  each stop opens to its evidence.
+- **Before you go** is its own page, grouped, and always says when a permit is unknown. Closures and permits on the route
+  itself also show on the trip page.
+- **Tabs** (Explore, Saved, Friends in the beta) and full pages for Saved and Friends.
+- **Addresses:** every page has one, so reload, the phone's back button and scroll position work, offline too for saved trips.
+- Results show trips by name. "Candidate", "penalty" and "waypoint pairs" are gone from the app.
+
+**Found while checking: USGS retired the "Imagery + Topo" map on November 16, 2026.** Every tile is a 404. The app now uses
+plain aerial imagery and saves that with each trip, next to Topo. Until this branch is merged, the running beta shows a blank map
+for that layer, and trips saved with it are marked incomplete. **Still to fix:** `src/backcountry/export.py` uses the
+retired layer for the command line's HTML preview maps.
+
+**Checked**
+- After the PR 19 review fixes: web 393 unit tests and 33 browser tests passed.
+- Real trips from Dolly Sods, Zion and Shenandoah opened from their addresses on this server, at phone and desktop sizes, with no
+  page errors. Zion's current closure of the road to the West Rim Trailhead showed on the trip page.
+
+- An independent review of the whole branch found five problems in Back, reload and results; each was reproduced with a failing test,
+  then fixed: ids with `_` had no address (about 1 trip in 6), a reload on Explore switched area, finished results could be
+  unreachable, Back waited for the newer-data check, and picking a day while scrolled down hid its top. A sixth: Before you go said the
+  sources were checked when they weren't.
+- The review on PR 19 found 13 more, each reproduced with a failing test, then fixed. The one about facts: on a day that walks the same
+  trail back, the page could say there were no campsites or water when there were (the data gives a feature one mile, on the first
+  pass). Each day now lists what its own line passes (a stream crossing only where its line goes through it).
+  The rest: park notices stopped being asked for after leaving a trip; Before you go
+  opened by its address had no way out; an older trip's results replaced the newest; Explore stayed empty after a failed area search
+  or an offline start; older saved trips had no "Save again"; a saved trip lost its trail lines to the planning area's; resizing
+  the panel undid the user's map position; a phone held sideways left no room to fit a trip; GPX and Chat landed under the day buttons;
+  the picked day's button scrolled away; a half-typed chat message was lost.
+- Found while fixing those: an area whose trails came before its elevation stayed on "Adding elevation…" (on `main` too), and saving
+  again with a bad signal replaced a complete copy with an incomplete one. Now what can't be fetched is kept from the old copy.
+
+**Interim, on purpose**
+- No Stats tab (milestone 5) and no Start hike (milestone 2): "Show my location" and "Camp here" are still on the trip page.
+- Explore is today's planning form, restyled. The feed is milestone 4. Chat keeps its place at the end of a page until milestone 3.
+
+**Known gaps**
+- Not checked on a real phone yet.
+- A reload on the results page lands on Explore: its address doesn't say which search it was.
+- The tab buttons lose keyboard focus when the page redraws.
+- Trips saved before this need saving again to get aerial imagery offline ("Save again" is offered); until then they have Topo.
+- Before you go lists every permit Recreation.gov has for a park, including canyoneering ones that don't concern the trip. The ones
+  about the route come first.
+
 ## Redesign piece 1 — Area feed (built 2026-12-23; awaiting your check)
 
 Contract: `docs/superpowers/specs/2026-12-23-redesign-backend-contract.md`, section 1. Plan:

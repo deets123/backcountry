@@ -120,6 +120,8 @@ export interface Candidate {
   route?: { nodes: number[]; keys: string[] };  // OSM nodes and graph edges walked: to follow it on newer data
   plan: Plan | null; features: RouteFeature[]; profile: { d_m: number[]; z_m: (number | null)[] } | null;
   title: string; description: string; notes: string[];
+  /** The trip's name by the server's rule; trips planned before it have none (tripname.ts makes the same one). */
+  name?: string | null;
   /** Runs saved before levels existed have none of these. */
   level?: Level | null; rating?: Rating | null; terrain?: TerrainInterval[]; suggestion?: Suggestion | null;
   /** One way: where it ends. Out and back: the node it turns at. (Runs before this piece have neither.) */

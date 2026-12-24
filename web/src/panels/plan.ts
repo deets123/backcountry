@@ -121,7 +121,6 @@ export function renderPlan(s: State): string {
   const types = TYPES.map(([t, label]) => `<option value="${t}"${f.type === t ? " selected" : ""}>${label}</option>`).join("");
   return `
 <h1>Plan a trip</h1>
-${s.saved.length ? `<button class="link" id="to-saved">Saved trips (${s.saved.length})</button>` : ""}
 ${renderSearch(s)}
 ${parkLineHtml(s.parkNotices, s.parkNoticesOpen)}
 <div id="th-box">${renderStarts(s)}</div>
@@ -150,10 +149,10 @@ ${parkLineHtml(s.parkNotices, s.parkNoticesOpen)}
 <label>Pin camps (miles in, or lat,lon; one per line)<textarea name="camps" rows="2">${esc(f.camps.join("\n"))}</textarea></label>
 ${s.elevationPending ? `<p class="status">Adding elevation…</p>` : ""}
 ${s.error && s.canRetryOpen ? `<button type="button" id="retry-open">Try again</button>` : ""}
-<button class="primary" id="generate"${s.busy || s.elevationPending ? " disabled" : ""}>${s.busy ? "Searching…" : "Find trips"}</button>
+<button class="primary" id="generate"${s.busy || s.elevationPending || s.offline ? " disabled" : ""}>${s.busy ? "Searching…" : "Find trips"}</button>
 <div class="status${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>
 ${s.run ? `<button class="link" id="back-to-compare">Back to the last results</button>` : ""}
-${s.me?.beta && (s.me.name || s.me.login) ? `<p class="note" id="signed-in">Signed in as ${esc(s.me.name || s.me.login || "")} (Tailscale) · <button class="link" id="to-friends">Friends</button></p>` : ""}`;
+${s.me?.beta && (s.me.name || s.me.login) ? `<p class="note" id="signed-in">Signed in as ${esc(s.me.name || s.me.login || "")} (Tailscale)</p>` : ""}`;
 }
 
 /** Redraw only the one-way finishes (they arrive after the start or miles change), leaving the rest alone. */
@@ -169,7 +168,7 @@ export function tapMessage(trailName: string | null): string {
 }
 
 export interface PlanActions extends SearchActions {
-  generate(): void; backToCompare(): void; showSaved(): void; showFriends(): void; retryOpen(): void;
+  generate(): void; backToCompare(): void; retryOpen(): void;
   /** `redraw`: the change alters the form itself (day hike, trip shape, miles, start), so redraw the panel. */
   editForm(form: FormState, redraw?: boolean): void;
 }
@@ -252,8 +251,6 @@ export function bindPlan(root: HTMLElement, store: Store, actions: PlanActions):
     patchFinishes(root, { ...store.get(), form });
   });
   bindSearch(root, store.get, actions);
-  root.querySelector("#to-saved")?.addEventListener("click", () => actions.showSaved());
-  root.querySelector("#to-friends")?.addEventListener("click", () => actions.showFriends());
   root.querySelector("#generate")?.addEventListener("click", () => actions.generate());
   root.querySelector("#retry-open")?.addEventListener("click", () => actions.retryOpen());
   root.querySelector("#back-to-compare")?.addEventListener("click", () => actions.backToCompare());

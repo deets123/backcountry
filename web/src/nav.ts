@@ -1,0 +1,166 @@
+// Every page has an address (after the #, which browsers never send to a server), so reload and the phone's back
+// button work. The store stays in charge: a change of page writes the address; going back opens what it says.
+import { onTrip } from "./selectors";
+import type { State, Store } from "./store";
+import type { Run } from "./types";
+
+type TripRef = { runId: string; n: number };
+export type Route = { page: "explore" } | { page: "results" } | { page: "saved" } | { page: "friends" }
+  | ({ page: "trip" } & TripRef) | ({ page: "before" } & TripRef)
+  | { page: "friend-trip"; owner: string; tripId: string };
+
+// The server's ids are URL-safe base64, so _ and - both occur (store.py).
+const RUN_ID = /^[A-Za-z0-9_-]{1,64}$/, TRIP_ID = /^[A-Za-z0-9_-]{1,70}$/, N = /^[1-9]\d?$/;
+
+/** The page an address names, or null when it isn't one of ours. */
+export function parseRoute(hash: string): Route | null {
+  let parts: string[];
+  try { parts = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent); } catch { return null; }
+  const [page, a, b, c] = parts;
+  if (parts.length === 1 && (page === "explore" || page === "results" || page === "saved" || page === "friends")) return { page };
+  if (page === "trip" && a && b && RUN_ID.test(a) && N.test(b)) {
+    if (parts.length === 3) return { page: "trip", runId: a, n: Number(b) };
+    if (parts.length === 4 && c === "before") return { page: "before", runId: a, n: Number(b) };
+  }
+  if (page === "friends" && parts.length === 3 && a && b && TRIP_ID.test(b)) return { page: "friend-trip", owner: a, tripId: b };
+  return null;
+}
+
+export function hashOf(r: Route): string {
+  if (r.page === "trip" || r.page === "before") return `#/trip/${encodeURIComponent(r.runId)}/${r.n}${r.page === "before" ? "/before" : ""}`;
+  if (r.page === "friend-trip") return `#/friends/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.tripId)}`;
+  return `#/${r.page}`;
+}
+
+export function routeOf(s: State): Route {
+  if (onTrip(s.view) && s.run) return { page: s.view as "trip" | "before", runId: s.run.run_id, n: s.selected };
+  if (s.view === "friend-trip" && s.friendTrip) return { page: "friend-trip", owner: s.friendTrip.owner.login, tripId: s.friendTrip.trip_id };
+  if (s.view === "saved" || s.view === "friends") return { page: s.view };
+  if (s.view === "friend-trip") return { page: "friends" };
+  return { page: s.view === "compare" ? "results" : "explore" };
+}
+
+export interface Nav {
+  /** Opens the address the app was started with. Until then nothing is written. */
+  start(): Promise<void>;
+  /** The page's own Back: the phone's history when the last page was ours, else `fallback`. */
+  back(fallback: () => void): void;
+  /** Runs a change of page that takes the place of the page shown, instead of adding one to go back to. */
+  replace(change: () => void): void;
+  stop(): void;
+}
+
+interface Entry { depth: number; scroll: number }
+
+export function createNav(win: Window, store: Store, open: (r: Route) => Promise<void>, scroller: { scrollTop: number }): Nav {
+  const history = win.history;
+  let started = false, opening = false, replacing = false, next: { route: Route | null; scroll: number } | null = null;
+  let depth = 0, shown: Route = routeOf(store.get());
+  const entryOf = (state: unknown): Entry | null =>
+    state && typeof state === "object" && typeof (state as Entry).depth === "number" ? (state as Entry) : null;
+  const write = (how: "pushState" | "replaceState", hash: string, scroll = 0) => history[how]({ depth, scroll } satisfies Entry, "", hash);
+
+  /** Opens an address without writing new entries; if another arrives meanwhile, the latest one wins. */
+  async function go(route: Route | null, scroll: number) {
+    next = { route, scroll };
+    if (opening) return;
+    opening = true;
+    try {
+      while (next) {
+        const { route: r, scroll: at }: { route: Route | null; scroll: number } = next;
+        next = null;
+        if (r) await open(r);
+        if (!next && at) scroller.scrollTop = at;
+      }
+    } finally { opening = false; }
+    shown = routeOf(store.get());
+    if (win.location.hash !== hashOf(shown)) write("replaceState", hashOf(shown));  // it couldn't be opened, or the user moved on
+  }
+
+  const unsubscribe = store.subscribe((s) => {
+    if (!started || opening) return;
+    const route = routeOf(s), hash = hashOf(route);
+    if (hash === hashOf(shown)) return;
+    if (replacing || route.page === shown.page) write("replaceState", hash);  // replaced, or the same page showing a newer run
+    else {
+      write("replaceState", hashOf(shown), scroller.scrollTop);  // where this page was, for coming back
+      depth += 1;
+      write("pushState", hash);
+    }
+    shown = route;
+  });
+  const onPop = (e: PopStateEvent) => {
+    const entry = entryOf(e.state);
+    if (entry) depth = entry.depth;
+    else { depth += 1; write("replaceState", win.location.hash); }  // an address typed by hand
+    void go(parseRoute(win.location.hash), entry?.scroll ?? 0);
+  };
+  win.addEventListener("popstate", onPop);
+
+  return {
+    async start() {
+      const entry = entryOf(history.state);
+      depth = entry?.depth ?? 0;
+      await go(parseRoute(win.location.hash), entry?.scroll ?? 0);
+      if (!entry) write("replaceState", win.location.hash || hashOf(shown));
+      started = true;
+    },
+    back(fallback) { if (depth > 0) history.back(); else fallback(); },
+    replace(change) { replacing = true; try { change(); } finally { replacing = false; } },
+    stop() { unsubscribe(); win.removeEventListener("popstate", onPop); },
+  };
+}
+
+export interface OpenDeps {
+  store: Store;
+  /** The last search's results, kept while other trips are open. */
+  results(): Run | null;
+  getRun(id: string): Promise<Run>;
+  openSaved(id: string): Promise<void>;
+  openRun(run: Run, n: number): void;
+  openFriendTrip(owner: string, tripId: string): Promise<void>;
+  showExplore(): void; showResults(): void; showSaved(): Promise<void>; showFriends(): Promise<void>;
+  inBeta(): Promise<boolean>;
+  /** Asks for the open trip's park notices again: the asking stops when the trip is left. */
+  refreshNotices(): void;
+}
+
+/** Shows the page an address names. A trip comes from this phone's saved copy first (it works offline), then from
+ * what is already loaded, then from the server. */
+export async function openRoute(r: Route, d: OpenDeps): Promise<void> {
+  const { store } = d;
+  if (r.page === "explore") return d.showExplore();
+  if (r.page === "results") return d.results() ? d.showResults() : d.showExplore();
+  if (r.page === "saved") return d.showSaved();
+  if (r.page === "friends" || r.page === "friend-trip") {
+    if (!(await d.inBeta())) return d.showExplore();
+    if (r.page === "friends") return d.showFriends();
+    await d.openFriendTrip(r.owner, r.tripId);
+    if (store.get().view !== "friend-trip") {
+      const { error } = store.get();
+      await d.showFriends();
+      store.set({ error });
+    }
+    return;
+  }
+  const s = store.get(), id = `${r.runId}-${r.n}`, saved = s.saved.some((t) => t.id === id);
+  if (s.run?.run_id === r.runId && s.selected === r.n && s.run.candidates[r.n - 1] && (s.savedId === id) === saved) {
+    store.set({ view: r.page });
+    if (!onTrip(s.view) && s.run.search.notices_pending) d.refreshNotices();
+    return;
+  }
+  if (saved) await d.openSaved(id);
+  else {
+    let run = s.run?.run_id === r.runId ? s.run : d.results();
+    if (run?.run_id !== r.runId) {
+      try { run = await d.getRun(r.runId); } catch (e) {
+        if (store.get().view === s.view) { d.showExplore(); store.set({ error: (e as Error).message }); }
+        return;
+      }
+      if (store.get().view !== s.view) return;  // they went somewhere else while it loaded
+    }
+    if (!run!.candidates[r.n - 1]) { d.showExplore(); store.set({ error: "That trip isn't in these results any more." }); return; }
+    d.openRun(run!, r.n);
+  }
+  if (r.page === "before" && store.get().view === "trip") store.set({ view: "before" });
+}

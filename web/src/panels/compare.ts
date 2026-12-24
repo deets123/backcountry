@@ -1,9 +1,10 @@
 import { candidateColor } from "../basemaps";
 import { miles, signedFeet } from "../format";
 import type { State, Store } from "../store";
-import type { Candidate, Trailhead } from "../types";
+import { tripName } from "../tripname";
+import type { Candidate, Run, Trailhead } from "../types";
 import { renderChat } from "./chat";
-import { esc, kindName, levelChip, notesHtml } from "./common";
+import { esc, levelName, notesHtml } from "./common";
 import { chipsHtml } from "./notices";
 
 export function segmentNames(c: Candidate): string[] {
@@ -12,14 +13,25 @@ export function segmentNames(c: Candidate): string[] {
   return out;
 }
 
-export function cardHtml(c: Candidate, selected: boolean): string {
-  const days = c.plan ? (c.plan.ok ? "days: OK" : "days: NOT all limits met") : "days: not planned";
-  return `<div class="card${selected ? " selected" : ""}" data-index="${c.index}">
-  <div><span class="swatch" style="background:${candidateColor(c.index)}"></span><b>Candidate ${c.index}</b>: ${esc(kindName(c.kind))}${"level" in c ? ` · ${levelChip(c.level ?? null)}` : ""}${chipsHtml(c.notices)}</div>
-  <div>${miles(c.length_m)}, ${signedFeet(c.gain_ft, c.loss_ft)}</div>
-  <div>road ${miles(c.road_m)}${c.repeated_m ? `, walked twice ${miles(c.repeated_m)}` : ""} · ${days} · penalty ${c.penalty.toFixed(2)}</div>
-  <div class="note">${esc(segmentNames(c).join(" › "))}</div>
+export function cardHtml(run: Run, c: Candidate, selected: boolean): string {
+  const nights = c.plan ? `, ${c.plan.nights} night${c.plan.nights === 1 ? "" : "s"}` : "";
+  const level = "level" in c ? `<div>${c.level ? levelName(c.level) : "Difficulty unknown"}</div>` : "";
+  return `<div class="card${selected ? " selected" : ""}" data-index="${c.index}" role="button" tabindex="0" aria-pressed="${selected}">
+  <div><span class="swatch" style="background:${candidateColor(c.index)}"></span><b>${esc(tripName(run, c))}</b>${chipsHtml(c.notices)}</div>
+  <div>${miles(c.length_m)}${nights}</div><div>${signedFeet(c.gain_ft, c.loss_ft)}</div>${level}
+  ${c.plan && !c.plan.ok ? `<div class="note error">Misses a setting</div>` : ""}
+  <div class="note">On roads ${miles(c.road_m)}${c.repeated_m ? `, walked twice ${miles(c.repeated_m)}` : ""}</div>
 </div>`;
+}
+
+/** What changed since the last search, from the server's report: its lines about trips, with trips by name. */
+export function changesHtml(run: Run): string {
+  const report = run.diff ?? "", cut = report.indexOf("## Candidates");
+  const lines = (cut < 0 ? report : report.slice(cut)).split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2).replaceAll("**", "")
+    .replace(/^Candidate (\d+)/, (_, n: string) => { const c = run.candidates[Number(n) - 1]; return c ? tripName(run, c) : `Trip ${n}`; })
+    .replace(/ \(was candidate \d+(?:, (\d+%) of edges shared)?\)/, (_, share?: string) => (share ? ` (${share} the same trails)` : ""))
+    .replace(/^Previous candidate \d+/, "An earlier trip").replaceAll(" -> ", " → ").replaceAll(" > ", ", "));
+  return lines.length ? `<details data-key="changes"><summary>What changed since last time</summary>${notesHtml(lines)}</details>` : "";
 }
 
 /** The start as the user knows it: a trailhead's name, "Map point lat,lon", or whatever they typed. */
@@ -37,15 +49,15 @@ export function renderCompare(s: State): string {
   const total = Array.isArray(r.total) ? `${r.total[0]}–${r.total[1]}` : r.total;
   const start = startLabel(r.trailhead, s.trailheads);
   const lines = [...run.search.notes, ...run.search.must_visit_notes];
-  if (run.search.widened) lines.push("Nothing fit the requested range, so the search looked 25% wider; the distance deviation is included in each penalty.");
+  if (run.search.widened) lines.push("Nothing fit the requested range, so the search looked 25% wider.");
   return `
 <h1>${esc(start)}, ${esc(total)} mi</h1>
-<p class="note">${run.search.scored} loops scored from ${run.search.via_pairs_tried.toLocaleString("en-US")} waypoint pairs in ${run.search.seconds.toFixed(1)} s. Tap a card or a line on the map to focus it.</p>
+<p class="note">Found in ${run.search.seconds.toFixed(1)} s. Tap a trip here or its line on the map.</p>
 ${notesHtml(lines)}
-${run.candidates.length ? `<div class="cards">${run.candidates.map((c) => cardHtml(c, c.index === s.selected)).join("")}</div>` : `<p class="note">No candidates. Change the settings and try again.</p>`}
+${run.candidates.length ? `<div class="cards">${run.candidates.map((c) => cardHtml(run, c, c.index === s.selected)).join("")}</div>` : `<p class="note">No trips found. Change the settings and try again.</p>`}
 ${run.partial ? `<p class="status">Still looking for better trips…</p>` : ""}
-${run.candidates.length ? `<button class="primary" id="open-trip"${run.partial ? " disabled" : ""}>Open candidate ${s.selected}</button>` : ""}
-${run.diff ? `<details><summary>What changed since last time</summary><pre class="note" style="white-space:pre-wrap">${esc(run.diff)}</pre></details>` : ""}
+${run.candidates.length ? `<button class="primary" id="open-trip"${run.partial ? " disabled" : ""}>Open this trip</button>` : ""}
+${changesHtml(run)}
 ${renderChat(s)}
 <button class="link" id="replan">Change the settings</button>`;
 }
@@ -53,7 +65,10 @@ ${renderChat(s)}
 export interface CompareActions { select(i: number): void; openTrip(i: number): void; replan(): void }
 
 export function bindCompare(root: HTMLElement, store: Store, actions: CompareActions): void {
-  root.querySelectorAll<HTMLElement>(".card").forEach((el) => el.addEventListener("click", () => actions.select(Number(el.dataset.index))));
+  root.querySelectorAll<HTMLElement>(".cards .card").forEach((el) => {
+    el.addEventListener("click", () => actions.select(Number(el.dataset.index)));
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); actions.select(Number(el.dataset.index)); } });
+  });
   root.querySelector("#open-trip")?.addEventListener("click", () => actions.openTrip(store.get().selected));
   root.querySelector("#replan")?.addEventListener("click", () => actions.replan());
 }

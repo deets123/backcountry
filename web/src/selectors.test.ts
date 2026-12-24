@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { currentCandidate, openTripId, planRegion, runBox } from "./selectors";
+import { currentCandidate, dayBox, openTripId, planRegion, runBox } from "./selectors";
+import { MI, trip } from "./fixtures/trip";
 import { INITIAL } from "./store";
 import type { Candidate, Run } from "./types";
 
@@ -38,4 +39,18 @@ describe("a trip's own area", () => {
     expect(planRegion({ ...INITIAL, region: "zion", run })).toBe("acadia");
     expect(planRegion({ ...INITIAL, region: "zion", run: null })).toBe("zion");
   });
+});
+
+describe("dayBox", () => {
+  const c = trip(18, [6, 12]);
+  const holds = (b: readonly number[], [lon, lat]: readonly (number | null)[]) => lon! > b[0]! && lat! > b[1]! && lon! < b[2]! && lat! < b[3]!;
+  it("holds the whole picked day and little else", () => {
+    const b = dayBox(c, 2)!;
+    for (const p of c.pieces[1]!.points) expect(holds(b, p)).toBe(true);
+    expect((b[3] - b[1]) * 111195.08).toBeCloseTo(6.2 * MI, -2);  // 6 miles and 0.1 mi each side
+  });
+  it("is the whole trip without a day, or without a plan", () => {
+    for (const x of [dayBox(c, null)!, dayBox(trip(18, null), null)!]) for (const p of c.geometry.coordinates) expect(holds(x, p)).toBe(true);
+  });
+  it("is null for a day the trip doesn't have", () => { expect(dayBox(c, 4)).toBeNull(); });
 });

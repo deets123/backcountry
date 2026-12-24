@@ -3,11 +3,11 @@
 import { friendGpxUrl } from "../api";
 import { feet, miles } from "../format";
 import type { State } from "../store";
-import { currentCandidate } from "../selectors";
+import { currentCandidate, onTrip } from "../selectors";
 import type { Candidate, FriendTripView, Person, Run } from "../types";
 import { esc, kindName, knownGapsHtml } from "./common";
-import { noticesHtml } from "./notices";
-import { daysHtml, featuresHtml } from "./trip";
+import { groupsHtml } from "./before";
+import { bindDays, daysHtml, type DayActions } from "./days";
 
 const who = (p: Person) => p.name ?? p.login;
 
@@ -24,7 +24,7 @@ export function renderFriends(s: State): string {
   const add = `<form id="friend-form" class="row"><input type="email" id="friend-email" placeholder="Their Tailscale email" autocomplete="off" required value="${esc(draft)}">
 <button type="submit" class="primary">Add a friend</button></form>
 <p class="note">They'll see your saved trips unless you mark them private.</p>`;
-  if (!f) return `<h1>Friends</h1>${statusHtml(s)}${add}<p class="note">Loading…</p><button class="link" id="back-saved">Saved trips</button>`;
+  if (!f) return `<h1>Friends</h1>${statusHtml(s)}${add}<p class="note">Loading…</p>`;
   const incoming = f.incoming.map((p) => `<div class="card"><b>${esc(who(p))}</b> wants to be friends
 <div class="row"><button class="primary" data-accept="${esc(p.login)}">Accept</button><button class="link" data-decline="${esc(p.login)}">Decline</button></div></div>`).join("");
   const outgoing = f.outgoing.map((p) => `<li>${esc(p.login)} · waiting <button class="link" data-cancel="${esc(p.login)}">Cancel</button></li>`).join("");
@@ -36,13 +36,12 @@ export function renderFriends(s: State): string {
 ${incoming ? `<h2>Requests</h2>${incoming}` : ""}
 ${outgoing ? `<h2>Waiting for an answer</h2><ul>${outgoing}</ul>` : ""}
 <h2>Your friends</h2>${friends ? `<ul>${friends}</ul>` : `<p class="note">No friends yet. Add someone by the email they use for Tailscale.</p>`}
-<h2>Friends' trips</h2>${trips || `<p class="note">No trips from friends yet.</p>`}
-<button class="link" id="back-saved">Saved trips</button>`;
+<h2>Friends' trips</h2>${trips || `<p class="note">No trips from friends yet.</p>`}`;
 }
 
 export interface FriendsActions {
   request(login: string): void; accept(login: string): void; decline(login: string): void; cancel(login: string): void;
-  unfriend(login: string): void; openFriendTrip(owner: string, tripId: string): void; showSaved(): void;
+  unfriend(login: string): void; openFriendTrip(owner: string, tripId: string): void;
 }
 
 export function bindFriends(root: HTMLElement, actions: FriendsActions, confirm: (q: string) => boolean): void {
@@ -60,19 +59,18 @@ export function bindFriends(root: HTMLElement, actions: FriendsActions, confirm:
   each("data-cancel", (b) => actions.cancel(b.dataset.cancel!));
   each("data-unfriend", (b) => { if (confirm("Unfriend? You'll stop seeing each other's trips.")) actions.unfriend(b.dataset.unfriend!); });
   each("data-friend-trip", (b) => actions.openFriendTrip(b.dataset.owner!, b.dataset.friendTrip!));
-  root.querySelector("#back-saved")?.addEventListener("click", () => actions.showSaved());
 }
 
 /** Opening a friend's trip: only the view and the trip change. Your own run, selection and form stay as they were,
  * so "Back to the last results" and "Change the settings" still mean yours. */
 export function openFriendTripPatch(v: FriendTripView): Partial<State> {
-  return { friendTrip: v, view: "friend-trip", sheet: "half", status: "", error: null };
+  return { friendTrip: v, view: "friend-trip", sheet: "half", day: null, status: "", error: null };
 }
 
 /** The one route the map draws as a trip: the friend's in their trip's view, the open candidate in the trip view. */
 export function tripOnMap(s: State): Candidate | null {
   if (s.view === "friend-trip") return s.friendTrip ? friendRun(s.friendTrip).candidates[0]! : null;
-  return s.view === "trip" ? currentCandidate(s) : null;
+  return onTrip(s.view) ? currentCandidate(s) : null;
 }
 
 /** The shared option as a run the map can draw. "shared" runs are never refreshed, updated or saved. */
@@ -99,17 +97,17 @@ export function renderFriendTrip(s: State): string {
 <p><b>${esc(v.name)}</b>: ${esc(kindName(c.kind))}, ${miles(c.length_m)}${c.gain_ft == null ? "" : `, +${feet(c.gain_ft)}`}</p>
 ${statusHtml(s)}
 <div class="row"><button class="primary" id="copy-trip">Save a copy</button><button class="link" id="back-friends">Friends</button></div>
-<h2>Before you go</h2>${c.notices ? noticesHtml(c.notices) : `<p class="note">Permits and closures weren't checked when this trip was planned.</p>`}
-<h2>Days</h2><p class="note">Day split as planned.</p>${daysHtml(c, false)}
-<h2>Campsites and water along the route</h2>${featuresHtml(c)}
+<h2>Before you go</h2>${groupsHtml(c.notices, new Set(), "h3")}
+<h2>Days</h2><p class="note">Day split as planned.</p>${daysHtml(c, s.day, { editable: false, markerM: null })}
 <h2>Files</h2>${downloads(v)}
 ${knownGapsHtml(v.known_gaps)}
 <p class="note">Data: ${sources}.</p>`;
 }
 
-export interface FriendTripActions { copyTrip(): void; showFriends(): void }
+export interface FriendTripActions extends DayActions { copyTrip(): void; showFriends(): void }
 
 export function bindFriendTrip(root: HTMLElement, actions: FriendTripActions): void {
+  bindDays(root, actions);
   root.querySelector("#copy-trip")?.addEventListener("click", () => actions.copyTrip());
   root.querySelector("#back-friends")?.addEventListener("click", () => actions.showFriends());
 }
