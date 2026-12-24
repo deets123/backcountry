@@ -21,6 +21,8 @@ def _month(raw, svc) -> str:
         return svc.this_month()
     if not isinstance(raw, str) or not MONTH_RE.match(raw):
         raise RequestError("month", "month must look like 2026-12.")
+    if not svc.month_ok(raw):
+        raise RequestError("month", "month must be this month or up to a year ahead.")
     return raw
 
 

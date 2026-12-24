@@ -400,3 +400,108 @@ def test_a_quotes_words_must_fit_its_kind(kind, quote, kept):
     ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
     ok, why = check({"page": 1, "kind": kind, "quote": quote}, ps)
     assert (ok is not None) == kept and (kept or why == "its words don't fit its kind")
+
+
+# --- final review fixes -------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text, quote, kind", [
+    ("The fee is $7.50 per person per night.", "The fee is $7.", "fee"),  # stops inside a number
+    ("The road is closed Dec. 1 through Mar. 31.", "The road is closed Dec.", "closure"),  # at an abbreviation
+    ("The road is closed Dec. 1 through Mar. 31. Pets must be leashed.", "31.", "rule"),  # starts after one
+])
+def test_a_quote_must_end_and_start_where_the_sentence_does(text, quote, kind):
+    ps = pages([{"url": FS, "title": "t", "raw_content": text}], [])
+    assert check({"page": 1, "kind": kind, "quote": quote}, ps) == (None, "not a whole sentence")
+
+
+def test_every_item_of_a_list_is_a_list_item_not_only_the_first():
+    text = ("The following are prohibited:\nCamping within 300 feet of the road.\n"
+            "Building, maintaining, or using a campfire.\nPets must be leashed.\n\n"
+            "Prohibited Acts\nCamping within 300 feet of the lake.\n")
+    ps = pages([{"url": FS, "title": "t", "raw_content": text}], [])
+    for quote in ("Building, maintaining, or using a campfire.", "Camping within 300 feet of the lake."):
+        assert check({"page": 1, "kind": "rule", "quote": quote}, ps) == (None, "list item that doesn't say it on "
+                                                                                 "its own")
+    assert check({"page": 1, "kind": "rule", "quote": "Pets must be leashed."}, ps)[0] is not None
+
+
+def test_a_quote_naming_another_wilderness_or_park_is_dropped():
+    text = ("The Otter Creek Wilderness is closed due to flooding. The Otter Creek trail is closed. "
+            "All overnight visitors in the Pemi Wilderness must use canisters. "
+            "You do not need a permit within WMNF Wilderness. Dolly Sods Wilderness is open.")
+    ps = pages([{"url": FS, "title": "t", "raw_content": text}], [])
+
+    def kept(quote, area, kind="closure"):
+        return check({"page": 1, "kind": kind, "quote": quote}, ps, set(), area)[0] is not None
+
+    assert not kept("The Otter Creek Wilderness is closed due to flooding.", "Dolly Sods Wilderness, WV")
+    assert not kept("The Otter Creek trail is closed.", "Dolly Sods Wilderness, WV")  # lowercase trail too
+    assert kept("Dolly Sods Wilderness is open.", "Dolly Sods Wilderness, WV", "rule")
+    assert kept("All overnight visitors in the Pemi Wilderness must use canisters.", "Pemigewasset Wilderness", "rule")
+    assert kept("You do not need a permit within WMNF Wilderness.", "Pemigewasset Wilderness", "permit")
+
+
+def test_a_one_or_two_word_trail_name_must_match_whole():
+    ps = pages([{"url": FS, "title": "t", "raw_content": "Bear Trail is closed. Ridge Trail is closed."}], [])
+    mine = {"bear rocks trail", "rocky ridge trail"}
+    assert check({"page": 1, "kind": "closure", "quote": "Bear Trail is closed."}, ps, mine)[0] is None
+    assert check({"page": 1, "kind": "closure", "quote": "Ridge Trail is closed."}, ps, mine)[0] is None
+
+
+def test_months_are_this_one_up_to_a_year_ahead(settings):
+    c, svc, _ = make(settings)  # the fake clock is in 2026-12
+    for ok in ("2026-12", "2027-01", "2027-12"):
+        assert c.get("/api/regions/dolly_sods/web-notices", params={"month": ok}).status_code == 200
+    for bad in ("2026-11", "2028-01", "0000-01", "9999-12"):
+        r = c.get("/api/regions/dolly_sods/web-notices", params={"month": bad})
+        assert r.status_code == 400 and r.json()["field"] == "month"
+
+
+def test_model_calls_are_short_so_the_chat_waits_little():
+    from backcountry.web_notices import CHUNK_CHARS, MODEL_TIMEOUT_S
+
+    big = [{"url": f"https://www.nps.gov/p{i}", "title": "t", "raw_content": "A rule applies. " * 400}
+           for i in range(6)]
+    groups = __import__("backcountry.web_notices", fromlist=["chunks"]).chunks(pages(big, []))
+    assert CHUNK_CHARS <= 9000 and MODEL_TIMEOUT_S <= 90
+    assert all(sum(len(p["text"]) for p in g) <= CHUNK_CHARS for g in groups if len(g) > 1)
+
+
+def test_a_failure_while_saving_doesnt_stop_the_worker(settings):
+    import time as _time
+
+    svc = WebNotices(settings.web_notices_dir, "k", FakeSearch(), lambda: FakeModel([good_answer()] * 5),
+                     thread=True)
+    real, broke = svc._store, []
+
+    def store(name, doc):
+        if not broke and name != "credits.json":
+            broke.append(1)
+            raise OSError("disk full")
+        real(name, doc)
+
+    svc._store = store
+    svc.get("dolly_sods", "Dolly Sods Wilderness", None, "2026-12")
+    svc.get("dolly_sods", "Dolly Sods Wilderness", None, "2027-01")
+    for _ in range(100):
+        if svc.view("dolly_sods", "2027-01")["status"] == "ready":
+            break
+        _time.sleep(0.05)
+    assert svc.view("dolly_sods", "2027-01")["status"] == "ready"  # the second job still ran
+
+
+def test_an_unreadable_count_of_searches_stops_checks_not_resets_them(settings):
+    search = FakeSearch()
+    c, svc, _ = make(settings, search=search)
+    settings.web_notices_dir.mkdir(parents=True, exist_ok=True)
+    (settings.web_notices_dir / "credits.json").write_text("{not json")
+    body = get(c)
+    assert body["status"] == "failed" and search.queries == []
+
+
+def test_a_sentence_under_a_heading_that_says_it_alone_is_kept():
+    text = "Fees\nThe fee is $6 per person per day for day hiking.\nCamping\nNorthbound hikers may camp at The Birches.\n"
+    ps = pages([{"url": FS, "title": "t", "raw_content": text}], [])
+    assert check({"page": 1, "kind": "fee", "quote": "The fee is $6 per person per day for day hiking."}, ps)[0]
+    assert check({"page": 1, "kind": "rule", "quote": "Northbound hikers may camp at The Birches."}, ps)[0]
