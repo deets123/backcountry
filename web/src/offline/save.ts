@@ -92,7 +92,9 @@ export async function saveTrip(run: Run, n: number, startName: string, onProgres
       while (queue.length && !full) {
         if (signal.aborted) throw cancelled();
         const t = queue.shift()!;
-        if (!(await one(t))) { failed++; miss(t); }
+        const ok = await one(t);
+        if (signal.aborted) throw cancelled();  // stored just as the save was cancelled: it's over, so report nothing
+        if (!ok) { failed++; miss(t); }
         done++;
         onProgress({ done, total: tiles.length, failed });
       }
