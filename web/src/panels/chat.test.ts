@@ -19,7 +19,7 @@ describe("the chat page", () => {
   });
   it("shows only this trip's messages, with notes and withheld answers in sight", () => {
     const t = text(state({ chat: [m({ role: "user", text: "shorter days" }), m({ text: "I can't answer that.", withheld: "unsupported number '7.8'" }), m({ note: "There's no trail named 'X'." }), m({ text: "elsewhere", tripKey: "r1-2" })] }));
-    expect(t).toContain("shorter days"); expect(t).toContain("(answer withheld: unsupported number '7.8')"); expect(t).toContain("There's no trail named 'X'."); expect(t).not.toContain("elsewhere");
+    expect(t).toContain("shorter days"); expect(t).toContain("left out because it didn't match this trip's data (unsupported number '7.8')"); expect(t).toContain("There's no trail named 'X'."); expect(t).not.toContain("elsewhere");
   });
   it("a change is offered, looked for, then shown as a trip", () => {
     const open = dom(state({ chat: [m({ text: "This lowers the daily maximum.", proposal, status: "open" })] }));
@@ -29,6 +29,10 @@ describe("the chat page", () => {
     const found = dom(state({ chat: [m({ proposal, status: "ran" }), m({ text: "Here's one: 17.8 miles, 1.2 shorter than yours.", status: "found", found: { ...other, candidates: [other.candidates[0]!, other.candidates[0]!, other.candidates[0]!] } })] }));
     expect(found.querySelector(".trip-card svg")).not.toBeNull(); expect(found.textContent).toContain("17.8 mi, 2 nights, moderate");
     expect(found.querySelector('[data-use="1"]')!.textContent).toBe("Use this trip"); expect(found.querySelector('[data-all="1"]')!.textContent).toBe("See all 3");
+  });
+  it("says which settings a found trip misses, in the plan's own words", () => {
+    const c = trip(17.8, [5, 11]); c.plan!.violations = ["Day 2: 12.4 mi is over the 11.00 mi daily max"];
+    const el = dom(state({ chat: [m({ text: "Here's one.", status: "found", found: runOf(c, { run_id: "r2" }) })] })); expect(el.querySelector(".misses summary")!.textContent).toBe("One setting isn't met"); expect(el.querySelector(".misses")!.textContent).toContain("Day 2: 12.4 mi is over the 11.00 mi daily max");
   });
   it("a search that failed says why and can be tried again; a declined one has no buttons left", () => {
     const failed = dom(state({ chat: [m({ proposal, status: "failed", problem: "No loop fits." })] })); expect(failed.textContent).toContain("No loop fits."); expect(failed.querySelector("[data-find]")!.textContent).toBe("Try again");

@@ -23,13 +23,15 @@ function foundHtml(m: ChatMessage, i: number, s: State): string {
   const buttons = m.status === "dismissed" ? `<p class="note">Kept your trip.</p>`
     : `<div class="row"><button type="button" class="primary" data-use="${i}">Use this trip</button><button type="button" class="primary quiet" data-keep="${i}">Keep mine</button></div>${
       more > 1 ? `<button type="button" class="link" data-all="${i}">See all ${more}</button>` : ""}`;
-  return tripCard({ name: tripName(run, c), facts: cardFacts(c), c, basemap: s.basemap, under: `<div>${buttons}</div>` });
+  const misses = c.plan?.violations ?? [], n = misses.length;
+  const fit = !n ? "" : `<details class="misses" data-key="misses-${i}"><summary>${n === 1 ? "One setting isn't met" : `${n} settings aren't met`}</summary><ul>${misses.map((v) => `<li>${esc(v)}</li>`).join("")}</ul></details>`;
+  return tripCard({ name: tripName(run, c), facts: cardFacts(c), c, basemap: s.basemap, under: `<div>${fit}${buttons}</div>` });
 }
 
 function messageHtml(m: ChatMessage, i: number, s: State): string {
   if (m.role === "user") return `<div class="chat-msg chat-user">${esc(m.text)}</div>`;
   const parts = [m.text ? `<div>${esc(m.text)}</div>` : ""];
-  if (m.withheld) parts.push(`<div class="note">(answer withheld: ${esc(m.withheld)})</div>`);
+  if (m.withheld) parts.push(`<div class="note">Part of this answer was left out because it didn't match this trip's data (${esc(m.withheld)}).</div>`);
   if (m.note) parts.push(`<div class="note error">${esc(m.note)}</div>`);
   if (m.proposal) parts.push(changeHtml(m, i));
   if (m.found) parts.push(foundHtml(m, i, s));

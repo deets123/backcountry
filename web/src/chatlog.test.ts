@@ -17,13 +17,10 @@ describe("a trip's conversation", () => {
 
 describe("the trip a search came back with", () => {
   const mine = trip(19, [6, 12]);
-  const found = (miles: number, camps: number[] | null = [5, 11], violations: string[] = []) => { const c = trip(miles, camps); if (c.plan) c.plan.violations = violations; return runOf(c, { run_id: "r2" }); };
+  const found = (miles: number, camps: number[] | null = [5, 11]) => runOf(trip(miles, camps), { run_id: "r2" });
   it("is compared with yours by its miles", () => {
     expect(foundText(found(17.8), mine)).toBe("Here's one: 17.8 miles, 1.2 shorter than yours."); expect(foundText(found(20), mine)).toBe("Here's one: 20.0 miles, 1.0 longer than yours.");
     expect(foundText(found(19.02), mine)).toBe("Here's one: 19.0 miles, the same length as yours.");
-  });
-  it("says what it doesn't fit, in the plan's own words", () => {
-    expect(foundText(found(17.8, [5, 11], ["Day 2: 12.4 mi is over the 11.00 mi daily max"]), mine)).toBe("Here's one: 17.8 miles, 1.2 shorter than yours. It doesn't fit everything: Day 2: 12.4 mi is over the 11.00 mi daily max.");
   });
   it("says when it's the trip you already have, or nothing", () => {
     expect(foundText(runOf(trip(19, [6, 12]), { run_id: "r2" }), mine)).toBe("The best match is the trip you already have.");
@@ -33,8 +30,8 @@ describe("the trip a search came back with", () => {
 
 describe("suggested questions", () => {
   it("fit the trip", () => {
-    const c = trip(19, [5, 13], { road_m: 0 }); expect(suggestions(c)).toEqual(["Which day is hardest?", "Make day 2 shorter"]);
-    expect(suggestions({ ...c, road_m: 0.5 * MI })).toEqual(["Which day is hardest?", "Make day 2 shorter", "Avoid roads"]);
-    expect(suggestions(trip(6, null))).toEqual(["Make it shorter", "Is a permit needed?"]);
+    const c = trip(19, [5, 13], { road_m: 0 }); expect(suggestions(c)).toEqual(["Which day is hardest?", "Add a night", "Make the whole trip easy"]);
+    expect(suggestions({ ...c, level: "easy", road_m: 0.5 * MI })).toEqual(["Which day is hardest?", "Add a night", "Avoid roads"]);
+    expect(suggestions(trip(6, null))).toEqual(["Is a permit needed?", "Make the whole trip easy"]);
   });
 });

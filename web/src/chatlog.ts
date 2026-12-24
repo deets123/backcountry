@@ -27,14 +27,12 @@ export function foundText(run: Run, mine: Candidate): string | null {
   if (same(c, mine)) return "The best match is the trip you already have.";
   const miles = (m: number) => (m / M_PER_MI).toFixed(1), diff = miles(Math.abs(c.length_m - mine.length_m));
   const how = diff === "0.0" ? "the same length as yours" : `${diff} ${c.length_m < mine.length_m ? "shorter" : "longer"} than yours`;
-  const misses = c.plan?.violations ?? [];
-  return `Here's one: ${miles(c.length_m)} miles, ${how}.${misses.length ? ` It doesn't fit everything: ${misses.join("; ")}.` : ""}`;
+  return `Here's one: ${miles(c.length_m)} miles, ${how}.`;
 }
 
-/** Questions the chat can really answer about this trip. */
+/** Things the chat can really do for this trip. Tried with the local model on real trips: it can't yet make one day
+ * shorter when asked (the camps come back unchanged), so that isn't offered. */
 export function suggestions(c: Candidate): string[] {
-  const days = c.plan?.days ?? [], roads = c.road_m > ROAD_M ? ["Avoid roads"] : [];
-  if (days.length < 2) return ["Make it shorter", "Is a permit needed?", ...roads];
-  const longest = days.reduce((a, b) => (b.length_m > a.length_m ? b : a));
-  return ["Which day is hardest?", `Make day ${longest.index} shorter`, ...roads];
+  const easier = c.level === "easy" ? [] : ["Make the whole trip easy"], roads = c.road_m > ROAD_M ? ["Avoid roads"] : [];
+  return (c.plan?.days.length ?? 0) > 1 ? ["Which day is hardest?", "Add a night", ...easier, ...roads] : ["Is a permit needed?", ...easier, ...roads];
 }
