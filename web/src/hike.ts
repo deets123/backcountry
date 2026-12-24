@@ -8,7 +8,13 @@ import type { Candidate } from "./types";
 
 export interface Hike { id: string; tripId: string; startedOn: string; progress: Progress; keepAwake: boolean }
 export interface HikeRecord {
-  hike_id: string; tripId: string; sent: false;
+  hike_id: string; tripId: string;
+  /** Whether the server's hike log has it; "refused": it won't take it, so it stays on this phone. */
+  sent: boolean | "refused";
+  /** The server's words when it refused it, unless the trip is simply gone there. */
+  why?: string;
+  /** Who was signed in (null: beta mode off; missing: nobody known yet). Only they send or remove it on the server. */
+  by?: string | null | undefined;
   body: { run_id: string; candidate: number; started_on: string; finished_on: string; walked_m: number | null; day_ends_m: number[] | null };
 }
 
@@ -61,6 +67,16 @@ export function hikedText(r: HikeRecord): string {
   return `Hiked ${when}${r.body.walked_m === null ? "" : `, ${(r.body.walked_m / M_PER_MI).toFixed(1)} miles of it`}`;
 }
 
+/** What to say about a hike the server doesn't have. */
+export function sentNote(r: HikeRecord): string {
+  return r.sent === true ? "" : r.sent === "refused" ? `Kept on this phone only: ${r.why ?? "the server no longer has this trip."}` : "Not sent yet.";
+}
+
+/** The day a trip started on `startedOn` ends, by its nights. */
+export function finishOn(startedOn: string, nights: number): string {
+  return DATE.test(startedOn) ? new Date(Date.parse(startedOn) + nights * 86_400_000).toISOString().slice(0, 10) : "";
+}
+
 const isHike = (h: unknown): h is Hike => {
   const x = h as Hike | null;
   return !!x && typeof x === "object" && typeof x.id === "string" && typeof x.tripId === "string" && DATE.test(x.startedOn)
@@ -83,6 +99,11 @@ export function hikeStore(storage: Storage) {
     },
     records,
     add(r: HikeRecord): boolean { return write(FINISHED, [r, ...records().filter((x) => x.hike_id !== r.hike_id)]); },
+    /** A trip updated to newer data has a new id: its hikes stay with it. What the server is told stays as it was. */
+    move(from: string, to: string): void { if (records().some((x) => x.tripId === from)) write(FINISHED, records().map((x) => (x.tripId === from ? { ...x, tripId: to } : x))); },
+    /** Changes a record that's still there. */
+    update(r: HikeRecord): void { if (records().some((x) => x.hike_id === r.hike_id)) write(FINISHED, records().map((x) => (x.hike_id === r.hike_id ? r : x))); },
     remove(id: string): void { write(FINISHED, records().filter((x) => x.hike_id !== id)); },
   };
 }
+export type HikeStore = ReturnType<typeof hikeStore>;

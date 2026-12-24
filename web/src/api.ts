@@ -176,3 +176,7 @@ export function friendGpxUrl(owner: string, tripId: string, day?: number): strin
 export function copyFriendTrip(owner: string, tripId: string): Promise<{ run_id: string }> {
   return request(`/api/friends/trips/${seg(owner)}/${seg(tripId)}/copy`, json("POST", {}));
 }
+
+// --- the hike log ---
+export function putHike(id: string, body: object): Promise<unknown> { return request(`/api/hikes/${seg(id)}`, json("PUT", body)); }
+export function deleteHike(id: string): Promise<unknown> { return request(`/api/hikes/${seg(id)}`, { method: "DELETE" }); }

@@ -67,6 +67,21 @@ export async function runPlanJob(deps: PlanJobDeps, region: string, req: Generat
   }
 }
 
+const SLOT_TRIES = 10;
+
+/** Starting a search in place of one just stopped. The server lets a friend plan one trip at a time, and the stopped one
+ * holds its place for a moment, so "you already have one" is asked again for a few seconds. */
+export function startInPlace<A extends unknown[], T>(start: (...args: A) => Promise<T>, sleep: (ms: number) => Promise<void>): (...args: A) => Promise<T> {
+  return async (...args) => {
+    for (let tries = 1; ; tries++) {
+      try { return await start(...args); } catch (e) {
+        if (!(e instanceof ApiError && e.status === 429) || tries >= SLOT_TRIES) throw e;
+        await sleep(700);
+      }
+    }
+  };
+}
+
 /** What to show after a plan fails. If the first trips were on screen (a partial run), go back to the plan with
  * the error and the run from before; a partial run left showing would say "still looking" for ever. */
 export function afterFailedPlan(current: Run | null, before: Run | null, error: string):

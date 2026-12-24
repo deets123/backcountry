@@ -34,8 +34,9 @@ test("save a trip, go offline, reopen it, see where I am, move a camp, delete it
   });
 
   // Offline: the app opens from the service worker on Saved trips, and the saved tiles come from the cache.
-  await context.unroute(TILES);
+  // The cards may still be fetching tiles: go offline first, then let the stand-ins already answering finish.
   await context.setOffline(true);
+  await context.unrouteAll({ behavior: "wait" });
   await page.reload();
   await expect(page.locator("#offline-note")).toContainText("Offline. Saved trips still work");
   expect(await page.evaluate(async (u) => (await fetch(u)).ok, tileUrl)).toBe(true);
@@ -66,7 +67,7 @@ test("save a trip, go offline, reopen it, see where I am, move a camp, delete it
   await expect(page.locator(".saved-trip")).toContainText("camps moved by you");
 
   // Delete it: record and tiles are gone.
-  await page.click("[data-delete]");
+  await page.click("[data-more]"); await page.click("[data-delete]");
   await expect(page.locator("#panel")).toContainText("No saved trips yet");
   expect(await page.evaluate(async () => (await caches.keys()).filter((n) => n.startsWith("trip-")).length)).toBe(0);
 });

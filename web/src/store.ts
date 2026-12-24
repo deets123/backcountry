@@ -8,7 +8,7 @@ import type { SavedTrip } from "./offline/db";
 import type { SaveProgress } from "./offline/save";
 import type { TripUpdate } from "./panels/update";
 
-export type View = "plan" | "compare" | "trip" | "before" | "hike" | "saved" | "friends" | "friend-trip";
+export type View = "plan" | "compare" | "trip" | "before" | "chat" | "hike" | "saved" | "friends" | "friend-trip";
 export type Basemap = "topo" | "satellite";
 export type Gps = { mode: "off" } | { mode: "waiting" } | { mode: "on"; fix: Fix; track: Track; at: number } | { mode: "error"; message: string };
 
@@ -18,7 +18,8 @@ export interface State {
   saved: SavedTrip[]; savedId: string | null; campsM: number[] | null; gps: Gps; saving: (SaveProgress & { id: string }) | null;
   tilesMissing: boolean; junctions: boolean;
   offline: boolean; updateReady: boolean; mapNote: string | null;
-  chat: ChatMessage[]; chatBusy: boolean; chatError: string | null;
+  /** Every trip's messages. `chatBusy`: the trip whose question is being answered. */
+  chat: ChatMessage[]; chatBusy: string | null; chatError: { tripKey: string; text: string } | null;
   searchQuery: string; searchResults: SearchResult[] | null; recentAreas: RecentArea[];
   /** A search that failed: shown inside the results box, so the keyboard stays. */
   searchError: string | null;
@@ -49,6 +50,8 @@ export interface State {
   day: number | null;
   /** The hike under way (hike.ts), finished ones not sent yet, and the hike page's own state. */
   hike: Hike | null; hikes: HikeRecord[];
+  /** Saved: which trips are listed, the one whose options are open, and the one being marked as hiked. */
+  savedFilter: "all" | "to-hike" | "hiked" | "friends"; cardOpen: string | null; hikedForm: string | null;
   awake: Awake; following: boolean; ending: boolean;
 }
 
@@ -56,10 +59,10 @@ export const INITIAL: State = {
   regions: [], region: null, trailheads: [], form: DEFAULT_FORM, run: null, selected: 1, view: "plan", status: "",
   error: null, busy: false, basemap: "satellite", sheet: "half",
   saved: [], savedId: null, campsM: null, gps: { mode: "off" }, saving: null, tilesMissing: false, junctions: false, offline: false, updateReady: false, mapNote: null,
-  chat: [], chatBusy: false, chatError: null,
+  chat: [], chatBusy: null, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
   destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
-  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], awake: "off", following: true, ending: false,
+  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], savedFilter: "all", cardOpen: null, hikedForm: null, awake: "off", following: true, ending: false,
 };
 
 type Listener = (next: State, prev: State) => void;

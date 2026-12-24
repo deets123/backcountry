@@ -1,6 +1,6 @@
 import { geojsonUrl, gpxUrl } from "../api";
 import { M_PER_MI, miles, shortDate, shortLocalDate } from "../format";
-import { hikedText } from "../hike";
+import { hikedText, sentNote } from "../hike";
 import type { SavedTrip } from "../offline/db";
 import { estimate, megabytes, tileList, tripBox } from "../offline/tiles";
 import { currentCandidate } from "../selectors";
@@ -8,7 +8,6 @@ import type { State, Store } from "../store";
 import { startName, tripName } from "../tripname";
 import type { Candidate, Run } from "../types";
 import { beforeSummary, routeNoticesHtml } from "./before";
-import { renderChat } from "./chat";
 import { esc, kindName, knownGapsHtml, levelName, notesHtml } from "./common";
 import { segmentNames, startLabel } from "./compare";
 import { bindDays, daysHtml, type DayActions } from "./days";
@@ -69,10 +68,10 @@ export function shuttleHtml(c: Candidate): string {
 }
 
 function hikedHtml(s: State, id: string): string {
-  return s.hikes.filter((h) => h.tripId === id).map((h) => `<p class="note hiked">${esc(hikedText(h))} <button class="link" data-unhike="${esc(h.hike_id)}">Remove</button></p>`).join("");
+  return s.hikes.filter((h) => h.tripId === id).map((h) => `<p class="note hiked">${esc(hikedText(h))}${sentNote(h) ? `. ${sentNote(h)}` : ""} <button class="link" data-unhike="${esc(h.hike_id)}">Remove</button></p>`).join("");
 }
 
-function factsHtml(c: Candidate): string {
+export function factsHtml(c: Candidate): string {
   const days = c.plan?.days.length ?? 1;
   const facts = [[`${(c.length_m / M_PER_MI).toFixed(1)} mi`, `${days} day${days === 1 ? "" : "s"}`],
     [c.gain_ft == null ? "Unknown" : `${Math.round(c.gain_ft).toLocaleString("en-US")} ft`, "climbing"]];
@@ -100,7 +99,6 @@ export function renderTrip(s: State): string {
   const sources = run.data_sources.map((d) => `${esc(d.name)} (retrieved ${esc(d.retrieved_at ?? "unknown")})`).join("; ");
   const hasJunctions = c.waypoints.some((w) => w.kind === "junction");
   const status = [s.status, s.error].filter(Boolean).join(" ");
-  const chat = renderChat(s);
   return `
 <button class="link" id="back-compare">Back</button>
 <h1>${esc(tripName(run, c))}</h1>
@@ -121,11 +119,10 @@ ${hasJunctions ? `<label><input type="checkbox" id="junctions"${s.junctions ? " 
 <h2>About this route</h2>${routeDetailsHtml(c)}
 <details id="files" data-key="files"><summary>GPX files</summary>${saved ? savedDownloadsHtml(saved, s.campsM !== null) : downloadsHtml(run, c)}</details>
 <button class="link" id="replan"${s.offline ? " disabled" : ""}>Change the settings</button>
-${chat}
 <p class="note">Data: ${sources}.</p>
 ${knownGapsHtml(run.known_gaps)}
 <div class="page-bar">${status ? `<p class="status${s.error ? " error" : ""}" id="status">${esc(status)}</p>` : ""}
-${s.saving ? saveHtml(s, c, saved) : ""}<div class="page-bar-row"><button class="primary" id="start-hike"${s.saving ? " disabled" : ""}>${s.hike?.tripId === `${run.run_id}-${c.index}` ? "Back to your hike" : "Start hike"}</button>${chat ? `<button class="primary quiet" id="to-chat">Chat</button>` : ""}<button class="primary quiet" id="to-files">GPX</button></div></div>`;
+${s.saving ? saveHtml(s, c, saved) : ""}<div class="page-bar-row"><button class="primary" id="start-hike"${s.saving ? " disabled" : ""}>${s.hike?.tripId === `${run.run_id}-${c.index}` ? "Back to your hike" : "Start hike"}</button>${run.partial ? "" : `<button class="primary quiet" id="to-chat">Chat</button>`}<button class="primary quiet" id="to-files">GPX</button></div></div>`;
 }
 
 /** Updates save progress in place, so a saved tile doesn't rebuild the panel under the user's finger. Returns false
@@ -142,7 +139,7 @@ export function patchTrip(root: HTMLElement, prev: State, s: State): boolean {
 
 export interface TripActions extends UpdateActions, DayActions {
   back(): void; replan(): void; showJunctions(show: boolean): void; save(): void; cancelSave(): void;
-  startHike(): void; removeHike(id: string): void; openBefore(): void; resetCamps(): void; downloadSaved(which: string): void;
+  startHike(): void; removeHike(id: string): void; openBefore(): void; openChat(): void; resetCamps(): void; downloadSaved(which: string): void;
 }
 
 export function bindTrip(root: HTMLElement, _store: Store, actions: TripActions): void {
@@ -150,7 +147,7 @@ export function bindTrip(root: HTMLElement, _store: Store, actions: TripActions)
   on("#back-compare", () => actions.back());
   bindUpdate(root, actions);
   bindDays(root, actions);
-  on("#to-chat", () => { root.querySelector("#chat")?.scrollIntoView(); root.querySelector<HTMLElement>("#chat-input")?.focus({ preventScroll: true }); });
+  on("#to-chat", () => actions.openChat());
   on("#to-files", () => { const f = root.querySelector<HTMLDetailsElement>("#files"); if (f) { f.open = true; f.scrollIntoView(); } });
   on("#open-before", () => actions.openBefore());
   on("#replan", () => actions.replan());

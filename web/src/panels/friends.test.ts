@@ -1,7 +1,8 @@
+import { trip } from "../fixtures/trip";
 import { describe, expect, it, vi } from "vitest";
 import { INITIAL, type State } from "../store";
 import type { Candidate, FriendTripView } from "../types";
-import { bindFriends, bindFriendTrip, friendRun, openFriendTripPatch, renderFriends, renderFriendTrip, tripOnMap } from "./friends";
+import { bindFriends, bindFriendTrip, friendCard, friendRoutes, friendRun, openFriendTripPatch, renderFriends, renderFriendTrip, routeKey, tripOnMap } from "./friends";
 
 const cand = (over: Partial<Candidate> = {}): Candidate => ({ index: 2, kind: "loop", length_m: 1609.344 * 19.4, gain_ft: 2023, loss_ft: 2023, road_m: 0,
   last_resort_m: 0, repeated_m: 0, penalty: 0, segments: [], geometry: { type: "LineString", coordinates: [] },
@@ -27,7 +28,7 @@ describe("renderFriends", () => {
     expect(html).toContain("They'll see your saved trips unless you mark them private.");
     expect(html).toContain('data-accept="jo@x.com"'); expect(html).toContain('data-decline="jo@x.com"');
     expect(html).toContain('data-cancel="al@x.com"'); expect(html).toContain('data-unfriend="sam@x.com"');
-    expect(html).toContain("19.40 mi"); expect(html).toContain("Acadia &lt;loop&gt;");
+    expect(html).toContain("19.4 mi"); expect(html).toContain("Acadia &lt;loop&gt;");
     expect(html).toContain('data-friend-trip="r-2"'); expect(html).not.toContain("<b>Sam</b>");
   });
   it("says when there are no friends or trips yet", () => {
@@ -92,10 +93,10 @@ describe("bindFriends", () => {
 describe("bindFriendTrip", () => {
   it("copies the trip and goes back", () => {
     const root = dom(renderFriendTrip({ ...INITIAL, view: "friend-trip", me, friendTrip: view() }));
-    const a = { copyTrip: vi.fn(), showFriends: vi.fn(), pickDay: vi.fn() };
+    const a = { copyTrip: vi.fn(), leaveFriendTrip: vi.fn(), pickDay: vi.fn() };
     bindFriendTrip(root, a);
     root.querySelector<HTMLElement>("#copy-trip")!.click(); root.querySelector<HTMLElement>("#back-friends")!.click();
-    expect(a.copyTrip).toHaveBeenCalled(); expect(a.showFriends).toHaveBeenCalled();
+    expect(a.copyTrip).toHaveBeenCalled(); expect(a.leaveFriendTrip).toHaveBeenCalled();
     root.querySelector<HTMLElement>('[data-day="2"]')!.click();
     expect(a.pickDay).toHaveBeenCalledWith(2);
   });
@@ -141,5 +142,34 @@ describe("a friend's trip shows its notices", () => {
   });
   it("says when notices weren't checked", () => {
     expect(renderFriendTrip({ ...INITIAL, view: "friend-trip", me, friendTrip: view() })).toContain("Permits and closures weren't checked");
+  });
+});
+
+describe("friends' trips as cards", () => {
+  const item = { trip_id: "f1-1", owner: { login: "sam@x.com", name: "Sam <b>" }, name: "<img src=x> loop", saved_at: "", summary: { region: "z", kind: "loop", length_m: 16093.44, gain_ft: null, days: 3 } };
+  const dom = (html: string) => { const el = document.createElement("div"); el.innerHTML = html; return el; };
+  it("escape names, open on a tap, and wait for their map", () => {
+    friendRoutes.clear();
+    const el = dom(friendCard(item)); expect(el.querySelector("img,b")).toBeNull(); expect(el.textContent).toContain("Sam <b>'s <img src=x> loop"); expect(el.textContent).toContain("10.0 mi, 2 nights");
+    expect(el.querySelector<HTMLElement>("[data-friend-trip]")!.dataset).toMatchObject({ friendTrip: "f1-1", owner: "sam@x.com" }); expect(el.querySelector("[data-route='f1-1']")).not.toBeNull();
+  });
+  it("show the map once its route is here, and work without it when it couldn't be fetched", () => {
+    friendRoutes.set(routeKey("sam@x.com", "f1-1"), trip(12, [6])); expect(dom(friendCard(item)).textContent).toContain("Sam <b>'s Red Creek loop");  // its own name, not the start it was uploaded under
+    expect(dom(friendCard(item)).querySelector("svg.card-map")).not.toBeNull();
+    friendRoutes.set(routeKey("sam@x.com", "f1-1"), null); const el = dom(friendCard(item)); expect(el.querySelector(".card-map")).toBeNull(); expect(el.querySelector("[data-friend-trip]")).not.toBeNull(); friendRoutes.clear();
+  });
+  it("come after requests and before the list of friends", () => {
+    const html = renderFriends({ ...INITIAL, friends: { friends: [{ login: "sam@x.com" }], incoming: [{ login: "kim@x.com" }], outgoing: [] }, friendTrips: [item] });
+    expect(html.indexOf("kim@x.com")).toBeLessThan(html.indexOf("data-friend-trip")); expect(html.indexOf("data-friend-trip")).toBeLessThan(html.indexOf("data-unfriend"));
+  });
+});
+
+describe("a friend's trip page", () => {
+  const v = { trip_id: "f1-1", owner: { login: "sam@x.com", name: "Sam" }, name: "Zion loop", region: "z", data_cut: null, data_sources: [], known_gaps: [], candidate: trip(12, [6]) };
+  it("looks like a trip page, read-only", () => {
+    const el = document.createElement("div"); el.innerHTML = renderFriendTrip({ ...INITIAL, view: "friend-trip", friendTrip: v });
+    expect(el.querySelector("h1")!.textContent).toBe("Red Creek loop"); expect(el.textContent).toContain("Sam's trip"); expect(el.querySelector(".facts")).not.toBeNull(); expect(el.querySelectorAll("[data-day]")).toHaveLength(3);
+    expect(el.querySelector(".page-bar #copy-trip")).not.toBeNull(); expect(el.querySelector("#to-files")).not.toBeNull(); expect(el.querySelector("#back-friends")!.textContent).toBe("Back");
+    expect(el.querySelector("#start-hike,#to-chat,#save-offline,#replan,#reset-camps")).toBeNull();
   });
 });

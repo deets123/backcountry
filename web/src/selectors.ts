@@ -8,14 +8,23 @@ import type { Candidate, Region, Run } from "./types";
 
 let memo: { run: State["run"]; selected: number; campsM: number[]; out: Candidate } | null = null;
 
-/** A trip is open: its own page, its Before you go page, or the hike along it. */
+/** A trip is open: its own page, its Before you go or chat page, or the hike along it. */
 export function onTrip(view: View): boolean {
-  return view === "trip" || view === "before" || view === "hike";
+  return view === "trip" || view === "before" || view === "chat" || view === "hike";
 }
+
+/** Explore's own pages, the form and the results: the only ones a search may change. */
+export function onExplore(view: View): boolean { return view === "plan" || view === "compare"; }
 
 /** The id of the trip open on the trip or Before you go page (`<run_id>-<n>`), or null. */
 export function openTripId(s: State): string | null {
   return onTrip(s.view) && s.run && s.run.candidates[s.selected - 1] ? `${s.run.run_id}-${s.selected}` : null;
+}
+
+/** A trip with its camps where the user moved them; camps that don't fit it leave it as the engine made it. */
+export function campsApplied(c: Candidate, campsM: number[] | null, run: Run): Candidate {
+  if (!campsM || !c.plan) return c;
+  try { return withCamps(c, campsM, undefined, run.difficulty_rules); } catch { return c; }
 }
 
 export function currentCandidate(s: State): Candidate | null {
@@ -23,8 +32,7 @@ export function currentCandidate(s: State): Candidate | null {
   if (!c) return null;
   if (!s.campsM || !c.plan) return c;
   if (memo && memo.run === s.run && memo.selected === s.selected && memo.campsM === s.campsM) return memo.out;
-  let out: Candidate;
-  try { out = withCamps(c, s.campsM, undefined, s.run?.difficulty_rules); } catch { out = c; } // stored camps that don't fit this trip: show the engine's
+  const out = campsApplied(c, s.campsM, s.run!);
   memo = { run: s.run, selected: s.selected, campsM: s.campsM, out };
   return out;
 }
