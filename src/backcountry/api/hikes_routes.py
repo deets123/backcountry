@@ -59,6 +59,8 @@ def put_hike(hike_id: str, request: Request, body: dict):
     old = store.get(me, hid)
     run_id, n = body.get("run_id"), body.get("candidate")
     try:
+        if run_id is None and old is not None and n not in (None, old["candidate"]):
+            raise HikeError("run_id", "Changing the trip's option needs its run_id too.")
         if old is not None and (run_id is None or (run_id == old["run_id"] and n in (None, old["candidate"]))):
             snap, run_id, n = old["snap"], old["run_id"], old["candidate"]  # the stored copy: works after the run is gone
         else:

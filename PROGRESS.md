@@ -1366,3 +1366,45 @@ Re-measured on Dolly Sods and Zion afterwards: same times as above.
 - Some trips have no start name (`start.name` null) when the data has none.
 - Deferred minors: an expired paused feed keeps its area from being evicted until the next feed request; an area with no
   usable starts gives an empty feed with no note; reopening a trip whose run was deleted gives a 404.
+
+## Redesign piece 2 — Hike log (built 2026-12-24; awaiting your check)
+
+**Built.** `PUT /api/hikes/{hike_id}`, `GET /api/hikes`, `DELETE /api/hikes/{hike_id}` with the contract's exact shapes
+(section 2), in `api/hikes_routes.py`, the numbers in `src/backcountry/hikes.py`, the file in `api/hikes.py`
+(`data/beta/hikes.json` in beta mode, `data/hikes.json` with it off; both gitignored). Plan:
+`docs/superpowers/plans/2026-12-24-hike-log.md`.
+- Each hike keeps its own copy of the trip (name, area, kind, level, length, climbing, the plan's days, and a 240-point
+  copy of the engine's profile with the engine's running climbing beside it), so deleting the trip changes nothing.
+- Climbing: walked as planned, the plan's own day figures and the trip's total. Stopped early or camps moved: the
+  engine's running climbing (`cumulative_gain_loss(smooth(z))`, as the day splitter uses) read at each stretch's two
+  ends. Never a sum of the thinned profile (a test with sensor noise fails if it is). Unknown elevation is null and
+  counted in `gain_unknown`.
+- Private: per person (`"local"` with beta off); someone else's run or hike is the same 404 as a missing one; no
+  friends route reads the file.
+
+**Real answers** (runs planned earlier, copied to scratch; nothing written to your data):
+
+| Hike | Miles | Climbing | Days |
+|---|---|---|---|
+| Big Stonecoal and Rocky Ridge loop, Dolly Sods, as planned | 19.0 | 2,023 ft, moderate | 784 / 331 / 908 ft |
+| Same, stopped at 60% | 11.4 | 980 ft, level null | 2 days |
+| Same, one camp at halfway | 19.0 | 2,023 ft | 826 + 1,198 ft (adds up to the engine's total) |
+| Appalachian and Loft Mountain Campground 1 out and back, Shenandoah, one camp at halfway | 19.3 | 3,494 ft, hard | 1,717 + 1,777 ft |
+
+About 5 KB per hike on disk (compact JSON): 1,000 hikes is about 5 MB for one person, rewritten whole on each save.
+
+**My calls (rulings).** The branch starts from `redesign` as the contract says, with main merged in for the trip names
+from piece 1. Runs saved before trip names use their old title ("Bear Rocks to Bear Rocks (loop)"). `walked_m` equal to
+the trip's length counts as complete. A changed option (`candidate`) needs its `run_id` too.
+
+**Review.** A fresh reviewer found 2 Important problems, both fixed test-first: a 21-digit number answered 500 (now a
+400 on its field); an unreadable `hikes.json` would have been written over on the next save, losing everyone's history
+(now refused, and the file is flushed to disk before it replaces the old one). Also fixed: a changed option sent without
+its run was silently ignored.
+
+**Known to be wrong or open (deferred minors).**
+- A record of the wrong shape in the file makes that person's list a 500 (only if the file is edited by hand).
+- Stopping a few meters past a camp leaves a tiny extra day.
+- `trip.available` reads the run index, so a damaged index.json shows trips as unavailable when they can still be opened.
+- When a profile has gaps but the trip's climbing is known, each day's climbing shows as unknown though the plan has it.
+- The whole file is parsed and rewritten on every save; fine for the beta, not for many people.

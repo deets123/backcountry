@@ -273,3 +273,31 @@ def test_a_real_planned_run_can_be_logged(app, client, grid):
     half = put(client, new_id(), body(run["run_id"], walked_m=c["length_m"] / 2, started_on="2026-10-09",
                                       finished_on="2026-10-09")).json()
     assert half["gain_ft"] is None and half["complete"] is False
+
+
+# --- review fixes ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("change", [{"walked_m": 10 ** 20}, {"day_ends_m": [10 ** 20]}])
+def test_a_huge_number_is_a_400_not_a_500(app, change):
+    c = TestClient(app, raise_server_exceptions=False)
+    r = put(c, new_id(), body(save_run(app)) | change)
+    assert r.status_code == 400 and r.json()["field"] == next(iter(change))
+
+
+def test_an_unreadable_hike_file_is_never_written_over(app, settings):
+    c = TestClient(app, raise_server_exceptions=False)
+    path = settings.runs_dir.parent / "hikes.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"local": {"x": ')  # cut short, as a crash mid-write could leave it
+    assert put(c, new_id(), body(save_run(app))).status_code >= 500
+    assert c.delete(f"/api/hikes/{new_id()}").status_code >= 500
+    assert path.read_text() == '{"local": {"x": '  # everyone's history is still there to recover
+
+
+def test_changing_the_option_without_the_run_is_a_400(app, client):
+    run, hid = save_run(app, candidates=[ramp_candidate(1), ramp_candidate(2)]), new_id()
+    put(client, hid, body(run))
+    r = put(client, hid, {"candidate": 2, "started_on": "2026-10-09", "finished_on": "2026-10-11"})
+    assert r.status_code == 400 and r.json()["field"] == "run_id"
+    assert put(client, hid, body(run, candidate=2)).json()["trip"]["candidate"] == 2

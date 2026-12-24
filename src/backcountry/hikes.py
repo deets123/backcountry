@@ -7,6 +7,7 @@ the two ends of a stretch. It is never a sum over the thinned profile. Unknown e
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import date, datetime, timedelta, timezone
 
@@ -53,9 +54,16 @@ def snapshot(run: dict, n: int, region_name: str) -> dict:
 
 
 def _number(raw, field: str) -> float:
-    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not np.isfinite(raw):
-        raise HikeError(field, f"{field} must be a number of meters.")
-    return float(raw)
+    bad = HikeError(field, f"{field} must be a number of meters.")
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raise bad
+    try:
+        value = float(raw)  # a 21-digit integer from JSON doesn't fit a float
+    except OverflowError:
+        raise bad from None
+    if not math.isfinite(value):
+        raise bad
+    return value
 
 
 def check_dates(started, finished, today: date | None = None) -> tuple[str, str]:
