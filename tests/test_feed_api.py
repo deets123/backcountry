@@ -490,3 +490,24 @@ def test_a_finished_feed_lets_go_of_its_area(app, client):
     g = app.state.feeds._feeds[again["feed_id"]]
     assert g.loaded is None and again["region_name"] == feed["region_name"] and again["notes"] == feed["notes"]
     assert all(isinstance(t["run"], bytes) for t in g.pages.published())  # runs are kept compressed
+
+
+def test_no_more_than_50_trips_are_published_and_none_seen_is_taken_back(app):
+    """Codex on PR 18: a held-back trip beating several published ones made the live count smaller than the
+    published one, so the feed published past 50 and then trimmed trips people had already seen."""
+    from backcountry.api.feeds import MAX_TRIPS, FeedService
+
+    svc = FeedService(app, clock=lambda: 0.0, plan=lambda f, s: object())
+    app.state.feeds = svc
+    feed = _bare_feed(app)
+    feed.pages = __import__("backcountry.feed", fromlist=["Pages"]).Pages(size=10, per_start=10)
+    pairs = [[100, 101], [101, 102], [100, 102]]  # each shares 2/3 of its length with [100, 101, 102]
+    svc._place(feed, [_trip(f"s{i}", (0, 10.0 + i), pairs[i] if i < 3 else [i]) for i in range(MAX_TRIPS - 1)])
+    svc._place(feed, [_trip("x", (0, 1.0), [100, 101, 102])])  # beats those 3 published trips: held back
+    assert len(feed.pages.published()) == MAX_TRIPS - 1 and len(feed.live()) == MAX_TRIPS - 3
+    seen = [t["id"] for t in feed.pages.published()]
+    svc._trips = lambda f, r, sid: [_trip(sid, (0, 50.0), [1000 + len(f.kept)]),
+                                    _trip(sid + "b", (0, 51.0), [2000 + len(f.kept)])]
+    svc._step(feed)
+    ids = [t["id"] for t in feed.pages.published()]
+    assert len(ids) <= MAX_TRIPS and ids[:len(seen)] == seen and feed.status == "done"

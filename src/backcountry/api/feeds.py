@@ -315,7 +315,10 @@ class FeedService:
                 feed.failed_starts += 1
             else:
                 self._place(feed, batch)
-            if feed.searched >= len(feed.starts) or len(feed.live()) >= MAX_TRIPS:
+            # published trips count too: one a held-back trip beat is still on its page. Stopping here, in the step
+            # that reached 50, means the trim in _finish only takes trips nobody has been shown yet.
+            if (feed.searched >= len(feed.starts) or len(feed.live()) >= MAX_TRIPS
+                    or len(feed.pages.published()) >= MAX_TRIPS):
                 self._finish(feed)
                 return False
             if feed.target_ready():
