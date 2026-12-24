@@ -33,7 +33,7 @@ describe("in words", () => {
     expect(summary(f())).toBe("Backpacking, 2 nights"); expect(summary(f({ nights: 1 }))).toBe("Backpacking, 1 night"); expect(summary(f({ kind: "day_hike" }))).toBe("Day hike");
     expect(chips(f())).toEqual(["6 to 11 mi a day"]);
     expect(chips(f({ kind: "day_hike", total: "under", levels: ["easy", "moderate"], type: "loop", maxGain: 1500, noRoads: true, avoidPermit: true, campsAtSites: true, mustVisit: ["Red Creek Trail"], avoid: ["A", "B"] })))
-      .toEqual(["Under 5 mi", "Easy", "Moderate", "Loop", "Up to 1,500 ft of climbing a day", "No roads", "No permit trails", "On Red Creek Trail", "Not on A", "Not on B"]);
+      .toEqual(["Under 5 mi", "Easy", "Moderate", "Loop", "Up to 1,500 ft of climbing a day", "No roads", "Avoid permit trails", "On Red Creek Trail", "Avoid A", "Avoid B"]);
     expect(chips(f({ campsAtSites: true, perDay: "over" }))).toEqual(["Over 11 mi a day", "Mapped campsites only"]);
   });
   it("counts what's on under More filters, camps only when camping", () => {
@@ -59,7 +59,7 @@ describe("the filter to drop", () => {
     const all = f({ mustVisit: ["A"], levels: ["strenuous"], campsAtSites: true, type: "loop", maxGain: 1500, noRoads: true, avoidPermit: true, avoid: ["B"] }), seen: string[] = [];
     let now = all;
     for (let d = filterToDrop(now); d; d = filterToDrop(now)) { seen.push(d.label); now = d.next; }
-    expect(seen).toEqual(["A", "Strenuous", "Loop", "No roads", "Mapped campsites only", "Up to 1,500 ft of climbing a day", "B", "No permit trails"]);
+    expect(seen).toEqual(["A", "Strenuous", "Loop", "No roads", "Mapped campsites only", "Up to 1,500 ft of climbing a day", "Avoid B", "Avoid permit trails"]);
     expect(now).toEqual(f());
     expect(filterToDrop(f({ levels: ["easy", "hard"] }))!.label).toBe("Easy, Hard");
   });

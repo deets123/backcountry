@@ -6,7 +6,7 @@ export type Part = [cls: string, html: (s: State) => string];
 const drawn = new WeakMap<Element, string>();  // browsers write HTML back differently, so what was drawn is remembered
 
 /** Finds the control that had the focus in what replaces it: by its id, else its name and data attributes. */
-function sameControl(el: Element): string {
+export function sameControl(el: Element): string {
   if (el.id) return `#${el.id}`;
   return [...el.attributes].filter((a) => a.name === "name" || a.name.startsWith("data-")).map((a) => `[${a.name}=${JSON.stringify(a.value)}]`).join("") || "none";
 }

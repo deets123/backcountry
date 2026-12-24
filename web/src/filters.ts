@@ -54,8 +54,8 @@ const levelNames = (f: Filters) => LEVELS.filter((l) => f.levels.includes(l)).ma
 
 export function chips(f: Filters): string[] {
   return [`${milesPicked(f).label} mi${camping(f) ? " a day" : ""}`, ...levelNames(f), ...(f.type === "any" ? [] : [typeName(f.type)]), ...(f.maxGain === null ? [] : [gainText(f.maxGain)]),
-    ...(f.noRoads ? ["No roads"] : []), ...(f.avoidPermit ? ["No permit trails"] : []), ...(camping(f) && f.campsAtSites ? ["Mapped campsites only"] : []),
-    ...f.mustVisit.map((t) => `On ${t}`), ...f.avoid.map((t) => `Not on ${t}`)];
+    ...(f.noRoads ? ["No roads"] : []), ...(f.avoidPermit ? ["Avoid permit trails"] : []), ...(camping(f) && f.campsAtSites ? ["Mapped campsites only"] : []),
+    ...f.mustVisit.map((t) => `On ${t}`), ...f.avoid.map((t) => `Avoid ${t}`)];
 }
 
 /** How many choices are on under More filters. */
@@ -80,8 +80,8 @@ export function filterToDrop(f: Filters): { label: string; next: Filters } | nul
   if (f.noRoads) return { label: "No roads", next: { ...f, noRoads: false } };
   if (camping(f) && f.campsAtSites) return { label: "Mapped campsites only", next: { ...f, campsAtSites: false } };
   if (f.maxGain !== null) return { label: gainText(f.maxGain), next: { ...f, maxGain: null } };
-  if (f.avoid.length) return { label: f.avoid.join(", "), next: { ...f, avoid: [] } };
-  if (f.avoidPermit) return { label: "No permit trails", next: { ...f, avoidPermit: false } };
+  if (f.avoid.length) return { label: `Avoid ${f.avoid.join(", ")}`, next: { ...f, avoid: [] } };
+  if (f.avoidPermit) return { label: "Avoid permit trails", next: { ...f, avoidPermit: false } };
   return null;
 }
 

@@ -1692,7 +1692,8 @@ Only the web app changed. It uses the real feed from piece 1, not sample answers
 - Opening 18 feed trips in Dolly Sods: name, miles, climbing, difficulty and days all match the card, and every line point is on its route.
 - Ten cards load about 100 tiles, 0.7 MB.
 - Zion day hikes through the app: first cards at 12 s, ten at 35 s, with other searches running on the laptop.
-- @@SHEN@@
+- Shenandoah: first cards 3 s after the search once the area is loaded. Its first load after the server starts took several minutes with
+  another project keeping the laptop busy (load average 35 to 60), against 83 s measured for piece 1. The page says what it waits for.
 - Trips per start with one filter on (day hikes of 5 to 10 mi; without any, 2.0 in both): the order "Search without…" offers them in.
 
 | Filter | Dolly Sods | Zion |
@@ -1713,7 +1714,21 @@ Only the web app changed. It uses the real feed from piece 1, not sample answers
 - The chips on Explore open Search instead of switching on and off, because each change is a new search.
 
 **Found while building**
+- In beta mode no trip on Explore could be opened or saved: the request to open one didn't say it was JSON, and the beta server refuses
+  those. Only the two-person check on a beta server showed it; a test now covers every such request.
+- A start nobody waits for any more is still answered by the server, and its list replaces the newer one. After a start that overtook
+  another, one lost list is started again by itself.
 - The planner said a start can be tapped anywhere on a trail. The engine takes points within 650 ft of a junction only; the page now says that.
+
+**Review.** An independent reviewer found 17 problems (1 critical, 8 important, 8 minor). All are fixed; nearly all were reproduced by a
+failing test first. The critical one: opened again while a list was still filling, Explore never asked for more. The important ones:
+- the planner's own numbers were replaced by Search's though nothing had been picked there;
+- a searched place could be sent with the area shown before it;
+- text being typed was wiped when an area's trails arrived, in the planner and in the area box;
+- on a slow signal, Back between pages held up every tap after it;
+- opened with no connection and nothing saved, there was no way to try again;
+- leaving a slow search for another could end the new one, with a false reason;
+- "Change the settings" could bring someone back who had moved on.
 
 **Known gaps**
 - Not tried on a real phone.

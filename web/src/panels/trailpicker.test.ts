@@ -23,6 +23,10 @@ describe("picking trails", () => {
     type("Nowhere"); expect(offers()).toEqual([]); expect(root.textContent).toContain("No trail here is called “Nowhere”."); expect(key("Enter").defaultPrevented).toBe(true); expect(changed).not.toHaveBeenCalled();
   });
   it("Enter takes a name typed in full, or the only one left", () => { type("big stonecoal trail"); key("Enter"); expect(changed).toHaveBeenLastCalledWith(["Big Stonecoal Trail"]); type("red"); key("Enter"); expect(changed).toHaveBeenCalledTimes(1); type("upper"); key("Enter"); expect(changed).toHaveBeenLastCalledWith(["Big Stonecoal Trail", "Upper Red Creek Trail"]); });
+  it("a name typed in full counts without a tap when they leave the box; a tap on another isn't taken over", () => {
+    const leave = () => input().dispatchEvent(new Event("change", { bubbles: true })); type("RED creek trail"); leave(); expect(changed).toHaveBeenLastCalledWith(["Red Creek Trail"]); expect(input().value).toBe(""); type("big sto"); leave(); expect(changed).toHaveBeenCalledTimes(1); expect(input().value).toBe("big sto");
+    draw(); type("red creek trail"); const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true }); root.querySelector("[data-pick]")!.dispatchEvent(down); expect(down.defaultPrevented).toBe(true);  // the box keeps the focus, so the tap decides
+  });
   it("names are only text, long lists are cut, and before they've loaded it says so", () => {
     type("dobbin"); expect(root.querySelector("b")).toBeNull(); expect(root.textContent).toContain("Dobbin <b>Grade</b>"); names = Array.from({ length: 50 }, (_, i) => `Trail ${i}`); type("trail"); expect(offers()).toHaveLength(8);
     names = []; type("red"); expect(root.textContent).toContain("This area's trails are still loading.");

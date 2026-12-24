@@ -16,8 +16,7 @@ function head(s: State): string {
   const a = s.asked;
   const words = a ? [...(a.destination ? [`To ${a.destination.name}`] : []), ...chips(a.filters)] : [];
   return `<h1 class="hidden-title">Explore</h1><button type="button" class="search-bar" id="to-search">${LENS}<span><b>${esc(a?.regionName ?? "Where to?")}</b>${a ? `<span class="note">${esc(summary(a.filters))}</span>` : ""}</span></button>${
-    words.length ? `<div class="ask x-chips">${words.map((w) => `<button type="button" class="chip-button" data-search>${esc(w)}</button>`).join("")}</div>` : ""}${
-    planNoteRow(s.planNote)}`;
+    words.length ? `<div class="ask x-chips">${words.map((w) => `<button type="button" class="chip-button" data-search>${esc(w)}</button>`).join("")}</div>` : ""}`;
 }
 
 const starts = (n: number) => `${n.toLocaleString("en-US")} start${n === 1 ? "" : "s"}`;
@@ -27,20 +26,21 @@ const change = `<button type="button" class="primary quiet" data-search>Change t
 /** What the list is doing, or how it ended, and what to do about it. */
 function state(s: State): string {
   const f = s.feed, p = page(f), a = s.asked;
-  const say = (words: string, buttons = "") => `<p class="status">${esc(words)}</p>${buttons}`;
+  const says = (words: string, buttons = "") => `<p class="status">${esc(words)}</p>${buttons}`;
   if (!f || !a) {
-    if (s.offline) return say("Explore needs a connection. Your saved trips work offline.", `<button type="button" class="primary" id="to-saved">See saved trips</button>`);
-    return s.canRetryOpen ? `<button type="button" id="retry-open" class="primary">Try again</button>` : "";
+    const retry = s.canRetryOpen ? `<button type="button" id="retry-open" class="primary">Try again</button>` : "";
+    if (!s.offline) return retry;
+    return says(s.saved.length ? "Explore needs a connection. Your saved trips work offline." : "Explore needs a connection.", `${retry}${s.saved.length ? `<button type="button" class="primary quiet" id="to-saved">See saved trips</button>` : ""}`);
   }
   if (f.phase === "failed") return `<p class="status error">${esc(f.problem)}</p>${again}${change}`;
-  if (f.phase === "starting") return say(`Getting the trails ready in ${f.regionName}. A big area can take a minute or two.`);
-  if (f.phase === "lost") return say(f.problem ?? "", again);
-  if (f.problem) return say(f.problem);
-  if (!p) return say("Looking for trips.");
-  if (p.status === "searching") return say(`Looking for trips. Searched ${p.starts.searched.toLocaleString("en-US")} of ${starts(p.starts.total)}.`);
+  if (f.phase === "starting") return says(`Getting the trails ready in ${f.regionName}. A big area can take a minute or two.`);
+  if (f.phase === "lost") return says(f.problem ?? "", again);
+  if (f.problem) return says(f.problem);
+  if (!p) return says("Looking for trips.");
+  if (p.status === "searching") return says(`Looking for trips. Searched ${p.starts.searched.toLocaleString("en-US")} of ${starts(p.starts.total)}.`);
   if (p.more !== "no") return "";
   const drop = filterToDrop(a.filters), nothing = !p.trips.length && f.page === 1;
-  return say(nothing ? `No trips fit these settings in ${f.regionName}. We searched from ${starts(p.starts.searched)}.` : `That's every trip we found, from ${starts(p.starts.searched)}.`,
+  return says(nothing ? `No trips fit these settings in ${f.regionName}. We searched from ${starts(p.starts.searched)}.` : `That's every trip we found, from ${starts(p.starts.searched)}.`,
     drop ? `<button type="button" class="primary quiet" id="drop-filter">Search without "${esc(drop.label)}"</button>` : change);
 }
 
@@ -59,7 +59,11 @@ function end(f: Feed | null): string {
   return `${notesHtml(p?.notes ?? [])}${p?.trips.length ? `<p class="note">Trails © OpenStreetMap contributors. Aerial imagery: USGS The National Map. Starts come from the map data; access and parking aren't checked.</p>` : ""}`;
 }
 
+/** Over the bottom of the list, so nothing in it moves. */
 function message(s: State): string {
+  return `${planNoteRow(s.planNote)}${say(s)}`;
+}
+function say(s: State): string {
   return s.status || s.error ? `<div class="x-message${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>` : "";
 }
 

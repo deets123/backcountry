@@ -63,7 +63,7 @@ describe("where", () => {
     store.set({ elevationPending: false, error: "That area couldn't be set up.", canRetryOpen: true }); expect(show().disabled).toBe(false); q("#retry-open").click(); expect(a.retryOpen).toHaveBeenCalled(); store.set({ busy: true }); expect(show().disabled).toBe(false);  // a planner search is its own business
   });
   it("a searched place is where every trip goes, until it's removed", () => { store.set({ destination: { ref: "node/1", name: "Angels <i>Landing</i>", center: [0, 0] } }); expect(root.textContent).toContain("Every trip goes to Angels <i>Landing</i>"); q("#clear-place").click(); expect(a.clearPlace).toHaveBeenCalled(); });
-  it("offline there's nothing to search", () => { store.set({ offline: true }); expect(show().disabled).toBe(true); });
+  it("offline there's nothing to search, and it can be tried again however they came here", () => { store.set({ offline: true, canRetryOpen: true, error: null }); expect(show().disabled).toBe(true); expect(root.textContent).toContain("Search needs a connection."); expect(q("#retry-open")).not.toBeNull(); });
 });
 
 it("another area's trails replace the picked ones on the page too", () => { store.set({ filters: { ...f(), mustVisit: ["Red Creek Trail"] } }); expect(q('[data-unpick="Red Creek Trail"]')).not.toBeNull(); store.set({ region: "zion-r1", filters: { ...f(), mustVisit: [] } }); expect(root.querySelector("[data-unpick]")).toBeNull(); expect(q("#change-area").textContent).toContain("Zion"); });

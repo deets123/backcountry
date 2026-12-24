@@ -81,7 +81,19 @@ describe("a start that had to be asked for again", () => {
   });
 });
 
+describe("a start that overtakes another", () => {
+  it("may lose its list to the one it overtook, once, even when the app was closed in between", async () => {
+    const slow = later<ReturnType<typeof feedPage>>(); t.d.startFeed.mockReturnValueOnce(slow.p); void t.feed.start("big", "Big", req); await settle(); await t.feed.start("d", "D", day); t.d.getPage.mockImplementationOnce(gone as never);
+    t.feed.watch(true); await t.tick(); expect(t.d.startFeed).toHaveBeenCalledTimes(3); expect(t.f()).toMatchObject({ phase: "live", region: "d" }); t.d.getPage.mockImplementation(gone as never); await t.tick(); await t.tick(); expect(t.d.startFeed).toHaveBeenCalledTimes(3); expect(t.f().phase).toBe("lost");
+    localStorage.clear(); t = setup(); t.d.startFeed.mockReturnValueOnce(slow.p); void t.feed.start("big", "Big", req); await settle(); t = setup();  // closed before the answer, and opened again
+    await t.feed.resume("big", "Big", req); t.d.getPage.mockImplementationOnce(gone as never); t.feed.watch(true); await t.tick(); expect(t.d.startFeed).toHaveBeenCalledTimes(2); expect(t.f().phase).toBe("live");
+  });
+});
+
 describe("pages", () => {
+  it("a page already read is shown without asking again", async () => {
+    t.d.startFeed.mockResolvedValueOnce(feedPage({ status: "paused", trips: trips(10), more: "yes" })); await t.feed.start("d", "D", req); await t.feed.show(2); expect(t.d.getPage).toHaveBeenCalledTimes(1); await t.feed.show(1); expect(t.d.getPage).toHaveBeenCalledTimes(1); expect(t.f().page).toBe(1);
+  });
   it("another page is asked for at once, and the ones read stay", async () => {
     t.d.startFeed.mockResolvedValueOnce(feedPage({ status: "paused", trips: trips(10), more: "yes" })); await t.feed.start("d", "D", req); t.feed.watch(true);
     t.d.getPage.mockResolvedValueOnce(feedPage({ page: 2, trips: trips(1, 11) })); await t.feed.show(2); expect(t.d.getPage).toHaveBeenCalledWith(expect.any(String), 2); expect(t.f().page).toBe(2); expect(ids(1)).toHaveLength(10); expect(ids(2)).toEqual(["t11"]);

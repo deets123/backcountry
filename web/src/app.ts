@@ -22,10 +22,11 @@ import { bindCompare, patchCompare, renderCompare, startLabel } from "./panels/c
 import { bindExplore, patchExplore, renderExplore } from "./panels/explore";
 import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
-import { bindPlan, patchFinishes, plainRefusal, renderPlan, tapMessage } from "./panels/plan";
+import { bindPlan, patchFinishes, patchPlan, plainRefusal, renderPlan, tapMessage } from "./panels/plan";
 import { bindSaved, renderSaved } from "./panels/saved";
 import { bindFriends, bindFriendTrip, friendRoutes, friendTitle, openFriendTripPatch, renderFriends, renderFriendTrip, routeKey, tripOnMap } from "./panels/friends";
 import { knownAreas, openSearchResult, type Target } from "./panels/search";
+import { sameControl } from "./panels/parts";
 import { bindSearchPage, patchSearchPage, renderSearchPage } from "./panels/searchpage";
 import { acceptUpdate, checkForUpdate, declineUpdate, reviewUpdate } from "./panels/update";
 import { lastLogin, removeHike, syncHikes, type HikeSync } from "./hikesync";
@@ -44,7 +45,7 @@ import { track } from "./track";
 import { startName, tripName } from "./tripname";
 import { createWakeLock } from "./wakelock";
 import { M_PER_MI } from "./format";
-import type { ChatMessage, GenerateRequest, RecentArea, Region, Run, TrailFeatureCollection, Trailhead } from "./types";
+import type { ChatMessage, Destination, GenerateRequest, RecentArea, Region, Run, TrailFeatureCollection, Trailhead } from "./types";
 
 const DRAG_SNAP_M = 150; // a dropped camp must land this close to the route line
 
@@ -61,6 +62,7 @@ const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { chat: ["chat"], chatBu
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving", "awake", "following"]); // updated in place (patchTrip, patchHike)
 const HIKE_TICK_MS = 20_000; // how old the last position is, while the hike page is open
 const PLAN_LIMIT_MS = 120_000;
+const RECONNECT_MS = 15_000;
 const BOOT_TIMEOUT_MS = 5000; // with saved trips on the phone, don't wait longer than this for the server
 const BOOT_TIMEOUT_NO_SAVED_MS = 15_000; // without them, still don't leave a blank screen for ever
 
@@ -85,7 +87,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let areaTrails: TrailFeatureCollection | null = null;  // the open area's; a saved trip shows its own instead
   let drawnTrails: string | null = null;  // whose lines are on the map
   let live: AbortController | null = null;  // the search still holding the server, until it has really stopped
-  let carried: Filters | null = store.get().filters;  // the choices the planner already has: only newer ones are carried to it
+  let picked = false;  // something was picked on Search since the planner last had its choices
+  let tapped: string | null = null;  // the card on Explore that was tapped last: it's the one that opens
   let planning = false;  // a trip search is running
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
 
@@ -354,6 +357,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     if (knownAreas(s).some((a) => a.id === s.region)) void actions.pickRegion(s.region);
   }
   const wide = () => !!win && win.innerWidth >= 900;
+  /** What belongs to one area and must not follow anyone to another: its starts, its trails, and the place every trip goes to. */
+  const cleared = (s: State): Partial<State> => ({ trailheads: [], trailNames: [], finishes: null, destination: null, form: { ...s.form, trailhead: "", finish: "", mustVisit: [], avoid: [] }, filters: { ...s.filters, mustVisit: [], avoid: [] } });
   const usesArea = (v: View) => v === "plan" || v === "search" || (wide() && v === "explore");
   /** On the lists a message lies over the cards: a status goes by itself, an error when it's tapped. */
   let sayTimer: ReturnType<typeof setTimeout> | undefined;
@@ -377,7 +382,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
 
   const actions = {
     /** A hand-made region, or a generated area (from the recent list, or with its box when just prepared). */
-    async pickRegion(id: string, bbox?: Region["bbox"]) {
+    async pickRegion(id: string, bbox?: Region["bbox"], destination?: Destination | null) {
       const s0 = store.get();
       const b = s0.regions.find((r) => r.id === id)?.bbox ?? s0.recentAreas.find((r) => r.id === id)?.bbox ?? bbox;
       if (!b) return;
@@ -385,8 +390,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const moved = id !== s0.region;  // a start and the picked trails belong to their area: another area begins with none
       const here = usesArea(s0.view), said = here && s0.view !== "explore";  // else they're elsewhere: nothing moves or speaks there
       store.set({ region: id, trailheads: [], ...(said ? { status: "Loading trails…", error: null } : {}), areaBusy: false,
-        searchQuery: "", searchResults: null, searchError: null, elevationPending: false, canRetryOpen: false, finishes: null,
-        ...(moved ? { trailNames: [], form: { ...s0.form, trailhead: "", finish: "", mustVisit: [], avoid: [] }, filters: { ...s0.filters, mustVisit: [], avoid: [] } } : {}) });
+        ...(s0.pickingArea ? {} : { searchQuery: "", searchResults: null, searchError: null }),  // they may be typing the next one
+        elevationPending: false, canRetryOpen: false, finishes: null, ...(moved ? cleared(s0) : {}), ...(destination === undefined ? {} : { destination }) });
       loadingRegion = id;
       if (here) { map?.setInset(panelCovers()); map?.fitBounds([b.west, b.south, b.east, b.north]); }
       void loadParkNotices(id);
@@ -416,15 +421,15 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     },
     openTarget(t: Target) {
       lastTarget = t;
-      let seq = ++openSeq;
-      store.set({ canRetryOpen: false, pickingArea: false });
+      let seq = ++openSeq, place: Destination | null = null;  // it comes with its area: until that's ready the old one is still the one shown
+      store.set({ canRetryOpen: false, pickingArea: false, areaBusy: true, error: null });
       return openSearchResult(t, {
         openArea, areaStatus, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
         current: () => seq === openSeq,
         pickRegion: (id, bbox) => {  // its own pick takes a new turn: that turn is still this open's
-          const picked = actions.pickRegion(id, bbox);
+          const opened = actions.pickRegion(id, bbox, place);
           seq = openSeq;
-          return picked;
+          return opened;
         },
         setStatus: (message) => store.set({ status: message, error: null, areaBusy: true }),
         setError: (message) => {
@@ -432,19 +437,18 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
           store.set({ error: message, status: "", areaBusy: false, elevationPending: false, canRetryOpen: true });
         },
         setElevationPending: (on) => store.set({ elevationPending: on, status: "" }),
-        setDestination: (destination) => { store.set({ destination, finishes: null }); if (store.get().form.type === "one_way") void loadFinishes(); },
+        setDestination: (destination) => { place = destination; },
         addRecent: (a: RecentArea) => store.set((s) => ({ recentAreas: [a, ...s.recentAreas.filter((r) => r.id !== a.id)].slice(0, 8) })),
       });
     },
     retryOpen() { if (lastTarget) void actions.openTarget(lastTarget); else void boot(); },
     async openKnown(id: string) {
-      actions.clearPlace();  // an area opened from the list is not a place to go to
       store.set({ pickingArea: false });
-      await actions.pickRegion(id);
+      await actions.pickRegion(id, undefined, null);  // an area opened from the list is not a place to go to
     },
     clearPlace() { store.set({ destination: null, finishes: null }); map?.setDestination(null); },
     // --- Search and Explore ---
-    setFilters(filters: Filters) { store.set({ filters }); },
+    setFilters(filters: Filters) { picked = true; store.set({ filters }); },
     pickArea(on: boolean) { store.set({ pickingArea: on, searchQuery: "", searchResults: null, searchError: null }); },
     /** Search, from Explore: with the choices its list was made from, unless another area has been picked since. */
     toSearch() {
@@ -463,9 +467,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     searchFor(asked: Asked) {
       const req = toFeedRequest(asked.filters, asked.destination?.ref ?? null), f = store.get().feed;
       if (!req) return;
-      store.set({ asked, view: "explore", status: "", error: null });
-      panel.scrollTop = 0;
+      store.set({ asked });
+      // the list first, at its page 1, then the page: else the address to come back to would be the old list's page
       if (f?.key !== filtersKey(asked.region, req) || (f.phase !== "live" && f.phase !== "starting")) void feed.start(asked.region, asked.regionName, req);
+      store.set({ view: "explore", status: "", error: null });
+      panel.scrollTop = 0;
     },
     searchAgain() { const { asked } = store.get(); if (asked) actions.searchFor(asked); },
     dropFilter() {
@@ -479,17 +485,24 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const s = store.get(), a = s.asked, req = a && toFeedRequest(a.filters, a.destination?.ref ?? null), f = s.feed;
       if (!a || !req) return actions.showSearch();
       store.set({ view: "explore", status: "", error: null });
-      if (f && f.key === filtersKey(a.region, req) && f.phase !== "failed") { if (page && page !== f.page) await feed.show(page); return; }
+      if (f && f.key === filtersKey(a.region, req) && f.phase !== "failed") {
+        if (page && page !== f.page) await Promise.race([feed.show(page), pause(1500)]);  // never held up: until this is done no address is kept
+        return;
+      }
       if (s.offline) return;
       await Promise.race([feed.resume(a.region, a.regionName, req, page), pause(1500)]);  // back where they were scrolled, if it answers soon
     },
-    showFeedPage(n: number) { void feed.show(n); },
+    showFeedPage(n: number) { tapped = null; void feed.show(n); },
     async openFeedTrip(id: string) {
+      const s = store.get(), run = s.feed?.opened[id], saved = s.saved.find((t) => run && t.id === `${run}-1`);
+      tapped = id;
+      if (saved) return actions.openSaved(saved.id);  // it's on this phone: no list or signal is needed
       store.set({ status: "Opening the trip…", error: null });
+      const still = () => tapped === id && store.get().view === "explore";
       try {
-        const run = await feed.open(id);
-        if (store.get().view === "explore") actions.openRun(run, 1);
-      } catch (e) { if (store.get().view === "explore") store.set({ status: "", error: (e as Error).message }); }
+        const opened = await feed.open(id);
+        if (still()) actions.openRun(opened, 1);
+      } catch (e) { if (still()) store.set({ status: "", error: (e as Error).message }); }
     },
     async saveFeedTrip(id: string) {
       const s = store.get(), run = s.feed?.opened[id], key = run && `${run}-1`;
@@ -503,10 +516,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     /** The planner, with what was just picked on Search. */
     toPlanner() {
       const s = store.get();
-      if (s.filters !== carried) store.set({ form: toForm(s.filters, s.form) });
-      carried = s.filters;
+      const carry = picked || s.filters.type === "one_way";
+      if (carry) store.set({ form: toForm(s.filters, s.form) });
+      picked = false;
       actions.toPlan();
-      if (s.filters.levels.length > 1) store.set({ status: "The planner takes one difficulty. Pick it below." });
+      if (carry && s.filters.levels.length > 1) store.set({ status: "The planner takes one difficulty. Pick it below." });
       if (store.get().form.type === "one_way") void loadFinishes();
     },
     planHere() {
@@ -605,16 +619,18 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     async replan() {
       const s = store.get(), run = s.run;
       if (!run) return store.set({ view: "plan" });
-      // a saved trip or a friend's copy from another area (not always in this phone's lists: its route's bounds do)
-      store.set({ view: "plan", status: "", error: null });
-      if (run.region !== s.region) await actions.pickRegion(run.region, runBox(run, s.selected) ?? undefined);
       const d = run.search.destination, ref = run.request.destination;
       const destination = d && ref ? { ref, name: d.name, center: d.center } : null;
-      store.set({ view: "plan", form: fromRun(run), destination, finishes: null, status: "", error: null });
+      store.set({ view: "plan", status: "", error: null });
+      // a saved trip or a friend's copy from another area (not always in this phone's lists: its route's bounds do)
+      const other = run.region !== s.region ? actions.pickRegion(run.region, runBox(run, s.selected) ?? undefined, destination) : null;
+      // filled in at once, not when the area has come: by then they may be somewhere else
+      store.set({ form: fromRun(run), destination, finishes: null });
+      if (other) return other;
       map?.setDestination(destination);
       if (run.request.type === "one_way") void loadFinishes();
-      if (destination && store.get().region === run.region) {
-        try { store.set({ trailheads: await getTrailheads(run.region, ref) }); } catch { /* the plain list stays */ }
+      if (destination) {
+        try { const trailheads = await getTrailheads(run.region, ref); if (store.get().region === run.region) store.set({ trailheads }); } catch { /* the plain list stays */ }
       }
     },
     openChat() { store.set({ view: "chat", status: "", error: null }); },
@@ -1036,11 +1052,19 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // a half-filled End hike form is kept too: the page is redrawn when notices or map notes arrive
     const formOf = () => panel.querySelector<HTMLElement>("#hiked-save")?.dataset.trip ?? "";  // each trip's form is its own
     const form = s.view === shownView ? [...panel.querySelectorAll<HTMLInputElement>("#hike-end input, #hiked-form input")].map((el) => ({ name: el.name, value: el.value, byHand: el.dataset.byHand })) : [], formTrip = formOf();
+    // what's being typed stays, with the keyboard: the same page can be redrawn at any moment
+    const at = doc.activeElement, field = s.view === shownView && at && panel.contains(at) && at.matches("input:not([type=checkbox]):not([type=date]), textarea") ? at as HTMLInputElement : null;
+    const typed = field && { same: sameControl(field), value: field.value, from: field.selectionStart, to: field.selectionEnd };
     panel.innerHTML = banner + offline + hiking + (renderers[s.view]?.(s) ?? "");
     panel.querySelectorAll<HTMLDetailsElement>("details[data-key]").forEach((d) => { if (open.includes(d.dataset.key)) d.open = true; });
     if (formOf() === formTrip) for (const { name, value, byHand } of form) {
       const el = panel.querySelector<HTMLInputElement>(`:is(#hike-end, #hiked-form) [name="${name}"]`);
       if (el) { el.value = value; if (byHand) el.dataset.byHand = byHand; }
+    }
+    const again = typed && panel.querySelector<HTMLInputElement>(typed.same);
+    if (again) { again.value = typed.value; again.focus({ preventScroll: true }); try { again.setSelectionRange(typed.from, typed.to); } catch { /* not every field has one */ }
+      // the browser takes the text put back as the field's own, so leaving the field must say it was typed
+      again.addEventListener("blur", () => again.dispatchEvent(new Event("change", { bubbles: true })), { once: true });
     }
     binders[s.view]?.(panel);
     panel.querySelector("#resume-hike")?.addEventListener("click", () => void actions.resumeHike());
@@ -1125,8 +1149,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // don't touch other views, so buttons and form fields aren't replaced under the user's finger.
     // Explore and Search are updated in place while they stay open: trips and areas arrive at any moment
     const inPlace = s.view === prev.view && !changed.includes("offline") && !changed.includes("updateReady") && (changed.length > 0 || formChanged)
-      && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : s.view === "compare" ? patchCompare(panel, s) : false);
+      && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : s.view === "compare" ? patchCompare(panel, s) : s.view === "plan" && !formChanged ? patchPlan(panel, s) : false);
     if (s.sheet !== prev.sheet) handle.parentElement!.className = `sheet sheet-${s.sheet}`;  // never a redraw: a drag mid-typing keeps the text
+    if (s.view !== "explore") tapped = null;
     if (inPlace) { /* done */ }
     else if (live && (s.view === "hike" ? patchHike(panel, s) : s.view === "chat" ? patchChatPage(s, prev) : s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
     else if (changed.length || formChanged) {
@@ -1173,17 +1198,32 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   map.onMove((view, zoom) => { lastView = { view, zoom }; updateMapNote();
     if (store.get().view === "hike" && store.get().following === map!.movedByUser()) store.set({ following: !map!.movedByUser() });
   });
+  let addressed = false;  // the pages have their addresses
+  /** From here the address and the page keep in step. Before it, the first page is chosen: it adds nothing to go back to. */
+  async function startNav() {
+    if (addressed) return;
+    addressed = true;
+    if (!parseRoute(win?.location.hash ?? "") && store.get().view === "explore") void actions.showFeed(1);
+    await nav.start();
+  }
+  let reconnecting = false;
   /** The server again, after starting without it: planning and Explore come back without leaving the page they're on. */
-  function reconnect() {
-    getRegions().then(({ regions, recent_areas: recentAreas }) => {
+  async function reconnect() {
+    if (reconnecting || !store.get().offline) return;
+    reconnecting = true;
+    try {
+      const { regions, recent_areas: recentAreas } = await getRegions(BOOT_TIMEOUT_NO_SAVED_MS);
       if (!store.get().offline) return;
-      store.set((s) => ({ regions, recentAreas, offline: false, canRetryOpen: false, region: s.region ?? regions[0]?.id ?? null }));
+      store.set((s) => ({ regions, recentAreas, offline: false, canRetryOpen: false, error: s.canRetryOpen ? null : s.error, region: s.region ?? regions[0]?.id ?? null }));
       if (usesArea(store.get().view)) needArea();
       if (store.get().view === "explore") void actions.showFeed(store.get().feed?.page);
       void refreshTripLevels(); startBeta();
-    }).catch(() => { /* still offline */ });
+    } catch { /* still offline */ } finally { reconnecting = false; }
   }
-  win?.addEventListener("online", () => { if (store.get().offline) reconnect(); });
+  // Turning a VPN back on, or a server coming back, sends no event: ask now and then while someone is looking. Not on the trail.
+  doc.addEventListener("visibilitychange", () => { if (doc.visibilityState === "visible") void reconnect(); });
+  setInterval(() => { if (doc.visibilityState === "visible" && store.get().view !== "hike") void reconnect(); }, RECONNECT_MS);
+  win?.addEventListener("online", () => { void reconnect(); });
   async function boot() {
     await cleanOrphans().catch(() => []);
     await refreshSaved();
@@ -1191,7 +1231,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // A hike under way opens at once: on the trail nobody should wait for a server that isn't there.
     let opened = false;
     if (store.get().hike && ["", "#", "#/", "#/hike"].includes(win?.location.hash ?? "") && await actions.resumeHike()) {
-      await nav.start();  // from here the pages are theirs: the server's answer moves nobody
+      await startNav();  // from here the pages are theirs: the server's answer moves nobody
       opened = true;
     }
     const kept = opened ? null : store.get().error;
@@ -1204,11 +1244,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const saved = store.get().region;
       const known = (id: string) => regions.some((r) => r.id === id) || recentAreas.some((r) => r.id === id);
       const id = saved && known(saved) ? saved : regions[0]?.id;
-      if (id && id !== saved) store.set({ region: id });
+      if (id && id !== saved) store.set((s) => ({ ...cleared(s), region: id }));
       if (opened) { if (usesArea(store.get().view)) needArea(); return; }  // else the area is loaded when a page needs it
-      if (!parseRoute(win?.location.hash ?? "")) void actions.showFeed(1);  // before the addresses start, so it adds nothing to go back to
       if (kept) store.set({ error: kept });
-      await nav.start();
+      if (addressed) { if (store.get().view === "explore") void actions.showFeed(store.get().feed?.page); }  // tried again
+      else await startNav();
       if (usesArea(store.get().view)) needArea();
       if (id) return;
       store.set({ error: "No region has cached data yet. Run `backcountry ingest` and `backcountry dem` first." });
@@ -1216,12 +1256,17 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const unreachable = e instanceof ApiError && e.status === 0;
       if (unreachable && hasSaved) {
         store.set(opened ? { offline: true } : { offline: true, view: "saved", status: "", error: kept });
-        if (!opened) await nav.start();
-        reconnect();  // it may still answer: a slow signal
+        if (!opened) await startNav();
+        void reconnect();  // it may still answer: a slow signal
       }
-      else if (!opened) store.set({ offline: unreachable, status: "", error: (e as Error).message, canRetryOpen: true });  // Try again re-connects
+      else if (!opened) {
+        store.set({ offline: unreachable });
+        await startNav();
+        store.set({ status: "", error: (e as Error).message, canRetryOpen: true });  // Try again re-connects
+      }
     }
   }
+  watchFeed();  // the first page can be Explore: nothing has changed yet that would start it
   render();
   void boot();
 

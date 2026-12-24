@@ -16,13 +16,14 @@ const group = (title: string, chips: string, extra = "") => `<div class="s-set">
 const picking = (s: State) => s.pickingArea || !s.region;
 
 function area(s: State): string {
-  if (picking(s)) return `${renderSearch(s)}${s.region ? `<button type="button" class="link" id="keep-area">Keep ${esc(areaName(s, s.region))}</button>` : ""}`;
+  if (picking(s)) return renderSearch(s);
   return `<button type="button" class="search-bar" id="change-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L21 21"/></svg><span><b>${esc(areaName(s, s.region!))}</b><span class="note">Change where</span></span></button>`;
 }
+const keep = (s: State) => (s.region && s.pickingArea ? `<button type="button" class="link" id="keep-area">Keep ${esc(areaName(s, s.region))}</button>` : "");
 const place = (s: State) => (s.destination ? `<p>Every trip goes to <b>${esc(s.destination.name)}</b>. <button type="button" class="link" id="clear-place">Remove</button></p>` : "");
 function said(s: State): string {
-  const words = [s.status, s.elevationPending ? "Adding elevation…" : "", s.error].filter(Boolean).join(" ");
-  return `${words ? `<p class="status${s.error ? " error" : ""}" id="status">${esc(words)}</p>` : ""}${s.error && s.canRetryOpen ? `<button type="button" class="primary quiet" id="retry-open">Try again</button>` : ""}`;
+  const words = [s.status, s.elevationPending ? "Adding elevation…" : "", s.error].filter(Boolean).join(" ") || (s.offline ? "Search needs a connection." : "");
+  return `${words ? `<p class="status${s.error ? " error" : ""}" id="status">${esc(words)}</p>` : ""}${s.canRetryOpen ? `<button type="button" class="primary quiet" id="retry-open">Try again</button>` : ""}`;
 }
 
 function main(s: State): string {
@@ -42,14 +43,15 @@ ${box("noRoads", f.noRoads, "No roads at all")}${box("avoidPermit", f.avoidPermi
 }
 function go(s: State): string {
   const f = s.filters, words = f.type === "one_way" ? "Plan a one-way trip" : f.kind === "day_hike" ? "Show day hikes" : "Show backpacking trips";
-  return `<button type="button" class="primary" id="show-trips"${!s.region || s.areaBusy || s.elevationPending || s.offline ? " disabled" : ""}>${words}</button>`;
+  return `${planNoteRow(s.planNote)}<button type="button" class="primary" id="show-trips"${!s.region || s.areaBusy || s.elevationPending || s.offline ? " disabled" : ""}>${words}</button>`;
 }
 
-const PARTS: Part[] = [["s-note", (s) => planNoteRow(s.planNote)], ["s-place", place], ["s-said", said], ["s-main", main], ["s-count", count], ["s-more", more], ["s-go", go]];
-const areaKey = (s: State) => JSON.stringify([picking(s), s.region, s.region && areaName(s, s.region)]);
+const PARTS: Part[] = [["s-keep", keep], ["s-place", place], ["s-said", said], ["s-main", main], ["s-count", count], ["s-more", more], ["s-go", go]];
+/** What the area part is drawn from. While someone picks one, nothing that arrives may replace the box they type in. */
+const areaKey = (s: State) => (picking(s) ? "picking" : JSON.stringify([s.region, areaName(s, s.region!)]));
 
 export function renderSearchPage(s: State): string {
-  return `<div id="search-page"><div class="s-note">${planNoteRow(s.planNote)}</div><h1>Where to?</h1><div class="s-area" data-key="${esc(areaKey(s))}">${area(s)}</div><div class="s-place">${place(s)}</div><div class="s-said" role="status">${said(s)}</div>
+  return `<div id="search-page"><h1>Where to?</h1><div class="s-area" data-key="${esc(areaKey(s))}">${area(s)}</div><div class="s-keep">${keep(s)}</div><div class="s-place">${place(s)}</div><div class="s-said" role="status">${said(s)}</div>
 <div class="s-main">${main(s)}</div><details class="s-set" data-key="more"><summary>More filters <span class="s-count">${count(s)}</span></summary><div class="s-more">${more(s)}</div>
 ${trailPicker({ id: "mustVisit", label: "Trails to include", chosen: s.filters.mustVisit })}${trailPicker({ id: "avoid", label: "Trails and roads to avoid", chosen: s.filters.avoid })}</details>
 <button type="button" class="nav-row" id="to-planner"><span>Plan from a trailhead<span class="note">Pick the start, exact miles, each day and your camps</span></span><span aria-hidden="true">›</span></button>

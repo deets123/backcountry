@@ -106,3 +106,100 @@ for (const [w, size] of [[320, 16], [390, 24]] as const) test(`Search and Explor
   await page.goto("/"); await expect(page.locator("#change-area")).toContainText("Dolly"); await page.click("#search-page summary"); await page.fill("#pick-avoid", "row"); await page.locator("[data-pick]").first().click(); await page.fill("#pick-avoid", "col"); await check("Search"); await page.click("#change-area"); await check("Search, picking an area"); await page.click("#keep-area");
   await page.click("[data-unpick]"); await chip(page, "kind", "day_hike").click(); await chip(page, "miles", "under").click(); await page.click("#show-trips"); await expect(cards(page).first()).toBeVisible({ timeout: 20_000 }); await check("Explore");
 });
+
+// --- what the independent review found: each of these was wrong once ---
+type Win = { backcountry: { store: { get(): { form: Record<string, unknown>; status: string; region: string }; set(p: object): void } } };
+const form = (page: Page) => page.evaluate(() => (window as unknown as Win).backcountry.store.get().form);
+/** A list that goes on searching, whatever the real one does. */
+async function endless(page: Page) {
+  const keep = async (route: import("@playwright/test").Route) => { const r = await route.fetch(); return r.ok() ? route.fulfill({ json: { ...(await r.json()), status: "searching", more: "maybe" } }) : route.fulfill({ response: r }); };
+  await page.route(/\/feeds$/, keep); await page.route(/\/api\/feeds\/[0-9a-f]+\?page=\d+$/, keep);
+}
+/** A second area whose trails are the first one's, ready when `ready()` says. */
+async function otherArea(page: Page, over: { open?: (route: import("@playwright/test").Route) => Promise<void> } = {}) {
+  const bbox = { south: 39, west: -79.4, north: 39.05, east: -79.35 };
+  await page.route("**/api/search?q=*", (route) => route.fulfill({ json: { results: [{ kind: "place", ref: "node/7", name: "Angels Landing", type_label: "Peak", state: "Utah", bbox: [-79.4, 39, -79.35, 39.05], center: [-79.37, 39.02] }] } }));
+  await page.route("**/api/areas", over.open ?? ((route) => route.fulfill({ json: { area_id: "area-x", name: "Area X", status: "ready", message: null, bbox } })));
+  await page.route("**/api/areas/area-x/status", (route) => route.fulfill({ json: { status: "ready", message: null, name: "Area X", bbox } }));
+  await page.route(/\/api\/regions\/area-x\//, (route) => route.continue({ url: route.request().url().replace("area-x", "dolly_sods").replace(/\?destination=.*/, "") }));
+  return { area_id: "area-x", name: "Area X", status: "ready", message: null, bbox };
+}
+async function toArea(page: Page) { await page.click("#change-area"); await page.fill("#area-search", "angels"); await page.locator("[data-result]").first().click(); }
+
+test("opened again while it still searches, the list goes on filling", async ({ page }) => {
+  await endless(page); await dayHikes(page); await page.goto("about:blank"); let asks = 0; page.on("request", (r) => { if (/\/api\/feeds\/.*page=/.test(r.url())) asks++; });
+  await page.goto("/"); await expect(cards(page)).toHaveCount(4); await expect.poll(() => asks, { timeout: 9000 }).toBeGreaterThan(2); asks = 0; await page.reload(); await expect.poll(() => asks, { timeout: 9000 }).toBeGreaterThan(2);
+});
+
+test("the planner keeps its own settings when nothing was picked on Search", async ({ page }) => {
+  await otherArea(page); await dayHikes(page); await page.goto("about:blank"); await page.goto("/#/plan"); await expect(starts(page)).not.toHaveCount(0);
+  await page.fill('input[name="total"]', "30-34"); await page.fill('input[name="nights"]', "3"); await page.fill('input[name="daily"]', "7-9"); await page.locator('input[name="daily"]').blur(); const mine = { total: "30-34", nights: "3", daily: "7-9", dayHike: false };
+  await page.click('[data-tab="explore"]'); await page.click("#to-search"); await page.click("#to-planner"); expect(await form(page)).toMatchObject(mine);  // the list's own choices came back, picked by nobody
+  await page.click("#change-area"); await toArea(page); await expect(page.locator("#change-area")).toContainText("Area X"); await page.click("#to-planner"); expect(await form(page)).toMatchObject(mine);
+  await page.click("#change-area"); await chip(page, "kind", "day_hike").click(); await chip(page, "kind", "backpacking").click(); await page.click('[data-nights="1"]'); await page.click("#to-planner"); expect(await form(page)).toMatchObject({ dayHike: false, daily: "6-11" });  // picked: carried
+});
+
+test("a searched place belongs to its own area, however slowly that comes, and never to the one shown before", async ({ page }) => {
+  let go = () => {}; const held = new Promise<void>((r) => { go = r; }); let fail = true; const sent: { destination: string | null; region: string }[] = [];
+  await otherArea(page, { open: async (route) => { await held; await route.fulfill(fail ? { status: 500, json: { error: "That area couldn't be set up." } } : { json: { area_id: "area-x", name: "Area X", status: "ready", message: null, bbox: { south: 39, west: -79.4, north: 39.05, east: -79.35 } } }); } });
+  await page.route(/\/feeds$/, (route) => { sent.push({ destination: route.request().postDataJSON().destination, region: route.request().url().split("/regions/")[1]!.split("/")[0]! }); return route.fulfill({ status: 400, json: { error: "stop here" } }); });
+  await page.goto("/"); await expect(page.locator("#change-area")).toContainText("Dolly"); await toArea(page); await expect(page.locator("#show-trips")).toBeDisabled(); await expect(panel(page)).not.toContainText("Every trip goes to");
+  go(); await expect(panel(page)).toContainText("couldn't be set up"); await expect(panel(page)).not.toContainText("Every trip goes to"); await expect(page.locator("#show-trips")).toBeEnabled(); await page.reload(); await expect(page.locator("#change-area")).toContainText("Dolly"); await expect(panel(page)).not.toContainText("Every trip goes to");
+  fail = false; await toArea(page); await expect(panel(page)).toContainText("Every trip goes to Angels Landing"); await expect(page.locator("#change-area")).toContainText("Area X"); await page.click("#show-trips"); await expect(panel(page)).toContainText("stop here"); expect(sent).toEqual([{ destination: "node/7", region: "area-x" }]);
+});
+
+test("an area that's gone from the server takes its trails, its place and its start with it", async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem("x")) { sessionStorage.setItem("x", "1"); localStorage.setItem("backcountry.v1", JSON.stringify({ region: "gone-r1", look: 2, form: { trailhead: "th9", mustVisit: ["West Rim Trail"] }, filters: { mustVisit: ["West Rim Trail"] }, destination: { ref: "node/1", name: "Angels Landing", center: [-113, 37] } })); } });
+  await page.goto("/"); await expect(page.locator("#change-area")).toContainText("Dolly"); await expect(panel(page)).not.toContainText("Angels Landing"); await expect(page.locator("[data-unpick]")).toHaveCount(0); expect(await form(page)).toMatchObject({ trailhead: "", mustVisit: [] });
+});
+
+test("typing in the planner survives the area's trails arriving", async ({ page }) => {
+  await page.route(/\/trailheads$/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); }); await page.goto("/#/plan");
+  const total = page.locator('input[name="total"]'); await total.click(); await total.fill(""); await page.keyboard.type("20-2"); await expect(starts(page)).not.toHaveCount(0, { timeout: 8000 });
+  await expect(total).toHaveValue("20-2"); await expect(total).toBeFocused(); await page.keyboard.type("4"); await expect(total).toHaveValue("20-24"); await total.blur(); await pickStartIn(page); expect(await form(page)).toMatchObject({ total: "20-24" });
+});
+const pickStartIn = async (page: Page) => { await page.selectOption('select[name="trailhead"]', (await starts(page).first().getAttribute("value"))!); expect((await form(page)).trailhead).toBeTruthy(); };
+
+test("typing another area while the first is being prepared isn't wiped when that's ready", async ({ page }) => {
+  let go = () => {}; const held = new Promise<void>((r) => { go = r; }); await otherArea(page, { open: async (route) => { await held; await route.fulfill({ json: { area_id: "area-x", name: "Area X", status: "ready", message: null, bbox: { south: 39, west: -79.4, north: 39.05, east: -79.35 } } }); } });
+  await page.goto("/"); await expect(page.locator("#change-area")).toContainText("Dolly"); await toArea(page); await page.click("#change-area"); await page.click("#area-search"); await page.keyboard.type("shenan"); go(); await expect.poll(() => page.evaluate(() => (window as unknown as Win).backcountry.store.get().region)).toBe("area-x"); await page.waitForTimeout(500);
+  await expect(page.locator("#area-search")).toHaveValue("shenan"); await expect(page.locator("#area-search")).toBeFocused();
+});
+
+test("on a slow signal, Back between pages doesn't hold up the next tap", async ({ page }) => {
+  await dayHikes(page); await page.click(".pager >> text=Next page"); await expect(page).toHaveURL(/#\/explore\/2$/); await page.route(/page=1$/, async (route) => { await new Promise((r) => setTimeout(r, 6000)); await route.continue(); });
+  await page.goBack(); await expect(cards(page)).toHaveCount(4); await page.click('[data-tab="saved"]'); await expect(page).toHaveURL(/#\/saved$/, { timeout: 2500 }); await page.goBack(); await expect(page).toHaveURL(/#\/explore$/, { timeout: 2500 });
+});
+
+test("opened with no connection and nothing saved: it can be tried again, addresses work, and it comes back by itself", async ({ page }) => {
+  let dead = true; await page.route("**/api/**", (route) => (dead ? route.abort() : route.continue())); await page.goto("/");
+  await expect(page.locator("#retry-open")).toBeVisible(); await expect(page.locator("#to-saved")).toHaveCount(0); await expect(panel(page)).toContainText("Can't reach the Backcountry server"); await page.click('[data-tab="saved"]'); await expect(page).toHaveURL(/#\/saved$/); await page.goBack(); await expect(page.locator("#retry-open")).toBeVisible();
+  await page.click("#retry-open"); await page.waitForTimeout(900); await expect(page.locator("#retry-open")).toBeVisible(); dead = false;  // still no connection: still offered
+  await page.click("#retry-open"); await expect(page.locator("#show-trips")).toBeEnabled({ timeout: 8000 }); await expect(page.locator("#offline-note")).toHaveCount(0);
+  dead = true; await page.goto("about:blank"); await page.goto("/"); await expect(page.locator("#retry-open")).toBeVisible(); dead = false;  // the VPN back on: no event says so
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await expect(page.locator("#show-trips")).toBeEnabled({ timeout: 8000 });
+});
+
+test("Change the settings doesn't bring anyone back who has moved on", async ({ page }) => {
+  await page.route(/\/api\/feeds\/[0-9a-f]+\/trips\/[0-9a-f]+\/open$/, async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), region: "area-x" } }));
+  await otherArea(page); await page.route(/\/api\/regions\/area-x\/trailheads/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue({ url: route.request().url().replace("area-x", "dolly_sods") }); });
+  await dayHikes(page); await cards(page).first().locator(".card-open").click(); await page.click("#replan"); await expect(page).toHaveURL(/#\/plan$/); expect(await form(page)).toMatchObject({ total: "1-5", dayHike: true }); await page.click('[data-tab="saved"]'); await page.waitForTimeout(2200); await expect(page).toHaveURL(/#\/saved$/);
+});
+
+test("the last card tapped opens, and a page change cancels it", async ({ page }) => {
+  await dayHikes(page); const want = (await ids(page))[1]!; let slow = true; await page.route(/\/trips\/[0-9a-f]+\/open$/, async (route) => { if (slow) { slow = false; await new Promise((r) => setTimeout(r, 1200)); } await route.continue(); });
+  const second = await cards(page).nth(1).locator(".card-open").innerText(); await cards(page).nth(0).locator(".card-open").click(); await page.locator(`[data-trip="${want}"]`).click(); await expect(page.locator("h1")).toHaveText(second.replace(/, [\d.]+ mi$/, "")); await page.waitForTimeout(1500); await expect(page.locator("h1")).toHaveText(second.replace(/, [\d.]+ mi$/, ""));
+  await page.click("#back-compare"); slow = true; await cards(page).nth(2).locator(".card-open").click(); await page.click(".pager >> text=Next page"); await page.waitForTimeout(1800); await expect(page).toHaveURL(/#\/explore\/2$/);
+});
+
+test("Back after a search made from page 2 leads to Search, and a saved card opens after its list has ended", async ({ page }) => {
+  await dayHikes(page); await cards(page).first().locator(".card-save").click(); await expect(cards(page).first().locator(".card-save")).toHaveClass(/\bon\b/, { timeout: 60_000 });
+  await page.route(/\/trips\/[0-9a-f]+\/open$/, (route) => route.fulfill({ status: 404, json: { error: "No such feed (it may have expired)." } })); await cards(page).first().locator(".card-open").click(); await expect(page.locator("#saved-line")).toBeVisible(); await page.goBack();
+  await page.click(".pager >> text=Next page"); await page.click("#to-search"); await chip(page, "miles", "mid").click(); await page.click("#show-trips"); await expect(page).toHaveURL(/#\/explore$/); await page.goBack(); await expect(page).toHaveURL(/#\/search$/);
+});
+
+test("what's typed in the planner counts even when the whole page was redrawn meanwhile", async ({ page }) => {
+  await page.goto("/#/plan"); await expect(starts(page)).not.toHaveCount(0); const total = page.locator('input[name="total"]'); await total.click(); await total.fill(""); await page.keyboard.type("21-25");
+  await page.evaluate(() => { const { store } = (window as unknown as Win).backcountry, s = store.get(); store.set({ form: { ...s.form, noRoads: true } }); });  // a change from elsewhere draws the form again
+  await expect(total).toHaveValue("21-25"); await expect(total).toBeFocused(); await page.keyboard.press("Tab"); expect(await form(page)).toMatchObject({ total: "21-25", noRoads: true });
+});

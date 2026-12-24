@@ -18,9 +18,9 @@ export interface FeedDeps {
   openTrip(id: string, tripId: string): Promise<Run>; get(): Feed | null; set(f: Feed): void; storage: Storage; wait(ms: number): Promise<void>;
 }
 
-export const LOST = "This list has ended. It was open too long, or you searched on another device.";
+export const LOST = "This list has ended. It was open too long, the server restarted, or you searched on another device.";
 export const UNREACHABLE = "Can't reach the server. Trying again.";
-const STORED = "backcountry.feed", ASK_MS = 2000, TROUBLE_MS = 5000, START_TRIES = 3;
+const STORED = "backcountry.feed", STARTING = "backcountry.feed.starting", ASK_MS = 2000, TROUBLE_MS = 5000, START_TRIES = 3;
 
 const status = (e: unknown) => (e instanceof ApiError ? e.status : -1);
 const words = (e: unknown) => (e as Error).message;
@@ -35,8 +35,9 @@ export function createFeed(d: FeedDeps) {
   let turn = 0;  // the latest search: an older one's answers change nothing
   let request: FeedRequest | null = null, watching = false, asking = false, ending: AbortController | null = null;
   const opening = new Map<string, Promise<Run>>();
-  // A phone gives up on a slow request that the server still answers later. That answer's list replaces the one asked for
-  // since, so after asking twice one lost list is started again without a tap. Only one: see the top of this file.
+  // A start nobody waits for any more (the phone gave up on it, they searched for something else, or closed the app) is still
+  // answered by the server, and its list then replaces the one asked for since. So after a start that overtook another, one
+  // lost list is started again without a tap. Only one: see the top of this file.
   let doubled = false;
 
   const patch = (p: Partial<Feed>) => {
@@ -52,17 +53,22 @@ export function createFeed(d: FeedDeps) {
       return x && typeof x.id === "string" && typeof x.key === "string" && Number.isInteger(x.page) && x.page > 0 && x.opened && typeof x.opened === "object" ? x : null;
     } catch { return null; }
   };
+  /** Whether a start is still unanswered: kept on the phone, so closing the app doesn't forget it. */
+  const mark = (on: boolean) => { try { if (on) d.storage.setItem(STARTING, "1"); else d.storage.removeItem(STARTING); } catch { /* storage may be unavailable */ } };
+  const under = () => { try { return d.storage.getItem(STARTING) !== null; } catch { return false; } };
   const take = (page: number, p: FeedPage) => patch({ phase: p.status === "failed" ? "failed" : "live", problem: p.status === "failed" ? p.message ?? "The search stopped." : null, pages: { ...d.get()!.pages, [page]: merge(d.get()!.pages[page], p) } });
 
   async function start(region: string, regionName: string, req: FeedRequest, again = false): Promise<void> {
-    const mine = ++turn;
+    const mine = ++turn, overtook = under();
+    mark(true);
     ending?.abort(); ending = new AbortController(); request = req;
     d.set({ id: null, key: filtersKey(region, req), region, regionName, page: 1, pages: {}, phase: "starting", problem: null, opened: {} });
     for (let tries = 1; ; tries++) {
       try {
         const p = await d.startFeed(region, req, ending.signal);
         if (mine !== turn) return;
-        doubled = tries > 1 && !again;
+        mark(false);
+        doubled = (tries > 1 || overtook) && !again;
         patch({ id: p.feed_id, regionName: p.region_name || regionName });
         take(1, p);
         void loop();
@@ -70,7 +76,7 @@ export function createFeed(d: FeedDeps) {
       } catch (e) {
         if (mine !== turn) return;
         // no answer at all: a big area can take longer to load than a phone will wait for one request
-        if (status(e) !== 0 || tries >= START_TRIES) return patch({ phase: "failed", problem: words(e) });
+        if (status(e) !== 0 || tries >= START_TRIES) { if (status(e) !== 0) mark(false); return patch({ phase: "failed", problem: words(e) }); }
         await d.wait(ASK_MS);
         if (mine !== turn) return;
       }
@@ -120,7 +126,7 @@ export function createFeed(d: FeedDeps) {
       if (!f) return;
       const read = f.pages[page] !== undefined;
       patch({ page });
-      if (f.phase === "lost" && read) return;  // what was found stays readable
+      if (read) return void loop();  // it goes on filling if it was, and stays readable after its list has ended
       await ask(true);
       void loop();
     },

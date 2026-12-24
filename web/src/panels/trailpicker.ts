@@ -55,6 +55,12 @@ export function bindTrailPicker(root: ParentNode, id: Id, choices: () => Choice[
     const hits = found(), exact = hits.find((c) => c.label.toLowerCase() === input.value.trim().toLowerCase()), one = exact ?? (hits.length === 1 ? hits[0] : undefined);
     if (one) add(one.value);
   });
+  // Leaving the box with a whole name in it picks it: nobody should have to know that a typed name doesn't count.
+  input.addEventListener("change", () => {
+    const q = input.value.trim().toLowerCase(), one = found().find((c) => c.label.toLowerCase() === q);
+    if (one) { input.value = ""; change([...chosenIn(box), one.value]); draw(); }
+  });
+  offers.addEventListener("mousedown", (e) => e.preventDefault());  // the box keeps the focus, so a tap on a name decides, not leaving the box
   box.addEventListener("click", (e) => {
     const at = (q: string) => (e.target as Element).closest<HTMLElement>(q), pick = at("[data-pick]"), drop = at("[data-unpick]");
     if (pick) add(pick.dataset.pick!);

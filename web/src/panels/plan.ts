@@ -4,7 +4,8 @@ import { feet, miles } from "../format";
 import type { Finish, Level, Trailhead, TripType } from "../types";
 import { esc, levelName } from "./common";
 import { parkLineHtml } from "./notices";
-import { bindTrailPicker, type Choice, trailChoices, trailPicker } from "./trailpicker";
+import { patchParts, setPart } from "./parts";
+import { bindTrailPicker, type Choice, setPicked, trailChoices, trailPicker } from "./trailpicker";
 import { areaName } from "../selectors";
 
 const TYPES: [TripType, string][] = [["any", "Any"], ["loop", "Loop"], ["lollipop", "Lollipop"], ["out_and_back", "Out and back"],
@@ -140,7 +141,7 @@ export function renderPlan(s: State): string {
   const kind = (k: string, on: boolean, name: string, sub: string) => `<button type="button" class="kind-button" data-kind="${k}" aria-pressed="${on}"><b>${name}</b>${sub}</button>`;
   return `<div id="planner">
 <h1>Plan from a trailhead</h1>
-<p class="where">Planning in <b>${esc(s.region ? areaName(s, s.region) : "no area yet")}</b></p><div class="row area-row"><button type="button" class="link" id="change-area">Change area</button><button type="button" class="link" id="plan-here">Plan in this map area</button></div>
+<div class="p-where">${where(s)}</div><div class="row area-row"><button type="button" class="link" id="change-area">Change area</button><button type="button" class="link" id="plan-here">Plan in this map area</button></div>
 ${parkLineHtml(s.parkNotices, s.parkNoticesOpen)}
 <section class="s-set"><h2>Start</h2><div id="th-box">${renderStarts(s)}</div>
 <p class="note">Or tap the map: a TH badge, a grey dot, or a trail within 650 ft of a junction.</p></section>
@@ -166,11 +167,26 @@ ${f.dayHike ? "" : `<section class="s-set"><h2>Each day</h2><div id="per-day">${
 ${f.dayHike ? "" : `<label><input type="checkbox" name="campsAtSites"${f.campsAtSites ? " checked" : ""}> Camp only at mapped campsites</label>`}
 ${trailPicker({ id: "mustVisit", label: "Trails and trailheads to include", chosen: f.mustVisit, show: shown(s) })}${trailPicker({ id: "avoid", label: "Trails and roads to avoid", chosen: f.avoid })}</details>
 ${s.me?.beta && (s.me.name || s.me.login) ? `<p class="note" id="signed-in">Signed in as ${esc(s.me.name || s.me.login || "")} (Tailscale)</p>` : ""}
-<div class="page-bar">${s.elevationPending ? `<p class="status">Adding elevation…</p>` : ""}${s.planNote ? `<p class="status" id="plan-ended">${esc(s.planNote.text)}</p>` : ""}
+<div class="page-bar p-bar">${bar(s)}</div></div>`;
+}
+
+const where = (s: State) => `<p class="where">Planning in <b>${esc(s.region ? areaName(s, s.region) : "no area yet")}</b></p>`;
+function bar(s: State): string {
+  return `${s.elevationPending ? `<p class="status">Adding elevation…</p>` : ""}${s.planNote ? `<p class="status" id="plan-ended">${esc(s.planNote.text)}</p>` : ""}
 <div class="status${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>
-${s.error && s.canRetryOpen ? `<button type="button" class="primary quiet" id="retry-open">Try again</button>` : ""}
+${s.canRetryOpen ? `<button type="button" class="primary quiet" id="retry-open">Try again</button>` : ""}
 <button class="primary" id="generate"${s.busy || s.areaBusy || s.elevationPending || s.offline ? " disabled" : ""}>${s.busy ? "Searching…" : "Find trips"}</button>
-${s.results || s.run?.partial ? `<button class="link" id="back-to-compare">Back to the last results</button>` : ""}</div></div>`;
+${s.results || s.run?.partial ? `<button class="link" id="back-to-compare">Back to the last results</button>` : ""}`;
+}
+
+/** What arrives while someone fills in the form: the area's starts, its name, and how things are going. The fields stay. */
+export function patchPlan(root: ParentNode, s: State): boolean {
+  const box = root.querySelector("#planner"), starts = box?.querySelector("#th-box");
+  if (!box || !starts) return false;
+  setPart(starts, renderStarts(s));
+  patchParts(box, [["p-where", where], ["p-bar", bar]], s);
+  setPicked(box, "mustVisit", s.form.mustVisit, shown(s));
+  return true;
 }
 
 /** Redraw only the one-way finishes (they arrive after the start or miles change), leaving the rest alone. */
@@ -269,11 +285,10 @@ export function bindPlan(root: HTMLElement, store: Store, actions: PlanActions):
   const refreshStarts = () => {
     const box = root.querySelector<HTMLElement>("#th-box");
     if (!box) return;
-    box.innerHTML = renderStarts({ ...store.get(), form: latest() });
-    bindField(box.querySelector<HTMLSelectElement>('select[name="trailhead"]'));
+    setPart(box, renderStarts({ ...store.get(), form: latest() }));
   };
   root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("[name]").forEach((el) => {
-    if (!perDay()?.contains(el)) bindField(el);
+    if (!perDay()?.contains(el) && !el.closest("#th-box")) bindField(el);
   });
   refresh();
   // The finishes box is redrawn in place when finishes arrive (patchFinishes), so its click is bound once, here.
@@ -285,7 +300,12 @@ export function bindPlan(root: HTMLElement, store: Store, actions: PlanActions):
   });
   root.querySelector("#change-area")?.addEventListener("click", () => actions.showSearch());
   root.querySelector("#plan-here")?.addEventListener("click", () => void actions.planHere());
-  root.querySelector("#generate")?.addEventListener("click", () => actions.generate());
-  root.querySelector("#retry-open")?.addEventListener("click", () => actions.retryOpen());
-  root.querySelector("#back-to-compare")?.addEventListener("click", () => actions.backToCompare());
+  root.querySelector("#th-box")?.addEventListener("change", (e) => {
+    const el = e.target as HTMLSelectElement;
+    if (el.name === "trailhead") edit({ ...latest(), trailhead: el.value });
+  });
+  root.querySelector(".p-bar")?.addEventListener("click", (e) => {
+    const at = (q: string) => (e.target as Element).closest(q);
+    if (at("#generate")) actions.generate(); else if (at("#retry-open")) actions.retryOpen(); else if (at("#back-to-compare")) actions.backToCompare();
+  });
 }
