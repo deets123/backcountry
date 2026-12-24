@@ -55,10 +55,11 @@ function advance(p: Progress, alongM: number, other: number | null): Progress {
   if (jump && !(jumpM !== undefined && Math.abs(alongM - jumpM) <= TURNED_BACK_M)) return { ...p, jumpM: alongM };
   const next: Progress = { ...was, atM: alongM };
 
-  // On trail the route walks out and back, going toward lower miles is the way back, not the other way round: the phone
-  // was locked when they turned. Whether they got to the far end stays unknown.
+  // On trail the route walks out and back, going toward lower miles means they're on its other pass, not going the other
+  // way round: heading home after turning with the phone locked, or out again after going back for something. How far
+  // they got stays unknown.
   next.pairM = twice && !jump ? Math.max(p.pairM ?? alongM, alongM) : undefined;
-  if (other !== null && other > alongM && next.pairM !== undefined && next.pairM - alongM > TURNED_BACK_M) {
+  if (other !== null && next.pairM !== undefined && next.pairM - alongM > TURNED_BACK_M) {
     return { anchorM: other, atM: other, turnM: other, furthestM: p.furthestM, sure: false, ...(p.guess ? { guess: true } : {}) };
   }
 
@@ -66,7 +67,7 @@ function advance(p: Progress, alongM: number, other: number | null): Progress {
   // which the lines above settle.
   const turn = p.turnM ?? from;
   if (jump) { next.turnM = alongM; next.reverse = false; next.leapM = alongM > from ? alongM : undefined; }
-  else if ((p.reverse ? alongM - turn : turn - alongM) > TURNED_BACK_M && !(!p.reverse && other !== null && other > alongM)) {
+  else if ((p.reverse ? alongM - turn : turn - alongM) > TURNED_BACK_M && (p.reverse || !twice)) {
     next.turnM = alongM; next.reverse = !p.reverse;
     if (next.reverse && p.leapM !== undefined) next.guess = true;
   } else next.turnM = p.reverse ? Math.min(turn, alongM) : Math.max(turn, alongM);

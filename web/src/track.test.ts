@@ -152,4 +152,11 @@ describe("the other way round", () => {
     expect(near(2.5).reverse).toBe(true);
     expect(near(1)).toMatchObject({ reverse: false }); expect(near(1).toEndM / MI).toBeCloseTo(1, 1);  // a mile from the car, and it says so
   });
+  it("going back for something on an out and back, then on again, is never the other way", () => {
+    const { seen, last } = walk(outAndBack(12, [6]), [...range(0, 3, 0.05), ...range(-2.95, -2.4, 0.05).map((m) => -m), ...range(2.45, 11.9, 0.05)]);
+    for (const { mile, t } of seen) expect(t.reverse, `mile ${mile}`).toBe(false);
+    const on2 = seen.slice(74).filter((x) => x.mile > 2.9);  // a quarter of a mile after heading out again
+    for (const { mile, t } of on2) expect(t.alongM / MI, `mile ${mile}`).toBeCloseTo(mile, 1);
+    expect(last.t.day).toBe(2);
+  });
 });
