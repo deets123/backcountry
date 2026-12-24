@@ -1573,3 +1573,104 @@ Only the web app changed.
 - Not tried on a real phone, the on-screen keyboard above all.
 - A card says nothing about days when no nights were given: day hikes and unplanned days are stored alike.
 - Conversations last until the app is closed.
+
+## Redesign piece 3 — Permit facts from the web (built 2026-12-24; awaiting your check)
+
+**Built.** `GET /api/regions/{id}/web-notices?month=` and `POST .../web-notices/refresh` with the contract's shapes
+(section 3): quoted, dated, linked sentences about an area's permits, closures, rules and fees, official pages first.
+`src/backcountry/search.py` (Tavily behind one small interface; key only in a header), `src/backcountry/web_notices.py`
+(the checks and the service), `api/web_notices_routes.py`. Cache `data/web_notices/<area>/<month>.json` (gitignored),
+24 hours. Plan: `docs/superpowers/plans/2026-12-24-web-notices.md`.
+
+**The main rule.** The model only points at sentences (page, exact quote, kind). Code keeps a quote only when it is on
+that page word for word (spacing aside), a whole sentence of at most 300 characters, makes sense alone (a list item must
+say "prohibited", "required" and so on itself; nothing that points at "the following"), isn't addressed to a model, its
+words fit its kind, and any "<Name> Trail" it names is on this area's own map. Address, title and date come from the
+search, never the model. Official = .gov or a state park agency on the list in `web_notices.py`; news = a short list of
+news sites; blogs, forums, trip reports and shops are dropped.
+
+**The trial first** (contract: "Try it before building it"). 8 areas with different managers: Dolly Sods, Pemigewasset,
+Shenandoah, Zion, Alpine Lakes (Forest Service, Park Service), Paria Canyon-Vermilion Cliffs (BLM), Baxter (state park),
+Cranberry (little-known wilderness). Every quote marked by hand: about this area? kind right? misleads alone?
+
+| Model | Seconds per area | Areas with something useful | Misleading or other-area quotes |
+|---|---|---|---|
+| qwen3:14b, first prompt | about 30 | 8 | 6 (items of "The following is prohibited:" lists) |
+| qwen3:14b, stricter check | about 30 | 8 | 0 |
+| gemma3:27b | about 45 | 8 | 0 |
+| qwen3:32b | about 70 | 8 | 0 |
+| gpt-oss:20b | 50 to 300 | 8 | 0 (after the stricter check) |
+
+Passed. Your call: qwen3:14b by default (the chat's own model, so no second model is loaded), the model a setting
+(`BACKCOUNTRY_NOTICES_LLM`, e.g. `ollama:qwen3:32b` for more detail).
+
+**The built version on the same 8 areas** (fresh searches, qwen3:14b, each area's map loaded where we have one):
+all 8 ready in 25–60 s each, 3–8 quotes each, none about another area. Examples: Zion "If you plan to complete all 16
+miles of the Virgin River Narrows in a single day, then you need to obtain a Wilderness permit…"; Paria "You must have a
+permit to visit Paria Canyon."; Baxter "To protect the alpine habitat, Katahdin and Traveler trails remain closed at the
+trailhead until further notice."; Pemigewasset "You do not need a permit to visit or backpack within WMNF Wilderness
+unless you are providing outfitter/guide services."
+
+Found on that run and fixed test-first: an official Dolly Sods alert page carries a 2008 order for Blue Bend Trail
+(elsewhere in the forest), so a quote naming a trail must now be on the area's own map (your choice; dropped when the
+map isn't loaded); the model copied list numbers ("4. Possessing…"), which now count as list items; wrong kinds (Zion's
+"A permit is an opportunity…" as a fee) are dropped when the quote's words don't fit the kind.
+
+**Searches used:** 48 of the 1,000 free this month (16 trial, 32 on the built version). Tavily's terms allow keeping and
+showing results; they grant use "solely for Customer's internal business purposes", which says nothing either way about a
+free app shared with friends.
+
+**My calls (rulings).** The official search adds fixed topic words ("permits closures fees rules") to the area, state and
+month: nothing about a person or trip. An official `http://` link moves to `https://` on the same address. Page text is
+split into model calls that fit the chat's 8,192-token window, so Ollama never reloads the model. A failed check is
+tried again after an hour. Areas without a state (hand-made regions) search with their name only.
+
+**Review.** A fresh reviewer found 1 Critical and 4 Important problems, plus Minors; all of these fixed test-first:
+- Critical: a quote could stop at a period inside a number or an abbreviation ("The fee is $7." from "$7.50"; "closed
+  Dec." from "Dec. 1 through Mar. 31"). A quote must now end where the page's sentence ends and start where one starts.
+- Only a list's first item counted as a list item; every item under a ":" heading, or under a heading line with no full
+  stop, now must say what it means itself (a fee, "may", "must", "prohibited"...).
+- A quote naming another wilderness or park ("The Otter Creek Wilderness is closed") is dropped; "Pemi Wilderness" and
+  "WMNF Wilderness" still count as Pemigewasset. "the Otter Creek trail" (lowercase) is checked like "Trail".
+- Months are this month up to a year ahead (each month is its own check, so an open range could spend the searches).
+- Model calls are shorter (9,000 characters of page text, 90 s at most), so a chat waits less behind a check.
+- Also fixed: one- and two-word trail names must match whole ("Bear Trail" isn't "Bear Rocks Trail"); a failed save no
+  longer stops the background worker; an unreadable count of searches pauses checks instead of starting again at 0.
+Re-checked on the trial's saved pages: of 96 quotes the three models kept, only 2 more are dropped, both with the wrong
+kind; all 6 misleading items from the first run are still dropped.
+
+**PR #24 review (Codex and a second Claude reviewer).** All 13 comments addressed, each with a test:
+- Trail names match whole ("Rocky Ridge Trail" is never "Ridge Trail"; only a leading verb like "Hike" may be left
+  out); plural "Trails", "A and B Trails" and "Trailhead" are checked too (trailhead names are on the area's map list).
+- Another area sharing one word is still another area ("Great Smoky Mountains" isn't "Great Basin").
+- Every item of a list counts, however spaced out or long; a list item must make a real statement ("is prohibited",
+  "must", "may not", "$6", "No permits will be issued"), not just contain a weak word ("not", "may").
+- A quote never ends at "5 p.m." or "Fri."; the page cap never cuts inside a sentence.
+- Quotes held back because the map wasn't loaded are shown once it loads, without a new search.
+- Pages fetched for a check the model couldn't finish are used again for a day, so a model that is off doesn't spend
+  the month's searches; one bad model answer keeps the others ("Some pages couldn't be read.").
+- The month just ended in UTC still counts on its last US evening; "2027-01\n" and other digits are refused.
+Second round (6 more findings), each with a test:
+- Every "rule" quote must make a statement of its own wherever it sits ("must", "is prohibited", "do not", "$6", or an
+  instruction such as "Leash dogs..."), so list layouts no longer matter: "Riding a bicycle." is dropped anywhere. A
+  restriction in a side clause doesn't count ("Camping in areas where fires are prohibited.").
+- A one-word name before a lowercase "trail" is checked ("Ridge trail is closed."), but not words that name no trail
+  ("Scheduled trail maintenance", "Wilderness trails").
+- Text in capitals is checked for places too; "the Blue Bend and the Red Creek Trails" checks both names.
+- An answer from reused pages carries the day they were fetched, and its day-long cache counts from then; a partly
+  read check never replaces a good answer.
+- Third round: an instruction inside a "prohibited" list isn't a statement ("It is prohibited to:\nCamp within 300
+  feet of the road." is dropped); a trail named in capitals is held for the map like any other.
+Re-checked on the trial's saved pages: of 96 good quotes only the 2 with the wrong kind are dropped, plus Baxter's
+"Katahdin and Traveler trails remain closed" held until its map loads; every misleading item from the first run is still
+dropped.
+
+**Known to be wrong or open.**
+- Areas whose map isn't loaded hold back any quote that names a trail until the map loads.
+- Forest-wide notices are dropped ("Permits are required in the White Mountain National Forest." for Pemigewasset): the
+  area data doesn't say which forest an area sits in.
+- Deferred minors: a rare race can run one check twice (2 extra searches); a hand-damaged cache file answers 500.
+- Creeks and roads aren't checked against the map (the area data holds trails, not every stream).
+- "Permits are required for ALL visitors." (Alpine Lakes) is true in season; read alone in December it can overstate.
+- While a check's model call runs (about 15 s now), a chat question waits for Ollama. With a different notices model
+  (BACKCOUNTRY_NOTICES_LLM), Ollama may also swap models.
