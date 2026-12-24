@@ -68,6 +68,23 @@ describe("saveTrip", () => {
     expect(rec.complete).toBe(false); expect(rec.tiles.saved).toBe(5);
     expect(rec.problems[0]).toBe(`Storage full: saved 5 of ${tiles.length} tiles; the trip is incomplete.`);
   });
+  it("reports no progress once cancelled, even from a tile that was being stored", async () => {
+    const { d } = deps();
+    const ctl = new AbortController();
+    const open = d.caches!.open.bind(d.caches);
+    let release = () => {}, stores = 0;
+    const held = new Promise<void>((r) => { release = r; });
+    d.caches!.open = async (name) => {
+      const cache = await open(name), put = cache.put.bind(cache);
+      cache.put = async (k, r) => { if (++stores === 2) await held; return put(k, r); };  // the second tile is slow to store
+      return cache;
+    };
+    const progress: SaveProgress[] = [];
+    await expect(saveTrip(run, 1, "x", (p) => { progress.push(p); if (p.done === 3) ctl.abort(); }, ctl.signal, d)).rejects.toMatchObject({ name: "AbortError" });
+    const n = progress.length;
+    release(); await new Promise((r) => setTimeout(r, 20));
+    expect(progress.length).toBe(n);  // the app would show "Saving map tiles" again, with nothing left to end it
+  });
   it("cancels cleanly: no record, no tile cache", async () => {
     const { d, stored } = deps();
     const ctl = new AbortController();
