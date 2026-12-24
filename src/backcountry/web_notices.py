@@ -81,10 +81,14 @@ SCHEMA = {"type": "object", "required": ["items"], "properties": {"items": {"typ
 # a list item under "The following are prohibited:" must itself say what it means: a real statement, not a weak word
 # ("areas not posted as closed", "sites that may be reserved" read as the opposite of the page)
 _SAYS_IT = re.compile(r"\b(is|are|be|remains?|also)\s+(strictly\s+)?(prohibited|required|not allowed|not permitted|"
-                      r"closed|banned|forbidden|illegal|limited|discouraged)\b|\bprohibit(s|ed)\b|\bmust\b|"
+                      r"closed|banned|forbidden|illegal|limited|discouraged|restricted)\b|\bprohibit(s|ed)\b|\bmust\b|"
                       r"\bmay not\b|\bcannot\b|\bcan't\b|\b(do|does|will)\s+not\b|\bdon't\b|\brequires?\b|"
                       r"\bnot (allowed|permitted)\b|^No\b|\$\d|\bfees? (is|are)\b|\bneeds? (a|an|to)\b|"
-                      r"\bmay camp\b|\bmay (hike|enter|park|stay)\b|\bno \w+ (will be |are )?(issued|allowed|permitted)\b", re.I)
+                      r"\bmay camp\b|\bmay (hike|enter|park|stay)\b|\b(no longer|not) (be )?(permitted|allowed)\b|\bno \w+ (will be |are )?(issued|allowed|permitted)\b", re.I)
+# an instruction is a statement on its own ("Leash dogs on all trails.")
+_IMPERATIVE = re.compile(r"^(Stay|Leash|Keep|Pack|Camp|Store|Carry|Obtain|Purchase|Bring|Practice|Never|Always|Park|"
+                         r"Register|Follow|Tell|Respect|Protect|Travel|Plan|Check in|Reserve|Apply|Pick up|Display|Hike)\b")
+_SIDE_CLAUSE = re.compile(r"\b(where|that|which|who|whose|when|while|if|unless|because)\b", re.I)
 # a sentence never ends or starts at one of these ("closed Dec. 1", "Mt. Washington")
 _ABBREV = {"jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "mt", "st", "no", "rd",
            "hwy", "ave", "approx", "dr", "jr", "sr", "vs", "etc", "ft", "mi", "u.s", "e.g", "i.e", "a.m", "p.m",
@@ -109,8 +113,15 @@ _FITS = {"fee": re.compile(r"\$|\b(fees?|cost\w*|price\w*|charge\w*|pay\w*|free|
                               r"register\w*|registration)\b", re.I)}
 # "<Name> Trail": the name must be on this area's own map (an official page can carry another place's notice)
 _NAME = r"[A-Z0-9][\w'’.&-]*(?:[ \t]+[A-Z0-9][\w'’.&-]*){0,5}"
-_TRAIL = re.compile(rf"({_NAME}(?:\s*,\s*(?:(?:and|or)\s+)?{_NAME}|\s+(?:and|or|&)\s+{_NAME}){{0,6}})\s+([Tt])rail(s|heads?)?\b")
-_SPLIT = re.compile(r"\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|&)\s+")
+_SEP = r"(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|&)\s+)(?:the\s+)?"
+_TRAIL = re.compile(rf"({_NAME}(?:{_SEP}{_NAME}){{0,6}})\s+([Tt])rail(s|heads?)?\b(?:\s+([a-z]+))?")
+_SPLIT = re.compile(_SEP)
+# a lone word before a lowercase "trail(s)" that names no trail ("Wilderness trails", "All trails")
+_GENERIC = {"all", "some", "these", "those", "other", "many", "most", "main", "official", "existing", "popular",
+            "maintained", "marked", "designated", "system", "backcountry", "hiking", "foot", "horse", "park", "forest"}
+# "trail" used to describe something else: "trail maintenance", "trail conditions"
+_TRAIL_AS_WORD = {"maintenance", "work", "crew", "crews", "conditions", "closures", "closure", "system", "use", "users",
+                  "map", "maps", "etiquette", "signs", "network", "construction", "repair", "repairs", "damage"}
 _LEADING_MARK = re.compile(r"^(\d{1,2}\\?\.|\(?[a-z]\)|[•*\-–])\s+")
 
 
@@ -222,10 +233,16 @@ def named_trails(quote: str) -> list[list[str]]:
     Creek trail"), each as the capitalised words of its name."""
     out = []
     for m in _TRAIL.finditer(quote):
+        lower = m.group(2) == "t"
         for part in _SPLIT.split(m.group(1)):
             words = _words(part)
-            if words and (m.group(2) == "T" or len(words) >= 2):  # "Scheduled trail maintenance" names no trail
-                out.append(words)
+            if not words:
+                continue
+            generic = words[0].lower() in _DESIGNATION | _GENERIC
+            if lower and len(words) == 1 and (re.search(r"(ing|ed)$", words[0].lower()) or generic
+                                              or m.group(4) in _TRAIL_AS_WORD):
+                continue  # "Scheduled trail maintenance", "Shortcutting trail switchbacks" name no trail
+            out.append(words)
     return out
 
 
@@ -268,7 +285,7 @@ def _same_place(words: list[str], area: str) -> bool:
     """A protected area a quote names is this one when its name is this area's name, or a run of its words, each word
     whole or shortened ("Pemi" for Pemigewasset); a forest's initials ("WMNF Wilderness") are the forest it sits in.
     "Great Smoky Mountains" is never "Great Basin"."""
-    if not words or any(w.isupper() and len(w) >= 3 for w in words):
+    if not words or any(w.isupper() and 2 <= len(w) <= 5 for w in words):
         return True
     said = _id_words(" ".join(words))
     mine = _id_words(area.split(",")[0])
@@ -281,6 +298,23 @@ def _same_place(words: list[str], area: str) -> bool:
 
 
 _SKIP = object()  # check() without the map test (the service holds such quotes until the map loads)
+
+
+def says_it(quote: str) -> bool:
+    """The quote makes a real statement of its own: "Pets must be...", "X is prohibited", "No camping...", "$6",
+    "Leash dogs...". A restriction in a side clause of a fragment doesn't count: "Camping in areas where fires are
+    prohibited." says nothing about camping."""
+    if _IMPERATIVE.match(quote):
+        return True
+    m = _SAYS_IT.search(quote)
+    if not m:
+        return False
+    first = quote.split(" ", 1)[0]
+    if first.lower().endswith("ing") and first != "No":  # "Camping ...": the statement must be the sentence's own
+        side = _SIDE_CLAUSE.search(quote)
+        if side and side.start() < m.start():
+            return False
+    return True
 
 
 def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None = None) -> tuple[dict | None, str]:
@@ -345,14 +379,18 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
             in_list = first and not line.strip()
             break
         first = False
-    if in_list and not _SAYS_IT.search(quote):
+    if in_list and not says_it(quote):
         return None, "list item that doesn't say it on its own"
-    on_map = True if trails is _SKIP else trails_ok(quote, trails)
+    if kind == "rule" and not says_it(quote):  # "Riding a bicycle." is a fragment anywhere, list or not
+        return None, "a rule that doesn't say it on its own"
+    letters = [c for c in quote if c.isalpha()]
+    places = quote.title() if letters and sum(c.isupper() for c in letters) > 0.8 * len(letters) else quote  # CAPITALS
+    on_map = True if trails is _SKIP else trails_ok(places, trails)
     if on_map is None:
         return None, "names a trail this area's map can't confirm"
     if on_map is False:
         return None, "names a trail that isn't in this area"
-    if area and any(not _same_place(_words(m.group(1)), area) for m in _PLACE.finditer(quote)):
+    if area and any(not _same_place(_words(m.group(1)), area) for m in _PLACE.finditer(places)):
         return None, "names another wilderness or park"
     return {"kind": kind, "quote": quote, "title": page["title"], "site": page["site"], "url": page["url"],
             "source": page["source"], "page_date": page["page_date"]}, "kept"
@@ -553,7 +591,7 @@ class WebNotices:
         doc = self._load(cache) or {}
         now = self.clock()
         try:
-            items, held, message = self._find(region_id, name, state, month, doc)
+            items, held, message, fetched_ts = self._find(region_id, name, state, month, doc)
         except _Stop as e:
             kept = {"pages": e.pages, "pages_ts": e.pages_ts} if e.pages else {}  # used again on the next try
             self._store(cache, {k: v for k, v in doc.items() if k not in ("pages", "pages_ts")}
@@ -565,14 +603,15 @@ class WebNotices:
                                                                 "answer is kept."})
             return
         self._store(cache, {"tried_ts": now, "error": None,
-                            "good": {"checked_at": _iso(now), "items": items, "held": held, "message": message}})
+                            "good": {"checked_at": _iso(fetched_ts), "items": items, "held": held,
+                                     "message": message}})  # the day the pages were fetched, not a later retry
 
     def _find(self, region_id: str, name: str, state: str | None, month: str, doc: dict):
         """(items, quotes held until the map loads, a message or None). Pages fetched for a check the model couldn't
         finish are used again for a day, so a model that is off doesn't spend the month's searches."""
         now = self.clock()
         if doc.get("pages") and now - float(doc.get("pages_ts", 0)) < CACHE_S:
-            return self._read(region_id, name, state, month, doc["pages"], float(doc["pages_ts"]))
+            return self._read(region_id, name, state, month, doc["pages"], float(doc["pages_ts"]), bool(doc.get("good")))
         with self._lock:
             credits = self._credits()
             if credits is None:
@@ -586,9 +625,9 @@ class WebNotices:
             ps = pages(self.search.search(official_q, official=True), self.search.search(news_q, official=False))
         except SearchError as e:
             raise _Stop(f"{e} The last answer is kept.") from None
-        return self._read(region_id, name, state, month, ps, now)
+        return self._read(region_id, name, state, month, ps, now, bool(doc.get("good")))
 
-    def _read(self, region_id, name, state, month, ps: list[dict], fetched_ts: float):
+    def _read(self, region_id, name, state, month, ps: list[dict], fetched_ts: float, had_good: bool = False):
         where = ", ".join(x for x in (name, state) if x)
         kept: list[dict] = []
         held: list[dict] = []
@@ -616,7 +655,9 @@ class WebNotices:
                 (held if trails is None and named_trails(ok["quote"]) else kept).append(ok)
         if failed and not answered:
             raise _Stop("The local model's answer couldn't be used. The last answer is kept.", ps, fetched_ts)
-        return ordered(kept), held, ("Some pages couldn't be read." if failed else None)
+        if failed and had_good:  # a partly read page set never replaces a good answer
+            raise _Stop("Some pages couldn't be read. The last answer is kept.", ps, fetched_ts)
+        return ordered(kept), held, ("Some pages couldn't be read." if failed else None), fetched_ts
 
 
 class _Stop(Exception):

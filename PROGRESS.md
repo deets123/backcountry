@@ -1602,8 +1602,17 @@ kind; all 6 misleading items from the first run are still dropped.
 - Pages fetched for a check the model couldn't finish are used again for a day, so a model that is off doesn't spend
   the month's searches; one bad model answer keeps the others ("Some pages couldn't be read.").
 - The month just ended in UTC still counts on its last US evening; "2027-01\n" and other digits are refused.
-Re-checked on the trial's saved pages: of 96 good quotes only the 2 with the wrong kind are dropped; every misleading
-item from the first run is still dropped.
+Second round (6 more findings), each with a test:
+- Every "rule" quote must make a statement of its own wherever it sits ("must", "is prohibited", "do not", "$6", or an
+  instruction such as "Leash dogs..."), so list layouts no longer matter: "Riding a bicycle." is dropped anywhere. A
+  restriction in a side clause doesn't count ("Camping in areas where fires are prohibited.").
+- A one-word name before a lowercase "trail" is checked ("Ridge trail is closed."), but not words that name no trail
+  ("Scheduled trail maintenance", "Wilderness trails").
+- Text in capitals is checked for places too; "the Blue Bend and the Red Creek Trails" checks both names.
+- An answer from reused pages carries the day they were fetched; a partly read check never replaces a good answer.
+Re-checked on the trial's saved pages: of 96 good quotes only the 2 with the wrong kind are dropped, plus Baxter's
+"Katahdin and Traveler trails remain closed" held until its map loads; every misleading item from the first run is still
+dropped.
 
 **Known to be wrong or open.**
 - Areas whose map isn't loaded hold back any quote that names a trail until the map loads.

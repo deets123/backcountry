@@ -126,7 +126,7 @@ def test_month_defaults_to_this_month_and_is_checked(settings):
 
 
 def test_at_most_8_items_official_first_then_newest(settings):
-    lines = [f"Rule number {i} applies in the Wilderness." for i in range(12)]
+    lines = [f"Rule number {i} must be followed in the Wilderness." for i in range(12)]
     official = [{"url": FS, "title": "Rules", "raw_content": " ".join(lines), "published_date": None}]
     news = [{"url": "https://apnews.com/a", "title": "Old", "raw_content": "The road closed in 2020.",
              "published_date": "2020-05-01T00:00:00Z"},
@@ -430,7 +430,7 @@ def test_every_item_of_a_list_is_a_list_item_not_only_the_first():
 def test_a_quote_naming_another_wilderness_or_park_is_dropped():
     text = ("The Otter Creek Wilderness is closed due to flooding. The Otter Creek trail is closed. "
             "All overnight visitors in the Pemi Wilderness must use canisters. "
-            "You do not need a permit within WMNF Wilderness. Dolly Sods Wilderness is open.")
+            "You do not need a permit within WMNF Wilderness. Dolly Sods Wilderness is closed at night.")
     ps = pages([{"url": FS, "title": "t", "raw_content": text}], [])
 
     def kept(quote, area, kind="closure"):
@@ -438,7 +438,7 @@ def test_a_quote_naming_another_wilderness_or_park_is_dropped():
 
     assert not kept("The Otter Creek Wilderness is closed due to flooding.", "Dolly Sods Wilderness, WV")
     assert not kept("The Otter Creek trail is closed.", "Dolly Sods Wilderness, WV")  # lowercase trail too
-    assert kept("Dolly Sods Wilderness is open.", "Dolly Sods Wilderness, WV", "rule")
+    assert kept("Dolly Sods Wilderness is closed at night.", "Dolly Sods Wilderness, WV", "closure")
     assert kept("All overnight visitors in the Pemi Wilderness must use canisters.", "Pemigewasset Wilderness", "rule")
     assert kept("You do not need a permit within WMNF Wilderness.", "Pemigewasset Wilderness", "permit")
 
@@ -638,3 +638,89 @@ def test_odd_spellings_of_a_month_are_refused(settings, bad):
 def test_no_permits_issued_says_it_on_its_own(quote):
     """Found re-checking the real Zion page: a closure under a heading was dropped."""
     assert _one(f"Angels Landing\n{quote}\n", quote, "closure")[0] is not None
+
+
+# --- PR 24 second round -------------------------------------------------------------------------------------
+
+
+def test_a_one_word_name_before_lowercase_trail_is_checked():
+    """Codex: "Ridge trail is closed." skipped the map check because of the lowercase t."""
+    text = "Ridge trail is closed. Scheduled trail maintenance is planned. Shortcutting trail switchbacks is prohibited."
+    assert _one(text, "Ridge trail is closed.", "closure", {"red creek trail"})[0] is None
+    assert _one(text, "Ridge trail is closed.", "closure", None)[0] is None
+    assert _one(text, "Shortcutting trail switchbacks is prohibited.", "rule", {"red creek trail"})[0] is not None
+
+
+def test_a_restriction_in_a_side_clause_isnt_the_sentences_own():
+    """Codex: "Camping in areas where fires are prohibited." describes the fires, not the camping."""
+    text = "The following are prohibited:\nCamping in areas where fires are prohibited.\n"
+    assert _one(text, "Camping in areas where fires are prohibited.")[0] is None
+    other = "Caching or leaving equipment for more than 48 hours is prohibited."
+    assert _one(other, other)[0] is not None
+
+
+@pytest.mark.parametrize("text", [
+    "The following are prohibited:\nCamping near roads;\nBuilding or using a campfire.\nRiding a bicycle.\n",
+    "The following are prohibited:\nCamping within 300 feet of\nForest Road 19.\nRiding a bicycle.\n",
+    "Prohibited Acts\nCamping near roads.\nRiding a bicycle.\n",
+    "Riding a bicycle.",
+])
+def test_a_rule_must_make_a_statement_wherever_it_sits(text):
+    assert _one(text, "Riding a bicycle.")[0] is None
+
+
+@pytest.mark.parametrize("quote", ["Pets must be under your control at all times.",
+                                   "Motor vehicles are restricted to roads and parking areas.",
+                                   "Leash dogs on all trails off I-90 and Highway 2 west of Steven's Pass.",
+                                   "Stay out of areas closed for restoration.",
+                                   "Practice Leave No Trace outdoor ethics: do not build a camp within 200 feet of roads."])
+def test_real_rules_still_pass(quote):
+    assert _one(quote, quote)[0] is not None
+
+
+def test_text_in_capitals_is_checked_for_places_too():
+    assert _one("BLUE BEND TRAIL IS CLOSED.", "BLUE BEND TRAIL IS CLOSED.", "closure", {"red creek trail"})[0] is None
+    assert _one("OTTER CREEK WILDERNESS IS CLOSED.", "OTTER CREEK WILDERNESS IS CLOSED.", "closure", set(),
+                "Dolly Sods Wilderness, WV")[0] is None
+    q = "The Blue Bend and the Red Creek Trails are closed."
+    assert _one(q, q, "closure", {"red creek trail"})[0] is None  # the second "the" hid Blue Bend
+
+
+def test_reused_pages_keep_the_date_they_were_fetched(settings):
+    clock = Clock()
+    c, svc, _ = make(settings, clock=clock, answers=[ModelUnavailable("off"), good_answer()])
+    get(c)
+    fetched = clock.t
+    clock.t += 3601
+    body = get(c)
+    from backcountry.web_notices import _iso
+
+    assert body["status"] == "ready" and body["checked_at"] == _iso(fetched)
+
+
+def test_a_mostly_failed_check_doesnt_replace_a_good_answer(settings):
+    from backcountry.chat.models import ModelBadOutput
+
+    big = PAGE + " " + "Filler text goes here. " * 450
+    official = [{"url": FS, "title": "a", "raw_content": big, "published_date": None},
+                {"url": "https://www.nps.gov/x", "title": "b", "raw_content": "Dogs must be leashed. " * 300,
+                 "published_date": None}]
+    clock = Clock()
+    full = {"items": [{"page": 1, "kind": "rule", "quote": "Groups over 10 persons are prohibited in the Wilderness."}]}
+    dogs = {"items": [{"page": 2, "kind": "rule", "quote": "Dogs must be leashed."}]}
+    c, _, _ = make(settings, search=FakeSearch(official, []), clock=clock,
+                   answers=[full, dogs, {"items": []}, ModelBadOutput("junk")])
+    first = get(c)
+    assert len(first["items"]) == 2
+    clock.t += 24 * 3600 + 1
+    later = get(c)
+    assert later["items"] == first["items"] and later["status"] == "failed" and later["message"]
+
+
+@pytest.mark.parametrize("quote", ["Mountain bikes and mechanical devices such as carts are not allowed on Wilderness "
+                                   "trails.",
+                                   "Effective May 1st 2026, alternative methods for storing food will no longer be "
+                                   "permitted as they have proven to be less effective than canisters."])
+def test_real_rules_found_on_the_trial_pages_pass(quote):
+    """Found re-checking the trial's saved pages after the second round."""
+    assert _one(quote, quote, "rule", {"red creek trail"})[0] is not None
