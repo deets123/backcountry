@@ -22,8 +22,14 @@ export function finishName(c: Candidate): string | null {
   return placeName(c.waypoints.find((w) => w.kind === "end")?.desc);
 }
 
+/** The server names a trip without named trails by its start's whole description ("Loop from Lot | Trail @ Road"): only
+ * the start's own name is kept, with the miles added when two trips share a name. */
+export function tidyName(name: string): string {
+  return /^(Loop|Lollipop|Out and back|One way) from /.test(name) ? name.replace(/ \| .*?(, \d+(?:\.\d+)? mi)?$/, "$1").replaceAll(" @ ", " at ") : name;
+}
+
 export function tripName(run: Run, c: Candidate): string {
-  if (c.name) return c.name;
+  if (c.name) return tidyName(c.name);
   const shape = kindName(c.kind);
   const destination = run.search.destination?.name;
   if (destination) return `${destination} ${shape}`;
