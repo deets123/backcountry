@@ -45,6 +45,8 @@ export interface Nav {
   start(): Promise<void>;
   /** The page's own Back: the phone's history when the last page was ours, else `fallback`. */
   back(fallback: () => void): void;
+  /** Runs a change of page that takes the place of the page shown, instead of adding one to go back to. */
+  replace(change: () => void): void;
   stop(): void;
 }
 
@@ -52,7 +54,7 @@ interface Entry { depth: number; scroll: number }
 
 export function createNav(win: Window, store: Store, open: (r: Route) => Promise<void>, scroller: { scrollTop: number }): Nav {
   const history = win.history;
-  let started = false, opening = false, next: { route: Route | null; scroll: number } | null = null;
+  let started = false, opening = false, replacing = false, next: { route: Route | null; scroll: number } | null = null;
   let depth = 0, shown: Route = routeOf(store.get());
   const entryOf = (state: unknown): Entry | null =>
     state && typeof state === "object" && typeof (state as Entry).depth === "number" ? (state as Entry) : null;
@@ -79,7 +81,7 @@ export function createNav(win: Window, store: Store, open: (r: Route) => Promise
     if (!started || opening) return;
     const route = routeOf(s), hash = hashOf(route);
     if (hash === hashOf(shown)) return;
-    if (route.page === shown.page) write("replaceState", hash);  // the same page showing a newer run
+    if (replacing || route.page === shown.page) write("replaceState", hash);  // replaced, or the same page showing a newer run
     else {
       write("replaceState", hashOf(shown), scroller.scrollTop);  // where this page was, for coming back
       depth += 1;
@@ -104,6 +106,7 @@ export function createNav(win: Window, store: Store, open: (r: Route) => Promise
       started = true;
     },
     back(fallback) { if (depth > 0) history.back(); else fallback(); },
+    replace(change) { replacing = true; try { change(); } finally { replacing = false; } },
     stop() { unsubscribe(); win.removeEventListener("popstate", onPop); },
   };
 }
@@ -118,6 +121,8 @@ export interface OpenDeps {
   openFriendTrip(owner: string, tripId: string): Promise<void>;
   showExplore(): void; showResults(): void; showSaved(): Promise<void>; showFriends(): Promise<void>;
   inBeta(): Promise<boolean>;
+  /** Asks for the open trip's park notices again: the asking stops when the trip is left. */
+  refreshNotices(): void;
 }
 
 /** Shows the page an address names. A trip comes from this phone's saved copy first (it works offline), then from
@@ -139,7 +144,11 @@ export async function openRoute(r: Route, d: OpenDeps): Promise<void> {
     return;
   }
   const s = store.get(), id = `${r.runId}-${r.n}`, saved = s.saved.some((t) => t.id === id);
-  if (s.run?.run_id === r.runId && s.selected === r.n && s.run.candidates[r.n - 1] && (s.savedId === id) === saved) { store.set({ view: r.page }); return; }
+  if (s.run?.run_id === r.runId && s.selected === r.n && s.run.candidates[r.n - 1] && (s.savedId === id) === saved) {
+    store.set({ view: r.page });
+    if (!onTrip(s.view) && s.run.search.notices_pending) d.refreshNotices();
+    return;
+  }
   if (saved) await d.openSaved(id);
   else {
     let run = s.run?.run_id === r.runId ? s.run : d.results();

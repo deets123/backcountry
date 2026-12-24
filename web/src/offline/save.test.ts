@@ -24,8 +24,9 @@ function deps(opts: { failUrl?: string; quotaAfter?: number } = {}) {
       return { put: async (k: string, r: Response) => {
         if (++puts > (opts.quotaAfter ?? Infinity)) throw new DOMException("full", "QuotaExceededError");
         m.set(k, r);
-      } } as unknown as Cache;
+      }, match: async (k: string) => m.get(k)?.clone() } as unknown as Cache;
     },
+    has: async (name: string) => stored.has(name),
     delete: async (name: string) => stored.delete(name),
   } as unknown as CacheStorage;
   const d: SaveDeps = {
@@ -110,5 +111,22 @@ describe("saving again", () => {
     const second = await saveTrip(run, 1, "x", () => {}, new AbortController().signal, { ...d, now: () => new Date("2026-10-15T12:00:00Z") });
     expect(second.tiles.cache).not.toBe(first.tiles.cache);
     expect([...stored.keys()]).toEqual([second.tiles.cache]);
+  });
+  it("a re-save that loses the signal keeps the tiles, GPX files and trail lines it already had", async () => {
+    const { d, stored } = deps();
+    const first = await saveTrip(run, 1, "x", () => {}, new AbortController().signal, d);
+    const down = { ...d, now: () => new Date("2026-10-15T12:00:00Z"), fetch: async () => { throw new TypeError("Failed to fetch"); }, trails: async () => { throw new Error("offline"); } };
+    const second = await saveTrip(run, 1, "x", () => {}, new AbortController().signal, down);
+    expect(stored.get(second.tiles.cache)!.size).toBe(tiles.length);
+    expect(second.gpx).toEqual(first.gpx); expect(second.trails).toEqual(first.trails);
+    expect(second.complete).toBe(true);
+  });
+  it("a re-save still says which maps it couldn't get", async () => {
+    const { d, stored } = deps();
+    const first = await saveTrip(run, 1, "x", () => {}, new AbortController().signal, d);
+    for (const t of tiles) if (t.basemap === "satellite") stored.get(first.tiles.cache)!.delete(t.url);  // saved before aerial was
+    const later = { ...d, now: () => new Date("2026-10-15T12:00:00Z"), fetch: async () => { throw new TypeError("Failed to fetch"); } };
+    const second = await saveTrip(run, 1, "x", () => {}, new AbortController().signal, later);
+    expect(second.complete).toBe(false); expect(second.tiles.saved).toBe(tiles.filter((t) => t.basemap === "topo").length);
   });
 });

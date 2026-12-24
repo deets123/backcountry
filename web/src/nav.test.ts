@@ -73,6 +73,13 @@ describe("the back button", () => {
     nav.back(fallback);
     expect(fallback).toHaveBeenCalled(); expect(spy).not.toHaveBeenCalled(); spy.mockRestore();
   });
+  it("a replaced page takes the place of the one shown, so Back doesn't return to it", async () => {
+    store.set({ view: "before" }); store.set({ view: "saved" });
+    const n = history.length;
+    nav.replace(() => store.set({ view: "trip" }));
+    expect(history.length).toBe(n); expect(location.hash).toBe("#/trip/r1/1");
+    history.back(); await settle(); expect(store.get().view).toBe("before");
+  });
   it("an address that can't be opened ends on what is shown instead", async () => {
     stop(); history.replaceState(null, "", "#/nope");
     nav = createNav(window, store, async () => {}, scroller); stop = nav.stop;
@@ -88,7 +95,7 @@ describe("opening an address", () => {
     const deps = { store, results: () => null as typeof run | null, getRun: vi.fn(async () => run), openSaved: vi.fn(async () => { store.set({ view: "trip" }); }),
       openRun: vi.fn(() => { store.set({ view: "trip" }); }), openFriendTrip: vi.fn(async () => {}),
       showExplore: vi.fn(() => { store.set({ view: "plan" }); }), showSaved: vi.fn(async () => { store.set({ view: "saved" }); }), showFriends: vi.fn(async () => { store.set({ view: "friends" }); }),
-      showResults: vi.fn(() => { store.set({ view: "compare" }); }), inBeta: async () => true };
+      showResults: vi.fn(() => { store.set({ view: "compare" }); }), inBeta: async () => true, refreshNotices: vi.fn() };
     return { store, deps };
   };
   const at = (page: "trip" | "before"): Route => ({ page, runId: "r1", n: 1 } as Route);
@@ -101,6 +108,16 @@ describe("opening an address", () => {
     const { store, deps } = setup({ run, selected: 1, view: "before", day: 2, savedId: "r1-1", saved: [{ id: "r1-1" } as never] });
     await openRoute(at("trip"), deps);
     expect(store.get()).toMatchObject({ view: "trip", day: 2 }); expect(deps.openSaved).not.toHaveBeenCalled();
+  });
+  it("asks for the park notices again when coming back to a trip that was still waiting for them", async () => {
+    const waiting = { ...run, search: { ...run.search, notices_pending: true } };
+    const back = setup({ run: waiting, selected: 1, view: "plan", day: 2 });
+    await openRoute(at("trip"), back.deps);
+    expect(back.store.get()).toMatchObject({ view: "trip", day: 2 }); expect(back.deps.refreshNotices).toHaveBeenCalledTimes(1);
+    const within = setup({ run: waiting, selected: 1, view: "before" });  // still asking
+    await openRoute(at("trip"), within.deps); expect(within.deps.refreshNotices).not.toHaveBeenCalled();
+    const known = setup({ run, selected: 1, view: "plan" });
+    await openRoute(at("trip"), known.deps); expect(known.deps.refreshNotices).not.toHaveBeenCalled();
   });
   it("uses the last results before asking the server, then the server", async () => {
     const a = setup(); a.deps.results = () => run;

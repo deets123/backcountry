@@ -79,6 +79,11 @@ describe("stops", () => {
   it("say so when the data lists nothing on a day", () => {
     expect(text(dom(daysHtml(trip(18, [6, 12]), 2, opts)))).toContain("No campsites or water in the data within 492 ft of this day's route.");
   });
+  it("don't say there's nothing when it's listed at the camp on the next day", () => {
+    const spring = { ...feature("spring", 6), lon: -79.4, lat: 39 + (6 * MI) / 111195.08 };
+    const t = text(dom(daysHtml(trip(12, [6], { features: [spring] }), 1, opts)));
+    expect(t).not.toContain("No campsites or water"); expect(t).toContain("listed with the day before or after");
+  });
 });
 
 describe("the plan's own notes", () => {

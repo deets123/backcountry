@@ -76,3 +76,19 @@ describe("the chat log", () => {
     expect(html).not.toContain('data-run="0"');
   });
 });
+
+describe("a half-typed message", () => {
+  const panel = (html: string) => { const el = document.createElement("div"); el.innerHTML = html; return el; };
+  const box = (el: HTMLElement) => el.querySelector<HTMLInputElement>("#chat-input")!;
+  const actions = { sendChat: () => {}, runProposal: () => {}, dismissProposal: () => {} };
+  it("survives a redraw, stays with its own trip, and is cleared once sent", () => {
+    const s = { ...INITIAL, run: { ...run, run_id: "draft-1" } as Run }, other = { ...s, run: { ...run, run_id: "draft-2" } as Run };
+    const first = panel(renderChat(s)); bindChat(first, actions);
+    box(first).value = 'make "day 2" shorter'; box(first).dispatchEvent(new Event("input"));
+    expect(box(panel(renderChat(other))).value).toBe("");
+    const again = panel(renderChat(s)); bindChat(again, actions);
+    expect(box(again).value).toBe('make "day 2" shorter');
+    again.querySelector<HTMLElement>("#chat-send")!.click();
+    expect(box(panel(renderChat(s))).value).toBe("");
+  });
+});

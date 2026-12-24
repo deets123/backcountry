@@ -58,7 +58,9 @@ function saveHtml(s: State, c: Candidate, saved: SavedTrip | null): string {
     }
     return `<p class="note">Another trip is being saved (${s.saving.done} / ${s.saving.total}); save this one when it's done.</p>`;
   }
-  const again = saved !== null && (!saved.complete || s.tilesMissing);
+  // saved before the redesign: it has no aerial imagery, which is what the map shows now
+  const noAerial = saved !== null && !(saved.tiles.basemaps ?? ["topo"]).includes("satellite");
+  const again = saved !== null && (!saved.complete || s.tilesMissing || noAerial);
   const box = tripBox(c);
   if ((saved && !again) || s.offline || !box) return "";
   const est = estimate(tileList(box));

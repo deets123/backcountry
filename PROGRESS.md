@@ -1329,6 +1329,15 @@ retired layer for the command line's HTML preview maps.
   then fixed: ids with `_` had no address (about 1 trip in 6), a reload on Explore switched area, finished results could be
   unreachable, Back waited for the newer-data check, and picking a day while scrolled down hid its top. A sixth: Before you go said the
   sources were checked when they weren't.
+- The review on PR 19 found 13 more, each reproduced with a failing test, then fixed. The one about facts: on a day that walks the same
+  trail back, the page could say there were no campsites or water when there were (the data gives a feature one mile, on the first
+  pass). Each day now lists what its own line passes. The rest: park notices stopped being asked for after leaving a trip; Before you go
+  opened by its address had no way out; an older trip's results replaced the newest; Explore stayed empty after a failed area search
+  or an offline start; older saved trips had no "Save again"; a saved trip lost its trail lines to the planning area's; resizing
+  the panel undid the user's map position; a phone held sideways left no room to fit a trip; GPX and Chat landed under the day buttons;
+  the picked day's button scrolled away; a half-typed chat message was lost.
+- Found while fixing those: an area whose trails came before its elevation stayed on "Adding elevation…" (on `main` too), and saving
+  again with a bad signal replaced a complete copy with an incomplete one. Now what can't be fetched is kept from the old copy.
 
 **Interim, on purpose**
 - No Stats tab (milestone 5) and no Start hike (milestone 2): "Show my location" and "Camp here" are still on the trip page.
@@ -1337,9 +1346,7 @@ retired layer for the command line's HTML preview maps.
 **Known gaps**
 - Not checked on a real phone yet.
 - A reload on the results page lands on Explore: its address doesn't say which search it was.
-- From the independent review, not fixed yet: a trip saved before this branch opens offline on aerial, which it doesn't have (a
-  note says to switch to Topo), and it isn't offered "Save again"; reloading a trip from another area can draw the planning
-  area's trail lines instead of the trip's (the route itself is right); the tab buttons lose keyboard focus when the page redraws.
-- Trips saved before this need saving again to get aerial imagery offline; until then they have Topo.
+- The tab buttons lose keyboard focus when the page redraws.
+- Trips saved before this need saving again to get aerial imagery offline ("Save again" is offered); until then they have Topo.
 - Before you go lists every permit Recreation.gov has for a park, including canyoneering ones that don't concern the trip. The ones
   about the route come first.

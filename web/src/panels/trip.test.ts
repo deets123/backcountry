@@ -59,7 +59,7 @@ function saved(over: Partial<SavedTrip> = {}): SavedTrip {
   const r = run({ geometry: { type: "LineString", coordinates: [[-79.4, 39], [-79.4, 39.01]] } });
   return { id: "r1-1", savedAt: "2026-10-14T12:00:00Z", startName: "Bear Rocks Trailhead", run: r, index: 1, campsM: null,
     gpx: { whole: "<gpx/>", days: [] }, trails: { type: "FeatureCollection", attribution: "", features: [] }, box: [-79.41, 38.99, -79.39, 39.02],
-    tiles: { cache: "trip-r1-1", total: 760, saved: 760, missingByZoom: {} }, bytes: 16_000_000, persisted: true, complete: true, problems: [], ...over };
+    tiles: { cache: "trip-r1-1", total: 760, saved: 760, missingByZoom: {}, basemaps: ["topo", "satellite"] }, bytes: 16_000_000, persisted: true, complete: true, problems: [], ...over };
 }
 
 describe("renderTrip, offline parts", () => {
@@ -109,6 +109,11 @@ describe("renderTrip, review fixes", () => {
     expect(renderTrip({ ...INITIAL, run: ok.run, view: "trip", saved: [ok], savedId: ok.id })).not.toContain('id="save-offline"');
     expect(renderTrip({ ...INITIAL, run: ok.run, view: "trip", saved: [ok], savedId: ok.id, tilesMissing: true })).toContain("Save again");
     expect(renderTrip({ ...INITIAL, run: t.run, view: "trip", saved: [t], savedId: t.id, offline: true })).not.toContain('id="save-offline"');
+  });
+  it("offers Save again for a trip saved before aerial imagery was", () => {
+    const old = saved({ tiles: { cache: "trip-r1-1", total: 760, saved: 760, missingByZoom: {} } });
+    expect(renderTrip({ ...INITIAL, run: old.run, view: "trip", saved: [old], savedId: old.id })).toContain('id="save-offline">Save again');
+    expect(renderTrip({ ...INITIAL, run: old.run, view: "trip", saved: [old], savedId: old.id, offline: true })).not.toContain('id="save-offline"');
   });
   it("keeps the junction checkbox's state", () => {
     const r = run({ ...geo, waypoints: [{ name: "J", desc: "j", lat: 39, lon: -79.4, dist_m: 1, ele: null, kind: "junction" }] });

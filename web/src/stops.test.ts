@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { feature, MI, trip } from "./fixtures/trip";
 import { withCamps } from "./resplit";
-import { dayStops, stopText, tripDays } from "./stops";
+import { dayStops, nearDay, stopText, tripDays } from "./stops";
 
 const texts = (c: Parameters<typeof tripDays>[0], day: number) => dayStops(c, tripDays(c)[day - 1]!).map(stopText);
 
@@ -53,5 +53,26 @@ describe("dayStops", () => {
     expect(texts(oneWay, 1)).toEqual(["Finish at Grotto Trailhead"]);
     expect(texts(trip(6, null, { waypoints: [] }), 1)).toEqual(["Back at the start"]);
     expect(texts(trip(6, null, { kind: "one_way", waypoints: [] }), 1)).toEqual(["The finish"]);
+  });
+  describe("where a later day walks the same trail back", () => {
+    const M_PER_DEG = 111195.08;
+    const back = (over = {}) => {  // 6 mi out, camp, 6 mi back
+      const c = trip(12, [6]);
+      const lat = (mile: number) => 39 + (Math.min(mile, 12 - mile) * MI) / M_PER_DEG;
+      return { ...c, kind: "out_and_back" as const, geometry: { type: "LineString" as const, coordinates: Array.from({ length: 121 }, (_, i) => [-79.4, lat(i / 10)] as [number, number]) }, ...over };
+    };
+    const beside = (kind: string, mile: number, name: string | null = null) => ({ ...feature(kind, mile, name), lon: -79.4, lat: 39 + (mile * MI) / M_PER_DEG });
+    it("lists what's beside it on both days, each at its own mile", () => {
+      const c = back({ features: [beside("spring", 2, "Cold Spring"), beside("camp_site", 3)] });
+      expect(dayStops(c, tripDays(c)[0]!).slice(0, 2).map((s) => [stopText(s), +(s.at_m / MI).toFixed(1)])).toEqual([["Cold Spring", 2], ["1 mapped campsite", 3]]);
+      expect(dayStops(c, tripDays(c)[1]!).slice(0, 2).map((s) => [stopText(s), +(s.at_m / MI).toFixed(1)])).toEqual([["1 mapped campsite", 9], ["Cold Spring", 10]]);
+      const second = dayStops(c, tripDays(c)[1]!)[1]!;
+      expect("features" in second && +(second.features[0]!.dist_m / MI).toFixed(1)).toBe(10);  // its details say the same mile
+    });
+    it("still lists what's at the camp once", () => {
+      const c = back({ features: [beside("spring", 6)] });
+      expect(texts(c, 1)).toEqual(["Camp 1"]); expect(texts(c, 2)[0]).toBe("Spring");
+      expect(nearDay(c, tripDays(c)[0]!)).toBe(true);
+    });
   });
 });

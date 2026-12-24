@@ -4,7 +4,7 @@ import { dayColor } from "../basemaps";
 import { evidenceHtml, featureTitle } from "../evidence";
 import { feet, FT_PER_M, M_PER_MI } from "../format";
 import { dayProfileSvg } from "../profile";
-import { dayStops, stopText, tripDays, type Stop, type TripDay } from "../stops";
+import { dayStops, nearDay, stopText, tripDays, type Stop, type TripDay } from "../stops";
 import type { Camp, Candidate, Rating } from "../types";
 import { esc, levelName, notesHtml } from "./common";
 
@@ -56,7 +56,9 @@ function stopHtml(s: Stop, key: string): string {
 
 function stopsHtml(c: Candidate, d: TripDay): string {
   const stops = dayStops(c, d);
-  const none = stops.some((s) => "features" in s) ? "" : `<p class="note">No campsites or water in the data within 492 ft of this day's route.</p>`;
+  const none = stops.some((s) => "features" in s) ? ""
+    : nearDay(c, d) ? `<p class="note">The campsites or water where this day starts or ends are listed with the day before or after.</p>`
+    : `<p class="note">No campsites or water in the data within 492 ft of this day's route.</p>`;
   return `${none}<ol class="stops">${stops.map((s, i) => stopHtml(s, `stop-${d.index}-${i}`)).join("")}</ol>
 <p class="note">Campsites and water come from the map data. Whether water is there, flowing or drinkable is unknown.${c.plan?.camps.length
     ? " Camps are points on the route chosen for mileage, not known campsites, unless they say so. Legality and water: unknown." : ""}</p>`;

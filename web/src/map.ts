@@ -14,6 +14,8 @@ export interface TripMap {
   fitBounds(bbox: [number, number, number, number], animate?: boolean): void;
   /** How much of the map's lower part the panel covers, in px: every fit leaves it clear. */
   setInset(bottomPx: number): void;
+  /** Whether the user has moved or zoomed the map since it was last fitted to something. */
+  movedByUser(): boolean;
   /** One day in color and the rest grey (null: every day in color). Kept when the trip is drawn again. */
   setDay(day: number | null): void;
   setTrails(fc: TrailFeatureCollection | null): void;
@@ -37,6 +39,7 @@ export interface TripMap {
 const INK = "#14251F", OTHER_DAY = "#B9C4BF";
 
 const CREDIT_MS = 6000;
+const PAD = 36, PAD_TOP = 60, MIN_STRIP_PX = 120;  // around a fit, and the least height it is given: a phone on its side has little
 const DRAG_MIN_PX = 12;  // a camp marker moved less than this on screen snaps back: a touch that wobbled
 
 function removeAll(map: MLMap, prefix: string) {
@@ -84,7 +87,10 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
   let day: number | null = null;
   let inset = 0;
   let startsShown = true;
-  const padding = () => ({ top: 60, left: 36, right: 36, bottom: 36 + inset });
+  let moved = false;
+  map.on("movestart", (e) => { if (e.originalEvent) moved = true; });  // a drag, pinch, wheel or zoom button; never a fit
+  const padding = () => ({ top: PAD_TOP, left: PAD, right: PAD,
+    bottom: PAD + Math.max(0, Math.min(inset, container.clientHeight - PAD_TOP - PAD - MIN_STRIP_PX)) });
   const lineColor = (): ExpressionSpecification => (day === null ? ["get", "color"] : ["case", ["==", ["get", "day"], day], ["get", "color"], OTHER_DAY]);
   let campDrop: ((index: number, lon: number, lat: number) => void) | null = null;
   let moveHandler: ((view: Box, zoom: number) => void) | null = null;
@@ -135,10 +141,12 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
       ready.then(() => { for (const key of Object.keys(BASEMAPS)) map.setLayoutProperty(`base-${key}`, "visibility", key === b ? "visible" : "none"); });
     },
     fitBounds(bbox, animate = false) {
+      moved = false;
       const still = !animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       map.fitBounds(bbox as LngLatBoundsLike, { padding: padding(), duration: still ? 0 : 500, maxZoom: 15 });
     },
     setInset(px) { inset = px; },
+    movedByUser: () => moved,
     setDay(d) {
       day = d;
       ready.then(() => { if (map.getLayer(`${TRIP}-line`)) map.setPaintProperty(`${TRIP}-line`, "line-color", lineColor()); });

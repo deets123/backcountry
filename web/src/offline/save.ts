@@ -57,6 +57,8 @@ export async function saveTrip(run: Run, n: number, startName: string, onProgres
 
   try {
     const cache = await cs.open(cacheName);
+    // What can't be fetched now (the signal dropped, the run left the server) is kept from the copy being replaced.
+    const old = before && await cs.has(before.tiles.cache) ? await cs.open(before.tiles.cache) : null;
     const queue = [...tiles];
     const one = async (t: Tile): Promise<boolean> => {
       for (let attempt = 0; attempt < 2 && !full; attempt++) {
@@ -74,7 +76,17 @@ export async function saveTrip(run: Run, n: number, startName: string, onProgres
           if (name === "QuotaExceededError") full = true;
         }
       }
-      return false;
+      const kept = full ? undefined : await old?.match(t.url).catch(() => undefined);
+      if (!kept) return false;
+      try {
+        const buf = await kept.arrayBuffer();
+        await cache.put(t.url, new Response(buf, { headers: { "content-type": kept.headers.get("content-type") ?? "image/jpeg" } }));
+        bytes += buf.byteLength;
+        return true;
+      } catch (e) {
+        if ((e as Error).name === "QuotaExceededError") full = true;
+        return false;
+      }
     };
     const worker = async () => {
       while (queue.length && !full) {
@@ -96,13 +108,16 @@ export async function saveTrip(run: Run, n: number, startName: string, onProgres
       try { const r = await deps.fetch(gpxUrl(run.run_id, n, day), { signal }); return r.ok ? await r.text() : null; }
       catch (e) { if ((e as Error).name === "AbortError") throw cancelled(); return null; }
     };
-    const whole = await gpxText();
-    const days = c.plan ? await Promise.all(c.plan.days.map((d) => gpxText(d.index))) : [];
+    const whole = await gpxText() ?? before?.gpx.whole ?? null;
+    const days = c.plan ? await Promise.all(c.plan.days.map(async (d, i) => await gpxText(d.index) ?? before?.gpx.days[i] ?? null)) : [];
     if (whole === null || days.some((g) => g === null)) problems.push("Some GPX files weren't saved; those downloads won't work offline.");
 
     let trails: TrailFeatureCollection = { type: "FeatureCollection", attribution: "", features: [] };
     try { trails = trailsInBox(await deps.trails(run.region), box); }
-    catch { problems.push("Trail lines near the route weren't saved; offline, only the route itself is drawn."); }
+    catch {
+      if (before?.trails.features.length) trails = before.trails;
+      else problems.push("Trail lines near the route weren't saved; offline, only the route itself is drawn.");
+    }
     if (signal.aborted) throw cancelled();
 
     const persisted = await deps.persist().catch(() => false);

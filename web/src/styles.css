@@ -127,6 +127,7 @@ ul.notices li:last-child { border-bottom: 0; }
 .facts { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0; } .facts div { display: flex; flex-direction: column-reverse; }
 .facts dd { margin: 0; font-size: 23px; line-height: 1.15; font-weight: 700; } .facts dt { font-size: 14px; color: var(--soft); }
 .day-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; margin: 16px -18px 4px; padding: 8px 18px; background: var(--paper); scrollbar-width: none; }
+.day-nav ~ #files, .day-nav ~ #chat { scroll-margin-top: 80px; }  /* below the buttons stuck to the top */
 .day-nav button { flex: 1 0 auto; min-width: 70px; min-height: 52px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--paper); font-weight: 700; white-space: nowrap; }
 .day-nav button[aria-pressed="true"] { border-color: var(--ink); background: var(--lichen); }
 .day-nav .bar { display: block; height: 5px; margin: 5px 6px 0; border-radius: 3px; }
