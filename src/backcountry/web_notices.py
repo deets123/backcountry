@@ -297,6 +297,52 @@ def _same_place(words: list[str], area: str) -> bool:
     return False
 
 
+_MONTH_NUM = {m.lower()[:3]: i + 1 for i, m in enumerate(MONTHS)}
+_MONTH_WORD = r"(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|" \
+              r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?"
+_DAY_DATE = re.compile(_MONTH_WORD + r"\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b")
+_MONTH_DATE = re.compile(_MONTH_WORD + r"\s+(\d{4})\b")
+_SLASH_DATE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
+_ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+
+
+def dates_in(quote: str) -> list[tuple[int, int]]:
+    """The (year, month) of every full date a quote gives ("April 19, 2026", "May 2027", "4/15/2026"); a bare year
+    says too little to count."""
+    out = []
+    for m in _DAY_DATE.finditer(quote):
+        out.append((int(m.group(3)), _MONTH_NUM[m.group(1).lower()[:3]]))
+    rest = _DAY_DATE.sub(" ", quote)
+    for m in _MONTH_DATE.finditer(rest):
+        out.append((int(m.group(2)), _MONTH_NUM[m.group(1).lower()[:3]]))
+    for m in _SLASH_DATE.finditer(quote):
+        if 1 <= int(m.group(1)) <= 12:
+            out.append((int(m.group(3)), int(m.group(1))))
+    for m in _ISO_DATE.finditer(quote):
+        if 1 <= int(m.group(2)) <= 12:
+            out.append((int(m.group(1)), int(m.group(2))))
+    return out
+
+
+def ended_before(quote: str, month: str) -> bool:
+    """Every date the quote gives falls in a month before the trip's: a closure that has run its course. (A rule's
+    old "Effective May 1st, 2026" is still in force, so only closures are judged this way.)"""
+    found_ = dates_in(quote)
+    trip = tuple(map(int, month.split("-")))
+    return bool(found_) and all(d < trip for d in found_)
+
+
+_ENDS = re.compile(r"\b(until|through|thru|end date|ends?|expires?|reopens?|reopening)\b[^.]{0,60}", re.I)
+
+
+def _page_closures_ended(text: str, month: str) -> bool:
+    """Every closure end date the page gives ("until April 19, 2026", "End Date: 3/1/2026") is before the trip's month:
+    its undated closure sentences describe a closure that has run its course."""
+    ends = [d for m in _ENDS.finditer(text) for d in dates_in(m.group(0))]
+    trip = tuple(map(int, month.split("-")))
+    return bool(ends) and all(d < trip for d in ends)
+
+
 _ELSEWHERE = re.compile(r"\b(rest of|elsewhere in|other parts of|outside( of)?|beyond)\b", re.I)
 _SKIP = object()  # check() without the map test (the service holds such quotes until the map loads)
 
@@ -325,7 +371,7 @@ def says_it(quote: str, instructions: bool = True) -> bool:
 
 
 def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None = None,
-          around: list[str] | tuple = ()) -> tuple[dict | None, str]:
+          around: list[str] | tuple = (), month: str | None = None) -> tuple[dict | None, str]:
     """Code's check of one quote the model pointed at: (the item to show, "kept") or (None, why it was dropped).
     `trails`: the area's trail names from its own map (lowercase), or None when the map isn't loaded. `area`: its
     name, for a quote that names another wilderness or park. `around`: the protected areas that contain this one (the
@@ -372,6 +418,9 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
         return None, "addressed to a model"
     if kind in _FITS and not _FITS[kind].search(quote):
         return None, "its words don't fit its kind"
+    if kind == "closure" and month and MONTH_RE.fullmatch(month):
+        if ended_before(quote, month) or (not dates_in(quote) and _page_closures_ended(page["text"], month)):
+            return None, "a closure that ended before the trip"
     lines = lead.split("\n")
     line = lines[-1]
     in_list = bool(numbered) or bool(_LIST_MARK.match(line)) or lead.rstrip().endswith(":")
@@ -696,7 +745,7 @@ class WebNotices:
                 continue
             answered += 1
             for item in (answer.get("items") or [])[:MAX_ITEMS * 2] if isinstance(answer, dict) else []:
-                ok, _ = check(item, group, _SKIP if trails is None else trails, name, around)
+                ok, _ = check(item, group, _SKIP if trails is None else trails, name, around, month)
                 if not ok or any(k["quote"] == ok["quote"] for k in kept + held):
                     continue
                 (held if trails is None and named_trails(_places(ok["quote"])) else kept).append(ok)

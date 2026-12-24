@@ -1712,3 +1712,16 @@ show a many-named start's full name while its card shows the first name (cosmeti
 
 Left as they are: unknown climbing for moved camps when the profile has gaps (the engine can't know it); the hike log
 file rewritten whole on each save (fine for the beta); replacing Tavily (later, your call).
+
+## Web notices: closures that have ended (2026-12-24; branch `stale-closures`)
+
+Seen live on the beta server: the Forest Service's Dolly Sods page says "The closure is anticipated to remain in place
+until April 19, 2026", shown in December with no page date. Your call: the better of dropping or noting it. Dropped,
+because noting it would change the contract's shape, and only for closures: a closure quote is dropped when every full
+date it gives falls in a month before the trip's ("April 19, 2026", "May 2027", "4/15/2026", "2026-04-19"; a bare year
+doesn't count), and an undated closure sentence is dropped when every closure end date on its page ("until …",
+"through …", "end date …") has passed. A page with one closure still running keeps them all. Rules, permits and fees
+with old dates stay ("Effective May 1st, 2026, all overnight campers must…" is still in force). Re-checked on the
+trial's saved pages: no good quote lost.
+
+Known limits: two-digit years ("12/17/26") aren't read as dates; a closure page that gives no end date at all is kept.

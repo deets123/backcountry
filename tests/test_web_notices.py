@@ -905,3 +905,51 @@ def test_damaged_saved_pages_dont_stop_searches_for_good(settings):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('{"tried_ts": 0, "error": "x", "pages": [1], "pages_ts": "soon"}')
     assert get(c)["status"] == "ready"
+
+
+# --- closures that have ended (2026-12-24) ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("quote, month, kept", [
+    ("The closure is anticipated to remain in place until April 19, 2026, though the timeline may change.", "2026-12",
+     False),  # seen live on the Dolly Sods Forest Service page
+    ("The closure is anticipated to remain in place until April 19, 2026, though the timeline may change.", "2026-04",
+     True),  # a trip that month: it may still apply
+    ("The road is closed from 3/1/2026 through 4/15/2026.", "2026-12", False),
+    ("The road is closed through May 2027.", "2026-12", True),
+    ("The road closed in 2020 and is closed until further notice.", "2026-12", True),  # no full date: kept
+    ("The trail is closed until further notice.", "2026-12", True),
+])
+def test_a_closure_that_has_ended_by_the_trip_is_dropped(quote, month, kept):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month=month)
+    assert (ok is not None) == kept and (kept or why == "a closure that ended before the trip")
+
+
+def test_an_old_effective_date_on_a_rule_is_kept():
+    q = "Effective May 1st, 2026, all overnight campers must store all food in a hard-sided canister."
+    ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
+    assert check({"page": 1, "kind": "rule", "quote": q}, ps, month="2026-12")[0] is not None
+
+
+def test_the_service_drops_ended_closures_for_the_trips_month(settings):
+    q = "The closure is anticipated to remain in place until April 19, 2026, though the timeline may change."
+    official = [{"url": FS, "title": "Closure", "raw_content": q, "published_date": None}]
+    answer = {"items": [{"page": 1, "kind": "closure", "quote": q}]}
+    c, _, _ = make(settings, search=FakeSearch(official, []), answers=[answer] * 5)
+    assert get(c, "2026-12")["items"] == []
+
+
+def test_an_undated_closure_on_a_page_whose_closures_all_ended_is_dropped():
+    """Live on the Dolly Sods page: the dated sentence was dropped, its undated sibling still showed."""
+    page = ("The closure will limit access on FR 19 from the west at the existing gate near Laneville, WV and extend to "
+            "FR70 to the east. The closure is anticipated to remain in place until April 19, 2026, though the timeline "
+            "may change pending conditions on site.")
+    q = "The closure will limit access on FR 19 from the west at the existing gate near Laneville, WV and extend to FR70 to the east."
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12") == (
+        None, "a closure that ended before the trip")
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-04")[0] is not None
+    mixed = page + " The Red Creek bridge is closed through June 2027."
+    ps2 = pages([{"url": FS, "title": "t", "raw_content": mixed}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps2, month="2026-12")[0] is not None  # one runs on
