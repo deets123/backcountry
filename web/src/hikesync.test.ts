@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import { hikeStore, sentNote, type HikeRecord } from "./hike";
-import { removeHike, syncHikes, type HikeSync } from "./hikesync";
+import { lastLogin, removeHike, syncHikes, type HikeSync } from "./hikesync";
 import { storedDeletes } from "./friends";
 
 const rec = (id: string): HikeRecord => ({ hike_id: id, tripId: "r1-1", sent: false, by: "me@x.com", body: { run_id: "r1", candidate: 1, started_on: "2026-10-09", finished_on: "2026-10-11", walked_m: null, day_ends_m: null } });
@@ -30,6 +30,18 @@ describe("sending hikes", () => {
     d.hikes.add(rec("a")); d.put.mockImplementationOnce(async () => { d.hikes.remove("a"); });
     await syncHikes(d); expect(d.hikes.records()).toEqual([]); expect(d.del).toHaveBeenCalledWith("a");
   });
+  it("one removed while it was being sent is removed there after the upload ends, even when its answer is lost", async () => {
+    const server = new Set<string>(); let lose!: () => void;
+    d.del.mockImplementation(async (id: string) => { if (!server.delete(id)) throw new ApiError("no such hike", 404); });
+    d.put.mockImplementationOnce((id: string) => new Promise((_, no) => { lose = () => { server.add(id); no(new ApiError("no", 0)); }; }));
+    d.hikes.add(rec("a")); const sync = syncHikes(d);
+    await removeHike("a", d); expect(d.del).not.toHaveBeenCalled(); expect(d.deletes("me@x.com").list()).toEqual(["a"]);
+    lose(); await sync; expect([...server]).toEqual([]); expect(d.deletes("me@x.com").list()).toEqual([]);
+  });
+  it("one removed in another tab while its upload's answer was lost is removed there too", async () => {
+    d.hikes.add(rec("a")); d.put.mockImplementationOnce(async () => { d.hikes.remove("a"); offline(); });
+    await syncHikes(d); expect(d.del).toHaveBeenCalledWith("a");
+  });
 });
 
 describe("removing one", () => {
@@ -50,6 +62,15 @@ describe("whose hike it is", () => {
     expect(await syncHikes(d)).toBe(0); expect(d.put).not.toHaveBeenCalled(); expect(d.hikes.records()[0]!.sent).toBe(false);
     await removeHike("a", d); expect(d.del).not.toHaveBeenCalled(); expect(d.deletes("me@x.com").list()).toEqual(["a"]);
     who = "me@x.com"; await syncHikes(d); expect(d.del).toHaveBeenCalledWith("a");
+  });
+  it("one recorded before anyone was known is the first person's to sign in, and stays theirs", async () => {
+    const { by: _, ...unknown } = rec("a"); d.hikes.add(unknown); d.put.mockImplementationOnce(offline); await syncHikes(d);
+    expect(d.hikes.records()[0]).toMatchObject({ by: "me@x.com", sent: false });
+    who = "kim@x.com"; expect(await syncHikes(d)).toBe(0); who = "me@x.com"; expect(await syncHikes(d)).toBe(1);
+  });
+  it("tells nobody known yet from beta mode off", () => {
+    const last = lastLogin(localStorage);
+    expect(last.get()).toBeUndefined(); last.set("me@x.com"); expect(last.get()).toBe("me@x.com"); last.set(null); expect(last.get()).toBeNull();
   });
   it("waits until it's known who is signed in", async () => { d.hikes.add(rec("a")); who = undefined; expect(await syncHikes(d)).toBe(0); expect(d.put).not.toHaveBeenCalled(); });
   it("keeps the server's own reason for refusing one", async () => {

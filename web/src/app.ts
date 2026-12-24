@@ -24,7 +24,7 @@ import { bindSaved, renderSaved } from "./panels/saved";
 import { bindFriends, bindFriendTrip, friendRoutes, friendTitle, openFriendTripPatch, renderFriends, renderFriendTrip, routeKey, tripOnMap } from "./panels/friends";
 import { openSearchResult, type Target } from "./panels/search";
 import { acceptUpdate, checkForUpdate, declineUpdate, reviewUpdate } from "./panels/update";
-import { removeHike, syncHikes, type HikeSync } from "./hikesync";
+import { lastLogin, removeHike, syncHikes, type HikeSync } from "./hikesync";
 import { cardMap } from "./panels/tripcard";
 import { layoutOf, renderTabs, showTabs } from "./panels/tabs";
 import { bindTrip, patchTrip, renderTrip } from "./panels/trip";
@@ -83,9 +83,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
 
   const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips, getTrip, deletes: storedDeletes(storage) };
 
-  const LOGIN = "backcountry.login";
-  /** Who is signed in; before the server says, who was last (to mark what's recorded with no signal). */
-  const lastLogin = (): string | null => { try { return storage.getItem(LOGIN); } catch { return null; } };
+  const last = lastLogin(storage);
   const signedIn = (): string | null | undefined => { const { me } = store.get(); return me ? me.login : undefined; };
   const hikeSync: HikeSync = { hikes, put: putHike, del: deleteHike, login: signedIn,
     deletes: (login) => storedDeletes(storage, `backcountry.pendingHikeDeletes${login === null ? "" : `:${login}`}`) };
@@ -102,13 +100,14 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   }
   win?.addEventListener("online", () => { if (store.get().me) sendHikes(); else startBeta(); });
 
-  const byWhom = () => { const now = signedIn(); return now === undefined ? lastLogin() : now; };
+  /** Who is signed in; before the server says, who was last. */
+  const byWhom = () => { const now = signedIn(); return now === undefined ? last.get() : now; };
 
   /** Who is signed in and, in beta mode, the start-up sync: when the server first answers, at boot or later. */
   function startBeta() {
     initBeta({ getMe, setMe: (me) => {
       store.set({ me });
-      try { if (me.login) storage.setItem(LOGIN, me.login); else storage.removeItem(LOGIN); } catch { /* storage may be unavailable */ }
+      last.set(me.login);
       sendHikes();
     }, sync, after: async (sent) => { if (sent) await refreshSaved(); await refreshMyTrips(); } })
       .catch(() => { /* the note stays hidden */ });

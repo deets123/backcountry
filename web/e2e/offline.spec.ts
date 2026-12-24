@@ -34,8 +34,9 @@ test("save a trip, go offline, reopen it, see where I am, move a camp, delete it
   });
 
   // Offline: the app opens from the service worker on Saved trips, and the saved tiles come from the cache.
-  await context.unroute(TILES);
+  // The cards may still be fetching tiles: go offline first, then let the stand-ins already answering finish.
   await context.setOffline(true);
+  await context.unrouteAll({ behavior: "wait" });
   await page.reload();
   await expect(page.locator("#offline-note")).toContainText("Offline. Saved trips still work");
   expect(await page.evaluate(async (u) => (await fetch(u)).ok, tileUrl)).toBe(true);

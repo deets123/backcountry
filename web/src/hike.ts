@@ -13,8 +13,8 @@ export interface HikeRecord {
   sent: boolean | "refused";
   /** The server's words when it refused it, unless the trip is simply gone there. */
   why?: string;
-  /** Who was signed in (null: beta mode off). Only they send or remove it on the server. */
-  by?: string | null;
+  /** Who was signed in (null: beta mode off; missing: nobody known yet). Only they send or remove it on the server. */
+  by?: string | null | undefined;
   body: { run_id: string; candidate: number; started_on: string; finished_on: string; walked_m: number | null; day_ends_m: number[] | null };
 }
 

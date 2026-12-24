@@ -15,9 +15,21 @@ export interface HikeSync {
   deletes(login: string | null): SyncDeps["deletes"];
 }
 
+/** Who was signed in last, for marking what's recorded with no signal: null is beta mode off, undefined is nobody known yet. */
+export function lastLogin(storage: Storage) {
+  const KEY = "backcountry.login";
+  return {
+    get(): string | null | undefined { try { const v = storage.getItem(KEY); return v === null ? undefined : v || null; } catch { return undefined; } },
+    set(login: string | null): void { try { storage.setItem(KEY, login ?? ""); } catch { /* storage may be unavailable */ } },
+  };
+}
+
+/** Hikes being uploaded now. A removal waits for the upload to end: overtaking it, it would find nothing to remove. */
+const uploading = new Set<string>();
+
 async function sendDelete(id: string, d: HikeSync, login: string | null): Promise<void> {
   const later = d.deletes(login);
-  if (d.login() !== login) return later.add(id);
+  if (d.login() !== login || uploading.has(id)) return later.add(id);
   try { await d.del(id); } catch (e) {
     if (!(e instanceof ApiError && e.status === 404)) return later.add(id);  // 404: it isn't there, which is the point
   }
@@ -29,17 +41,21 @@ export async function syncHikes(d: HikeSync): Promise<number> {
   const login = d.login();
   if (login === undefined) return 0;
   let sent = 0;
-  for (const r of d.hikes.records().filter((x) => x.sent === false && (x.by === undefined || x.by === login)).reverse()) {
+  // recorded before anyone was known here: the first person to sign in is taken to be who recorded it, for good
+  for (const r of d.hikes.records().filter((x) => x.by === undefined)) d.hikes.update({ ...r, by: login });
+  for (const r of d.hikes.records().filter((x) => x.sent === false && x.by === login).reverse()) {
     if (d.login() !== login) return sent;
     const now = () => d.hikes.records().find((x) => x.hike_id === r.hike_id);  // as it is after the answer: its trip may have a new id
     try {
-      await d.put(r.hike_id, r.body);
+      uploading.add(r.hike_id);
+      try { await d.put(r.hike_id, r.body); } finally { uploading.delete(r.hike_id); }
       const kept = now();
       if (kept) { d.hikes.update({ ...kept, sent: true }); sent++; }
       else await sendDelete(r.hike_id, d, login);  // removed while it was on its way
     } catch (e) {
       // it will never take this one: the trip is gone there, or something about the hike won't do
       const kept = now();
+      if (!kept) d.deletes(login).add(r.hike_id);  // removed meanwhile, and it may have arrived with the answer lost
       if (kept && e instanceof ApiError && (e.status === 400 || e.status === 404)) d.hikes.update({ ...kept, sent: "refused", ...(e.status === 400 ? { why: e.message } : {}) });
     }
   }

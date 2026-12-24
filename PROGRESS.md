@@ -1556,6 +1556,9 @@ Only the web app changed.
   buttons sat over the message box and took its taps; an answer or the signal coming back reset a form being filled in on
   another page; "I hiked this" on a second trip kept the first one's dates; for friends, starting one search in place of another
   was refused by the server (checked again on a beta server); hikes are now sent only for the person who recorded them.
+- PR 25 review (Codex), 2 findings, both fixed test-first: a hike recorded before the app had ever learned who was signed in stayed
+  "Not sent yet" for good (it now goes to the first person to sign in); a hike removed while it was being sent could stay in the
+  server's log when the upload's answer was lost (the removal now waits for the upload to end).
 
 **Interim, on purpose**
 - Friends' lists carry no route, so each friend's trip (about 150 KB) is fetched when its card is scrolled to, two at a time. A `line`
