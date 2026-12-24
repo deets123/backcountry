@@ -180,7 +180,7 @@ export function copyFriendTrip(owner: string, tripId: string): Promise<{ run_id:
 // --- the area feed ---
 export function startFeed(region: string, req: FeedRequest, signal?: AbortSignal): Promise<FeedPage> { return request(`/api/regions/${seg(region)}/feeds`, { ...json("POST", req), signal }); }
 export function getFeedPage(id: string, page: number, signal?: AbortSignal): Promise<FeedPage> { return request(`/api/feeds/${seg(id)}?page=${page}`, { signal }); }
-export function openFeedTrip(id: string, tripId: string): Promise<Run> { return request(`/api/feeds/${seg(id)}/trips/${seg(tripId)}/open`, { method: "POST" }); }
+export function openFeedTrip(id: string, tripId: string): Promise<Run> { return request(`/api/feeds/${seg(id)}/trips/${seg(tripId)}/open`, json("POST", {})); }
 
 // --- the hike log ---
 export function putHike(id: string, body: object): Promise<unknown> { return request(`/api/hikes/${seg(id)}`, json("PUT", body)); }

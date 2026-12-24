@@ -162,3 +162,12 @@ describe("the area feed", () => {
     vi.unstubAllGlobals();
   });
 });
+
+it("every request that changes something says it's JSON: the beta server refuses the rest as not from this app", async () => {
+  const api = await import("./api"), sent: [string, RequestInit][] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => { sent.push([url, init]); return new Response("{}"); }));
+  const b = {} as never;
+  await Promise.all([api.openArea(b), api.updateTrip("r", 1), api.generate("a", b), api.startPlan("a", b), api.chat(b), api.difficulty(b), api.requestFriend("x"), api.acceptFriend("x"), api.declineFriend("x"), api.putMyTrip("t", b), api.setTripVisible("t", true),
+    api.copyFriendTrip("x", "t"), api.startFeed("a", b), api.openFeedTrip("f", "t"), api.putHike("h", b)]);
+  expect(sent).toHaveLength(15); for (const [url, i] of sent) { expect(i.method, url).toMatch(/POST|PUT|PATCH/); expect(new Headers(i.headers).get("content-type"), url).toBe("application/json"); }
+});

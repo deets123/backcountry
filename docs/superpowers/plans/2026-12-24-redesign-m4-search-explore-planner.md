@@ -98,9 +98,9 @@
 - A day hike sends `nights`, `daily` and `camps_at_sites` as null, null and false whatever was picked for backpacking, and the other way round for `total`.
 - `filterToDrop` takes the first that is on: trails to include, difficulty, camps at mapped sites, shape, climbing, no roads, permits, trails to avoid. Task 7 checks that order on real areas. With none on it is null.
 
-- [ ] **Step 1: Failing tests:** both kinds' exact request bodies; one way gives none; each mile choice's range; switching kind and back keeps the nights; `shownMisses` drops "Day 2 is 1.4 mi, under your 2 mi" for Under 6 and keeps "Day 2 is 6.3 mi, over your 6 mi"; both forms ("Day 2 is…", "It's…"); the drop order; a contract fixture typed as `FeedPage` without casts.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
-- [ ] **Step 5:** Commit `web: search filters and the feed's requests`.
+- [x] **Step 1: Failing tests:** both kinds' exact request bodies; one way gives none; each mile choice's range; switching kind and back keeps the nights; `shownMisses` drops "Day 2 is 1.4 mi, under your 2 mi" for Under 6 and keeps "Day 2 is 6.3 mi, over your 6 mi"; both forms ("Day 2 is…", "It's…"); the drop order; a contract fixture typed as `FeedPage` without casts.
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
+- [x] **Step 5:** Commit `web: search filters and the feed's requests`.
 
 ### Task 2: One open feed
 
@@ -119,9 +119,9 @@
 - Starting can take over a minute while the server loads a big area: `Getting the trails ready in Shenandoah…`. No answer at all is tried twice more; a 400 or 404 is shown in the server's words.
 - A page's trips are only ever added to, by `trip_id`; a trip already listed takes the newer name.
 
-- [ ] **Step 1: Failing tests:** each line above; two feeds that end each other make one request each and then stop; `paused` stops asking and `show(2)` starts again; a page beyond the last; two taps on one trip open one run; leaving mid-ask; a corrupt stored feed is ignored.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
-- [ ] **Step 5:** Commit `web: one open feed, kept through a reload`.
+- [x] **Step 1: Failing tests:** each line above; two feeds that end each other make one request each and then stop; `paused` stops asking and `show(2)` starts again; a page beyond the last; two taps on one trip open one run; leaving mid-ask; a corrupt stored feed is ignored.
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
+- [x] **Step 5:** Commit `web: one open feed, kept through a reload`.
 
 ### Task 3: The large card
 
@@ -140,9 +140,9 @@
 - Tapping the card opens the trip. The bookmark is its own 48 px button: `Save trip`, `Saving, 40%`, `Saved`.
 - `cardMap` keeps its look and its zoom 12 tiles: Saved depends on them offline.
 
-- [ ] **Step 1: Failing tests:** tiles cover the whole frame and are never more than 24, for the smallest and largest of the measured trips; every line point is one from the feed; neighboring days share their camp point; day 8 reuses day 1's color; null climbing, level, start and feet each say unknown; names with HTML are escaped; the two Zion names above.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
-- [ ] **Step 5:** Commit `web: a large trip card with its map and elevation`.
+- [x] **Step 1: Failing tests:** tiles cover the whole frame and are never more than 24, for the smallest and largest of the measured trips; every line point is one from the feed; neighboring days share their camp point; day 8 reuses day 1's color; null climbing, level, start and feet each say unknown; names with HTML are escaped; the two Zion names above.
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
+- [x] **Step 5:** Commit `web: a large trip card with its map and elevation`.
 
 ### Task 4: Explore
 
@@ -164,11 +164,11 @@
 - On a wide screen the list sits on the left and the area's trails stay on the map, as beside Saved.
 - Offline: trips already listed stay. Otherwise `Explore needs a connection. Your saved trips work offline.` with a button to them.
 
-- [ ] **Step 1:** Move the browser tests' planning steps into `helpers.ts` (`openPlanner`, `planGrid`, `openTrip`) with no change in what they check; run them all → PASS. Later changes then touch one file.
-- [ ] **Step 2: Failing tests:** routes round-trip, `#/explore/0` and `#/explore/x` don't parse; every state above renders its words; `patchExplore` keeps the same `<img>` elements, swaps a changed name, adds below; an old phone's stored settings open Search, not a broken feed.
-- [ ] **Step 3:** Run → FAIL. **Step 4:** Implement. **Step 5:** Run → PASS.
-- [ ] **Step 6: Browser tests** in `explore.spec.ts`, one after another because the test server has one person: search, first cards, open one, Back to the same place in the list; page 2, Back, reload; save from a card, then open it offline; two tabs ending each other's feed; a tap during an update opens the card that was tapped; 320 px.
-- [ ] **Step 7:** Commit `web: Explore, a feed of real trips`.
+- [x] **Step 1:** Move the browser tests' planning steps into `helpers.ts` (`openPlanner`, `planGrid`, `openTrip`) with no change in what they check; run them all → PASS. Later changes then touch one file.
+- [x] **Step 2: Failing tests:** routes round-trip, `#/explore/0` and `#/explore/x` don't parse; every state above renders its words; `patchExplore` keeps the same `<img>` elements, swaps a changed name, adds below; an old phone's stored settings open Search, not a broken feed.
+- [x] **Step 3:** Run → FAIL. **Step 4:** Implement. **Step 5:** Run → PASS.
+- [x] **Step 6: Browser tests** in `explore.spec.ts`, one after another because the test server has one person: search, first cards, open one, Back to the same place in the list; page 2, Back, reload; save from a card, then open it offline; two tabs ending each other's feed; a tap during an update opens the card that was tapped; 320 px.
+- [x] **Step 7:** Commit `web: Explore, a feed of real trips`.
 
 ### Task 5: Search
 
@@ -188,10 +188,10 @@
 - The trail picker suggests names from this area as you type and adds only those. Trails to avoid also offers roads. Another area clears both lists and the place.
 - An area still being prepared says so here, and the button waits for it. Going back leaves the last feed as it was.
 
-- [ ] **Step 1: Failing tests:** each control changes only its own filter; one way leads to the planner with nights and miles carried over; the picker's suggestions, adding, removing, a name typed but not listed; the area change; an area's list drawn while someone is typing keeps the box and the keyboard.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
-- [ ] **Step 5: Browser tests:** search for an area, day hike, one filter, show; nothing found, then the offered filter dropped; 320 px and large text.
-- [ ] **Step 6:** Commit `web: Search asks day hike or backpacking first`.
+- [x] **Step 1: Failing tests:** each control changes only its own filter; one way leads to the planner with nights and miles carried over; the picker's suggestions, adding, removing, a name typed but not listed; the area change; an area's list drawn while someone is typing keeps the box and the keyboard.
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
+- [x] **Step 5: Browser tests:** search for an area, day hike, one filter, show; nothing found, then the offered filter dropped; 320 px and large text.
+- [x] **Step 6:** Commit `web: Search asks day hike or backpacking first`.
 
 ### Task 6: Plan from a trailhead
 
@@ -205,20 +205,20 @@
 - On a wide screen the map beside the results shows every route, and tapping a line opens that trip.
 - `Change the settings` on any trip, from the feed too, opens this page filled in from that trip.
 
-- [ ] **Step 1: Failing tests:** `toRequest` gives the same body as before for every existing case; pins for night 2 only; an old form with three pins and two nights; each of today's fields is still on the page; results with misses, none found, still looking.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
-- [ ] **Step 5:** All browser tests, with `helpers.ts` changed for the new results page. Add: a map tap sets the start; a one-way trip from Search to its shuttle links.
-- [ ] **Step 6:** Commit `web: the exact planner as its own page, with results as cards`.
+- [x] **Step 1: Failing tests:** `toRequest` gives the same body as before for every existing case; pins for night 2 only; an old form with three pins and two nights; each of today's fields is still on the page; results with misses, none found, still looking.
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
+- [x] **Step 5:** All browser tests, with `helpers.ts` changed for the new results page. Add: a map tap sets the start; a one-way trip from Search to its shuttle links.
+- [x] **Step 6:** Commit `web: the exact planner as its own page, with results as cards`.
 
 ### Task 7: Real areas, and finish the milestone
 
-- [ ] **Step 1:** On a throwaway server with copies of real data (Dolly Sods, Zion, Shenandoah): both kinds in each. Look at the first two pages at 390 and 1280 px. Record first trips, a full page, and the megabytes of tiles for ten cards.
-- [ ] **Step 2:** For Dolly Sods and Zion, count trips with each filter on alone, to check `filterToDrop`'s order. Change it if the numbers disagree.
-- [ ] **Step 3:** Open 20 feed trips: name, miles, climbing and level match the trip page, and each card's line lies on the opened route.
-- [ ] **Step 4:** Go through the spec's "Where today's features go" table row by row on the running app.
-- [ ] **Step 5:** Two people on a throwaway beta server, each with a feed, without errors from the security policy.
-- [ ] **Step 6:** All suites, side by side: `tsc`, `npm test`, `npm run test:e2e`, `uv run pytest -q`. Update `PROGRESS.md` with what was measured and what's known to be wrong.
-- [ ] **Step 7:** Commit `Redesign milestone 4: Search, Explore and the planner`, then one fresh review of the whole branch, fixes, and stop for the owner to check.
+- [x] **Step 1:** On a throwaway server with copies of real data (Dolly Sods, Zion, Shenandoah): both kinds in each. Look at the first two pages at 390 and 1280 px. Record first trips, a full page, and the megabytes of tiles for ten cards.
+- [x] **Step 2:** For Dolly Sods and Zion, count trips with each filter on alone, to check `filterToDrop`'s order. Change it if the numbers disagree.
+- [x] **Step 3:** Open 20 feed trips: name, miles, climbing and level match the trip page, and each card's line lies on the opened route.
+- [x] **Step 4:** Go through the spec's "Where today's features go" table row by row on the running app.
+- [x] **Step 5:** Two people on a throwaway beta server, each with a feed, without errors from the security policy.
+- [x] **Step 6:** All suites, side by side: `tsc`, `npm test`, `npm run test:e2e`, `uv run pytest -q`. Update `PROGRESS.md` with what was measured and what's known to be wrong.
+- [x] **Step 7:** Commit `Redesign milestone 4: Search, Explore and the planner`, then one fresh review of the whole branch, fixes, and stop for the owner to check.
 
 ## Not in this milestone
 

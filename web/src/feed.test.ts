@@ -74,6 +74,13 @@ describe("asking for news", () => {
   });
 });
 
+describe("a start that had to be asked for again", () => {
+  it("may lose its list to its own first request, once: then it starts again by itself, and never a second time", async () => {
+    t.d.startFeed.mockImplementationOnce(dead); const done = t.feed.start("d", "D", req); await t.tick(); await done; expect(t.d.startFeed).toHaveBeenCalledTimes(2); t.d.getPage.mockImplementation(gone as never);
+    t.feed.watch(true); await t.tick(); expect(t.d.startFeed).toHaveBeenCalledTimes(3); expect(t.f().phase).toBe("live"); await t.tick(); await t.tick(); await t.tick(); expect(t.d.startFeed).toHaveBeenCalledTimes(3); expect(t.f().phase).toBe("lost");
+  });
+});
+
 describe("pages", () => {
   it("another page is asked for at once, and the ones read stay", async () => {
     t.d.startFeed.mockResolvedValueOnce(feedPage({ status: "paused", trips: trips(10), more: "yes" })); await t.feed.start("d", "D", req); t.feed.watch(true);

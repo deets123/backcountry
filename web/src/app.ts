@@ -355,6 +355,14 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   }
   const wide = () => !!win && win.innerWidth >= 900;
   const usesArea = (v: View) => v === "plan" || v === "search" || (wide() && v === "explore");
+  /** On the lists a message lies over the cards: a status goes by itself, an error when it's tapped. */
+  let sayTimer: ReturnType<typeof setTimeout> | undefined;
+  store.subscribe((s, prev) => {
+    if (s.status === prev.status && s.view === prev.view) return;
+    clearTimeout(sayTimer);
+    if (s.status && (s.view === "explore" || s.view === "compare")) sayTimer = setTimeout(() => store.set({ status: "" }), 6000);
+  });
+  panel.addEventListener("click", (e) => { if ((e.target as Element).closest(".x-message")) store.set({ status: "", error: null }); });
   const HIKING = "You're hiking this trip. End the hike first.";
 
   async function showSavedTrip(rec: SavedTrip, view: "trip" | "hike") {

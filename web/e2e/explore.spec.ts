@@ -45,7 +45,7 @@ test("page 2, Back to page 1, and a reload each keep their place without a new s
 test("Save on a card keeps the trip for offline, on the card, in Saved, and without a signal", async ({ page, context }) => {
   page.on("dialog", (d) => d.accept()); await dayHikes(page);
   const card = cards(page).nth(1), save = card.locator(".card-save"), name = (await card.locator(".card-open").innerText()).replace(/, [\d.]+ mi$/, "");
-  await save.click(); await expect(save).toHaveClass(/\bon\b/, { timeout: 60_000 }); await expect(page).toHaveURL(/#\/explore$/); await expect(page.locator("#status")).toContainText(`Saved ${name} for offline.`);
+  await save.click(); await expect(save).toHaveClass(/\bon\b/, { timeout: 60_000 }); await expect(page).toHaveURL(/#\/explore$/); await expect(page.locator("#status")).toContainText(`Saved ${name} for offline.`); await expect(page.locator("#status")).toHaveCount(0, { timeout: 9000 });
   await page.reload(); await expect(cards(page).nth(1).locator(".card-save")).toHaveClass(/\bon\b/);  // remembered
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null); await context.setOffline(true); await page.goto("/#/saved"); await page.reload();
   await expect(page.locator(".saved-trip")).toContainText(name); await page.click("[data-open]"); await expect(page.locator(".facts")).toBeVisible();

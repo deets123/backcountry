@@ -35,6 +35,9 @@ export function createFeed(d: FeedDeps) {
   let turn = 0;  // the latest search: an older one's answers change nothing
   let request: FeedRequest | null = null, watching = false, asking = false, ending: AbortController | null = null;
   const opening = new Map<string, Promise<Run>>();
+  // A phone gives up on a slow request that the server still answers later. That answer's list replaces the one asked for
+  // since, so after asking twice one lost list is started again without a tap. Only one: see the top of this file.
+  let doubled = false;
 
   const patch = (p: Partial<Feed>) => {
     const f = d.get();
@@ -51,7 +54,7 @@ export function createFeed(d: FeedDeps) {
   };
   const take = (page: number, p: FeedPage) => patch({ phase: p.status === "failed" ? "failed" : "live", problem: p.status === "failed" ? p.message ?? "The search stopped." : null, pages: { ...d.get()!.pages, [page]: merge(d.get()!.pages[page], p) } });
 
-  async function start(region: string, regionName: string, req: FeedRequest): Promise<void> {
+  async function start(region: string, regionName: string, req: FeedRequest, again = false): Promise<void> {
     const mine = ++turn;
     ending?.abort(); ending = new AbortController(); request = req;
     d.set({ id: null, key: filtersKey(region, req), region, regionName, page: 1, pages: {}, phase: "starting", problem: null, opened: {} });
@@ -59,6 +62,7 @@ export function createFeed(d: FeedDeps) {
       try {
         const p = await d.startFeed(region, req, ending.signal);
         if (mine !== turn) return;
+        doubled = tries > 1 && !again;
         patch({ id: p.feed_id, regionName: p.region_name || regionName });
         take(1, p);
         void loop();
@@ -83,7 +87,7 @@ export function createFeed(d: FeedDeps) {
       if (mine === turn) take(page, p);
     } catch (e) {
       if (mine !== turn) return;
-      if (status(e) === 404) { if (tapped && request) await start(f.region, f.regionName, request); else patch({ phase: "lost", problem: LOST }); }
+      if (status(e) === 404) { if ((tapped || doubled) && request) await start(f.region, f.regionName, request, !tapped); else patch({ phase: "lost", problem: LOST }); }
       else patch({ problem: status(e) === 0 ? UNREACHABLE : words(e) });
     }
   }
@@ -106,7 +110,7 @@ export function createFeed(d: FeedDeps) {
     async resume(region: string, regionName: string, req: FeedRequest, page?: number): Promise<void> {
       const was = stored(), key = filtersKey(region, req);
       if (!was || was.key !== key) return start(region, regionName, req);
-      turn++; request = req;
+      turn++; request = req; doubled = false;
       d.set({ id: was.id, key, region, regionName, page: page ?? was.page, pages: {}, phase: "live", problem: null, opened: was.opened });
       await ask(true);
       void loop();
