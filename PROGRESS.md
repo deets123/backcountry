@@ -1420,6 +1420,53 @@ Re-measured on Dolly Sods and Zion afterwards: same times as above.
 - Deferred minors: an expired paused feed keeps its area from being evicted until the next feed request; an area with no
   usable starts gives an empty feed with no note; reopening a trip whose run was deleted gives a 404.
 
+## Redesign milestone 2: Start hike (2026-12-23; branch `start-hike`)
+
+Design: `docs/superpowers/specs/2026-12-23-redesign-design.md` ("Start hike"). Plan:
+`docs/superpowers/plans/2026-12-23-redesign-m2-start-hike.md`. Only the web app changed.
+
+**Built**
+- **Start hike** on the trip page saves the trip if needed, then opens a full-screen map that follows you: the day, miles and climbing
+  left to camp, the day's elevation with you on it, and the next stop. Off the route it gives only the distance to it.
+- **It survives closing the app.** Opening the app goes straight back to the hike, before asking the server anything.
+- **Camp here tonight** moves that night's camp. The night comes from the calendar, and the button names the camp.
+- **End hike** asks: finished, stopped early (how far), or don't record it. The record stays on the phone in the exact body the
+  server's hike log takes, and shows on the trip page as "Hiked Oct 9 to Oct 11, 2026" with Remove.
+- "Show my location" and "Camp here" moved here from the trip page. "Keep the screen on" starts off (the owner's choice).
+- A trip can't be deleted or updated to newer data while it's being hiked.
+
+**Found while building**
+- The old location code followed an out and back the wrong way after the turnaround: at mile 9.8 of 12 it said "mile 2.3, Day 1".
+  Now the way ahead wins over the way back, and where the route passes twice the page offers the other mile.
+- The old "Camp here" went by position, so stopping just past Camp 1 on the first night would have moved Camp 2.
+- "Saved" dates were UTC's, so an evening save showed tomorrow.
+
+**Checked**
+- 49 real saved trips (Dolly Sods, Pemi, Zion, Shenandoah) walked with 10 m of GPS noise, about 38,000 positions: the day was right at
+  every one more than 200 m from a camp or turnaround.
+
+- An independent review found 12 problems, each reproduced or confirmed, then fixed test-first. The serious one: a single failed read of
+  the phone's storage erased the hike under way. Also: a slow park-notices answer undid a camp just moved; an old position lost its
+  "Last position" note; one noisy fix or a locked phone made "how far you got" too big; a search finishing in the background took
+  over the hike page; a phone refusing to keep the screen on wasn't mentioned.
+- With 30 m of GPS noise, 2 of about 25,000 positions named the wrong day (single ones at a loop's trailhead), and how far they got was
+  never overstated.
+- The reviews on PR 23 found four more, fixed the same way: a hike could start on a trip being replaced; "Camp here tonight" named the
+  wrong camp when Start was tapped the evening before or after midnight (it now offers both camps when date and day disagree);
+  walking a loop backwards gave confident wrong numbers; the screen could stay on after a quick off and on.
+  A fifth came from fixing those: someone coming home on an out and back, with the phone locked at the turnaround, was told they were
+  going the other way. On trail walked twice, going toward lower miles now means the way back (112 simulated walks with such gaps on
+  real out and backs: never said with normal GPS).
+- A hike finished in the browser test is accepted as is by the real hike log.
+
+**Limits**
+- Location works only with the app open and the screen on: a web page gets nothing while the phone is locked.
+- After a long gap on trail walked twice, the app can't know which way you're going. It guesses, and offers the other mile.
+- It follows the planned direction. Walking a loop the other way is noticed within half a mile (40 real loops, simulated); then the page
+  says its days and miles left don't apply. Before that it shows the last day's numbers.
+- Not tried on a real phone or a real trail.
+- Finished hikes aren't sent to the server yet (milestone 6), so clearing the browser's data loses them.
+
 ## Redesign piece 2 — Hike log (built 2026-12-24; awaiting your check)
 
 **Built.** `PUT /api/hikes/{hike_id}`, `GET /api/hikes`, `DELETE /api/hikes/{hike_id}` with the contract's exact shapes

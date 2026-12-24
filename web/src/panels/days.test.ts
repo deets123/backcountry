@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { feature, MI, rating, trip } from "../fixtures/trip";
 import { withCamps } from "../resplit";
 import type { Camp } from "../types";
-import { bindDays, daysHtml, patchDayMarkers } from "./days";
+import { bindDays, daysHtml } from "./days";
 
 const opts = { editable: false, markerM: null };
 function dom(html: string): HTMLElement { const el = document.createElement("div"); el.innerHTML = html; return el; }
@@ -104,18 +104,5 @@ describe("the plan's own notes", () => {
     expect(daysHtml(c, null, opts)).not.toContain("Drag a camp");
     expect(daysHtml(c, null, { ...opts, editable: true })).toContain("Drag a camp"); expect(daysHtml(c, null, { ...opts, editable: true })).not.toContain('id="reset-camps"');
     expect(daysHtml(moved, null, { ...opts, editable: true })).toContain('id="reset-camps"'); expect(daysHtml(moved, 1, opts)).toContain("moved by you");
-  });
-});
-
-describe("where you are", () => {
-  it("shows only on the day you're in, and moves without a redraw", () => {
-    const c = three(), el = dom(daysHtml(c, null, { ...opts, markerM: 8 * MI }));
-    expect(el.querySelectorAll(".you")).toHaveLength(1); expect(el.querySelector('section[data-index="2"] .you')).not.toBeNull();
-    const button = el.querySelector("[data-day]");
-    patchDayMarkers(el, c, 13 * MI);
-    expect(el.querySelectorAll(".you")).toHaveLength(1); expect(el.querySelector('section[data-index="3"] .you')).not.toBeNull();
-    expect(el.querySelector("[data-day]")).toBe(button);
-    patchDayMarkers(el, c, null);
-    expect(el.querySelectorAll(".you")).toHaveLength(0);
   });
 });

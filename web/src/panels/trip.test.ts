@@ -2,6 +2,7 @@ import type { SavedTrip } from "../offline/db";
 import { describe, expect, it } from "vitest";
 import { INITIAL } from "../store";
 import type { Candidate, Run } from "../types";
+import { startHike } from "../hike";
 import { patchTrip, renderTrip } from "./trip";
 
 function run(c: Partial<Candidate>): Run {
@@ -83,13 +84,16 @@ describe("renderTrip, offline parts", () => {
     expect(html).toContain("Incomplete:"); expect(html).toContain("z16: 38 missing");
     expect(html).toContain("the browser may clear it if the phone runs low on storage");
   });
-  it("shows the GPS line, its errors, and the profile marker", () => {
-    const t = saved();
-    const where = { onRoute: true as const, alongM: 500, offM: 10, day: null, next: { label: "End", distM: 612, gainFt: 50 }, ambiguous: false, accuracyM: 5 };
-    const on = renderTrip({ ...INITIAL, run: t.run, view: "trip", gps: { mode: "on", fix: { lon: -79.4, lat: 39.0045, accuracyM: 5 }, where } });
-    expect(on).toContain("mile 0.3 of 18.6"); expect(on).toContain("Stop showing my location"); expect(on).toContain('class="you"');
-    const err = renderTrip({ ...INITIAL, run: t.run, view: "trip", gps: { mode: "error", message: "User denied Geolocation" } });
-    expect(err).toContain("Location unavailable: User denied Geolocation");
+  it("has Start hike, or the way back to it, and leaves location to the hike page", () => {
+    const t = saved(), base = { ...INITIAL, run: t.run, view: "trip" as const, saved: [t], savedId: t.id }, html = renderTrip(base);
+    expect(html).toContain('id="start-hike">Start hike'); expect(html).not.toContain('id="locate"');
+    expect(renderTrip({ ...base, hike: startHike("r1-1", new Date(), "u") })).toContain('id="start-hike">Back to your hike');
+    expect(renderTrip({ ...base, hike: startHike("other-1", new Date(), "u") })).toContain('id="start-hike">Start hike');
+  });
+  it("lists when this trip was hiked, each with Remove", () => {
+    const t = saved(), body = { run_id: "r1", candidate: 1, started_on: "2026-10-09", finished_on: "2026-10-11", walked_m: null, day_ends_m: null };
+    const html = renderTrip({ ...INITIAL, run: t.run, view: "trip", saved: [t], savedId: t.id, hikes: [{ hike_id: "h1", tripId: "r1-1", sent: false, body }, { hike_id: "h2", tripId: "r9-1", sent: false, body }] });
+    expect(html).toContain("Hiked Oct 9 to Oct 11, 2026"); expect(html).toContain('data-unhike="h1"'); expect(html).not.toContain('data-unhike="h2"');
   });
 });
 
@@ -119,19 +123,14 @@ describe("renderTrip, review fixes", () => {
     const r = run({ ...geo, waypoints: [{ name: "J", desc: "j", lat: 39, lon: -79.4, dist_m: 1, ele: null, kind: "junction" }] });
     expect(renderTrip({ ...INITIAL, run: r, view: "trip", junctions: true })).toContain('id="junctions" checked');
   });
-  it("updates the GPS line and save progress in place, without rebuilding the panel", () => {
-    const r = run(geo);
+  it("updates save progress in place, without rebuilding the panel", () => {
     const root = document.createElement("div");
-    const where = (alongM: number) => ({ onRoute: true as const, alongM, offM: 3, day: null, next: { label: "End", distM: 100, gainFt: 1 }, ambiguous: false, accuracyM: 5 });
-    const s1 = { ...INITIAL, run: r, view: "trip" as const, gps: { mode: "on" as const, fix: { lon: 0, lat: 0, accuracyM: 5 }, where: where(500) }, saving: { id: "r1-1", done: 1, total: 10, failed: 0 } };
+    const s1 = { ...INITIAL, run: run(geo), view: "trip" as const, saving: { id: "r1-1", done: 1, total: 10, failed: 0 } };
     root.innerHTML = renderTrip(s1);
-    const cancel = root.querySelector("#save-cancel");
-    const s2 = { ...s1, gps: { ...s1.gps, where: where(1609.344) }, saving: { ...s1.saving, done: 2 } };
+    const cancel = root.querySelector("#save-cancel"), s2 = { ...s1, saving: { ...s1.saving, done: 2 } };
     expect(patchTrip(root, s1, s2)).toBe(true);
-    expect(root.querySelector("#gps-line")!.textContent).toContain("mile 1.0 of 18.6");
-    expect(root.querySelector("#save-progress")!.textContent).toContain("2 / 10");
-    expect(root.querySelector("#save-cancel")).toBe(cancel);
-    expect(patchTrip(root, s1, { ...s2, gps: { mode: "off" as const } })).toBe(false); // a mode change needs a full render
+    expect(root.querySelector("#save-progress")!.textContent).toContain("2 / 10"); expect(root.querySelector("#save-cancel")).toBe(cancel);
+    expect(patchTrip(root, s1, { ...s1, saving: null })).toBe(false);
   });
 });
 

@@ -28,3 +28,9 @@ export function shortDate(iso: string | null | undefined): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "unknown" : d.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 }
+
+/** The day something was done on this phone, by the phone's own clock. */
+export function shortLocalDate(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "unknown" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
