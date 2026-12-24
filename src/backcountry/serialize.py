@@ -9,6 +9,7 @@ from dataclasses import asdict
 from shapely.geometry import mapping
 
 from backcountry.difficulty import RULES
+from backcountry.feed import trip_name
 from backcountry.export import candidate_record, route_pieces, route_segments, route_waypoints
 from backcountry.ingest import DEM_ATTRIBUTION, OSM_ATTRIBUTION
 from backcountry.planning import candidate_level
@@ -102,7 +103,14 @@ def trip_title(kind: str, start_text: str, finish_text: str | None = None) -> tu
     return f"{start_text} to {start_text} ({kind})", f"{start_text} ({kind})"
 
 
-def candidate_payload(i: int, c, start_text: str, osm_retrieved_at: str, finish_text: str | None = None) -> dict:
+def named_start(start: dict) -> str | None:
+    """The start's own name for a trip name: a trailhead's or the data's, not "map point ..." or "an unnamed start point"."""
+    name = start.get("name")
+    return None if not name or name == "an unnamed start point" or name.startswith("map point ") else name
+
+
+def candidate_payload(i: int, c, start_text: str, osm_retrieved_at: str, finish_text: str | None = None,
+                      start_name: str | None = None, destination_name: str | None = None) -> dict:
     one_way = c.kind == "one_way"
     title, end_text = trip_title(c.kind, start_text, finish_text)
     description = gpx_description(c.route, osm_retrieved_at)
@@ -116,7 +124,8 @@ def candidate_payload(i: int, c, start_text: str, osm_retrieved_at: str, finish_
     for p in pieces:
         p["points"] = [list(pt) for pt in p["points"]]
     return {
-        "index": i, "kind": c.kind, "length_m": c.length_m, "gain_ft": c.route.gain_ft, "loss_ft": c.route.loss_ft,
+        "index": i, "name": trip_name(c.kind, c.route.edges, start_name, destination_name),
+        "kind": c.kind, "length_m": c.length_m, "gain_ft": c.route.gain_ft, "loss_ft": c.route.loss_ft,
         "road_m": c.road_m, "last_resort_m": c.last_resort_m, "repeated_m": c.repeated_m, "penalty": c.penalty,
         "segments": route_segments(c.route),
         "geometry": mapping(c.route.line_wgs84),
@@ -159,7 +168,8 @@ def run_payload(run_id: str, region, result, raw, tg, generated_at: str, diff: s
         "start": result.start,
         "search": {k: v for k, v in report.items() if k != "candidates"},
         "candidates": [candidate_payload(i, c, result.start.get("name") or result.start["how"], tg.retrieved_at,
-                                         (report.get("finish") or {}).get("name") or (report.get("finish") or {}).get("how"))
+                                         (report.get("finish") or {}).get("name") or (report.get("finish") or {}).get("how"),
+                                         named_start(result.start), (report.get("destination") or {}).get("name"))
                        for i, c in enumerate(report["candidates"], 1)],
         "data_sources": data_sources(region, raw, result),
         "data_cut": raw.get("cut"),

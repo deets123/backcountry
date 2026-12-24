@@ -803,3 +803,11 @@ def test_run_notices_checked_at_covers_recreation_gov(zion_env, grid):
     c = TestClient(create_app(env, web_dist=env.runs_dir / "no-web", ridb_fetch=_ridb_fetch()))
     run = c.post("/api/regions/zion_box/generate", json={"trailhead": str(grid.ids["g00"]), "total": "2-8", "type": "loop"}).json()
     assert c.get(f"/api/runs/{run['run_id']}/notices", params={"candidate": 1}).json()["checked_at"]
+
+
+def test_planned_candidates_get_a_name(client, grid):
+    body = {"trailhead": str(grid.ids["g00"]), "total": "2.4-5.1", "type": "loop"}
+    run = client.post("/api/regions/dolly_sods/generate", json=body).json()
+    names = [c["name"] for c in run["candidates"]]
+    assert all(n.endswith(" loop") for n in names), names
+    assert all("Road" not in n and "Trail" not in n for n in names)  # Grid Road is a road; "Trail" is dropped

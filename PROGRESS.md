@@ -1321,7 +1321,7 @@ for that layer, and trips saved with it are marked incomplete. **Still to fix:**
 retired layer for the command line's HTML preview maps.
 
 **Checked**
-- Web 382 unit tests and 22 browser tests passed; Python 937 passed, 30 skipped (unchanged code).
+- After the PR 19 review fixes: web 393 unit tests and 33 browser tests passed.
 - Real trips from Dolly Sods, Zion and Shenandoah opened from their addresses on this server, at phone and desktop sizes, with no
   page errors. Zion's current closure of the road to the West Rim Trailhead showed on the trip page.
 
@@ -1331,7 +1331,8 @@ retired layer for the command line's HTML preview maps.
   sources were checked when they weren't.
 - The review on PR 19 found 13 more, each reproduced with a failing test, then fixed. The one about facts: on a day that walks the same
   trail back, the page could say there were no campsites or water when there were (the data gives a feature one mile, on the first
-  pass). Each day now lists what its own line passes (a stream crossing only where its line goes through it). The rest: park notices stopped being asked for after leaving a trip; Before you go
+  pass). Each day now lists what its own line passes (a stream crossing only where its line goes through it).
+  The rest: park notices stopped being asked for after leaving a trip; Before you go
   opened by its address had no way out; an older trip's results replaced the newest; Explore stayed empty after a failed area search
   or an offline start; older saved trips had no "Save again"; a saved trip lost its trail lines to the planning area's; resizing
   the panel undid the user's map position; a phone held sideways left no room to fit a trip; GPX and Chat landed under the day buttons;
@@ -1350,3 +1351,71 @@ retired layer for the command line's HTML preview maps.
 - Trips saved before this need saving again to get aerial imagery offline ("Save again" is offered); until then they have Topo.
 - Before you go lists every permit Recreation.gov has for a park, including canyoneering ones that don't concern the trip. The ones
   about the route come first.
+
+## Redesign piece 1 — Area feed (built 2026-12-23; awaiting your check)
+
+Contract: `docs/superpowers/specs/2026-12-23-redesign-backend-contract.md`, section 1. Plan:
+`docs/superpowers/plans/2026-12-23-area-feed.md`.
+
+**Built.** `POST /api/regions/{id}/feeds`, `GET /api/feeds/{id}?page=`, `POST /api/feeds/{id}/trips/{trip}/open`, in the
+contract's exact shapes, and a `name` on every planned candidate (feed or planner).
+- `feed.py` holds the pure pieces: trip names, the card line (the route's own vertices, at most 200, within 15 m), the
+  profile (at most 120 points, null feet), misses in plain words, the settings check and pages. `api/feeds.py` is the
+  service, and `api/feed_routes.py` holds the routes.
+- Each start runs the engine's own `plan_trip`, with a 6 s search budget (`START_SECONDS`).
+- One worker runs, and it waits between starts while anyone is planning. Feeds take no planning slot, and an area with a
+  feed under way isn't evicted.
+- Published trips only ever get added after earlier ones. At most 2 trips per start go on a page, and the rest wait for
+  later pages. Near-copies (half their length shared, the engine's `overlap`) are dropped across starts.
+- A feed pauses once one page past the furthest page asked for is ready, and stops at 50 trips.
+- Finished feeds are cached by area, data version, settings and engine version, re-ranked, without who asked. Feeds
+  expire an hour after their last read.
+
+**Measured** (laptop, beta off; backpacking is 2 nights at 6–11 mi a day, the day hike 5–10 mi):
+
+| Area | Area load (cold) | First trips, backpacking | First trips, day hike | Until paused (2 pages), backpacking | Starts |
+|---|---|---|---|---|---|
+| Dolly Sods | 0.1 s | 5.5 s | 0.1 s | 67 s | 25 |
+| Zion | 0.5 s | 6.1 s | 6.0 s | 88 s | 194 |
+| Shenandoah | 83 s | 6.1 s | 1.5 s | 95 s | 1,592 |
+
+First trips arrive within the 10 s target everywhere once the area is loaded. Shenandoah's 83 s cold load comes before
+the feed starts; it's the same load planning pays today.
+
+**My calls (rulings), easy to change.**
+- Starts are listed trailheads, then mapped trailheads, then parking by a trail. Places where a trail meets a road are
+  used only when an area has fewer than 5 of those. Without this Zion had 707 starts (513 of them road crossings) and
+  Shenandoah 10,572.
+- When the search ends, leftover trips from one start go on later pages, still 2 per start a page.
+- The trip name gets miles added on both trips when two share a name, so an earlier card's name can gain ", 18 mi".
+- If even 200 points can't keep the line within 15 m on a very long trip, the tolerance grows until it fits. That is the
+  only time it is looser than 15 m.
+- A feed where a start failed isn't cached, so the next person gets a fresh search rather than the gap.
+
+**Review.** A fresh reviewer found 4 Important problems, all fixed test-first:
+- an unknown destination gave an empty cached feed; it is now a 400 when the feed starts;
+- a feed with failed starts was cached;
+- the worker served the least recently read feed first;
+- one start's leftovers were dropped.
+
+**PR #18 review (Codex and a second Claude reviewer).** Seven findings, all fixed test-first (1001 tests pass):
+- A feed nobody has read for 2 minutes stops searching; reading it resumes. Expired feeds are dropped by the worker
+  too, so an abandoned feed no longer searches on.
+- A better near-copy found later replaces a worse one nobody has seen yet. If the worse one is already on a page it
+  stays there (pages never change), and the better one takes its place in the cached feed.
+- A candidate that can't be built is skipped instead of failing the whole feed, and trips are built outside the
+  shared lock, so page reads don't wait on them.
+- `more` is "maybe" until the feed is done; it no longer says "no" on page 5 when a page 6 is coming.
+- A cached feed reports the trailheads really searched, not all of them.
+- A finished feed lets go of its loaded area, so the area store's memory limits work; cached trips keep their runs
+  compressed.
+- Backpacking trips no longer get a whole-trip miss against a total nobody typed (daily x days); the day misses say it.
+Re-measured on Dolly Sods and Zion afterwards: same times as above.
+
+**Known to be wrong or open.**
+- Some starts take far longer than the 6 s search budget: up to 51 s in Shenandoah, spent after the search on days,
+  features and notices.
+- Start names from the data can be long ("Doyles River Falls | Doyles River Parking | …"), as the planner shows them today.
+- Some trips have no start name (`start.name` null) when the data has none.
+- Deferred minors: an expired paused feed keeps its area from being evicted until the next feed request; an area with no
+  usable starts gives an empty feed with no note; reopening a trip whose run was deleted gives a 404.
