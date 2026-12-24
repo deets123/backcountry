@@ -5,7 +5,7 @@ import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
 import { initBeta, recordDelete, recordReplace, recordSave, storedDeletes, visibleAfterUpdate, type SyncDeps } from "./friends";
 import type { Fix } from "./gps";
-import { finishHike, hikeStore, startHike, tonightsCamp, type Hike } from "./hike";
+import { finishHike, hikeStore, startHike, walked, type Hike } from "./hike";
 import { createMap, type TripMap } from "./map";
 import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
 import { refreshLevels } from "./offline/levels";
@@ -226,7 +226,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     const s = store.get(), c = currentCandidate(s);
     if (!s.hike || !c || s.view !== "hike" || openTripId(s) !== s.hike.tripId) return;
     const r = track(c, fix, s.hike.progress);
-    const hike = r.progress === s.hike.progress ? s.hike : { ...s.hike, progress: r.progress };
+    const hike = r.progress === s.hike.progress ? s.hike : walked(s.hike, r.progress, r.track.on ? r.track.day : null, new Date(at));
     const day = r.track.on ? r.track.day : null, was = s.gps.mode === "on" && s.gps.track.on ? s.gps.track.day : null;
     store.set({ hike, gps: { mode: "on", fix, track: r.track, at } });
     if (hike !== s.hike) hikes.setCurrent(hike);
@@ -699,11 +699,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (h) setHike({ ...h, keepAwake: on });
       void (on ? awake.on() : awake.off());
     },
-    async campTonight() {
+    async campTonight(n: number) {
       const s = store.get(), c = currentCandidate(s), t = s.gps.mode === "on" && s.gps.track.on ? s.gps.track : null;
-      if (!s.hike || !c?.plan || !t || t.rough || isOld(s, Date.now())) return;
-      const n = tonightsCamp(s.hike, new Date(), c.plan.camps.length, t.day);
-      if (n === null) return;
+      if (!n || !s.hike || !c?.plan || !t || t.rough || t.reverse || isOld(s, Date.now())) return;
       const res = moveCamp(campsOf(c), n, t.alongM, c.length_m);
       if ("error" in res) return store.set({ error: res.error, status: "" });
       await setCamps(res.campsM);

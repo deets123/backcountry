@@ -8,6 +8,7 @@ export function createWakeLock(nav: Navigator, doc: Document, onState: (s: Awake
     try {
       const lock = await nav.wakeLock.request("screen");
       if (!wanted) { void lock.release().catch(() => {}); return; }
+      if (held) void held.release().catch(() => {});  // an earlier request answered as well: one lock is enough
       held = lock;
       lock.addEventListener("release", () => {
         if (held !== lock) return;

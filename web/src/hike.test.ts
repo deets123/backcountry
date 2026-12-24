@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { MI, runOf, trip } from "./fixtures/trip";
-import { finishHike, hikeStore, hikedText, localDate, startHike, tonightsCamp, type HikeRecord } from "./hike";
+import { campChoices, finishHike, hikeStore, hikedText, localDate, startHike, walked, type HikeRecord } from "./hike";
 import type { SavedTrip } from "./offline/db";
 
 const saved = (campsM: number[] | null = null) => ({ id: "r1-1", run: runOf(trip(18, [6, 12])), index: 1, campsM } as unknown as SavedTrip);
@@ -63,10 +63,23 @@ describe("ending it", () => {
 });
 
 describe("tonight's camp", () => {
-  const h = startHike("r1-1", new Date(2026, 9, 9, 8), "u"), on = (d: number, day: number) => tonightsCamp(h, new Date(2026, 9, d, 19), 2, day);
-  it("is the calendar night's, even past the planned camp", () => { expect(on(9, 1)).toBe(1); expect(on(9, 2)).toBe(1); expect(on(10, 2)).toBe(2); });
-  it("follows the day walked when the trip runs longer than planned, and there's none on the last day", () => {
-    expect(on(12, 2)).toBe(2); expect(on(11, 3)).toBeNull(); expect(tonightsCamp(h, new Date(2026, 9, 9), 0, 1)).toBeNull();
+  const c = trip(18, [6, 12]), h = startHike("r1-1", new Date(2026, 9, 9, 8), "u");
+  const on = (when: Date, mile: number, day: number, hike = h) => campChoices(hike, when, c, mile * MI, day);
+  const evening = (d: number) => new Date(2026, 9, d, 19);
+  it("is the calendar night's, even past the planned camp, with the day being walked as the other choice", () => {
+    expect(on(evening(9), 5, 1)).toEqual([1]); expect(on(evening(9), 7, 2)).toEqual([1, 2]); expect(on(evening(10), 11, 2)).toEqual([2]);
   });
-  it("counts days across a clock change", () => { expect(tonightsCamp(startHike("t", new Date(2026, 9, 31, 8), "u"), new Date(2026, 10, 1, 19), 3, 1)).toBe(2); });
+  it("after midnight it's still that night", () => { expect(on(new Date(2026, 9, 10, 0, 30), 7.3, 2)).toEqual([1, 2]); expect(on(new Date(2026, 9, 10, 5), 11, 2)).toEqual([2]); });
+  it("never offers a camp that can't go here", () => { expect(on(evening(10), 5.3, 1)).toEqual([1]); });
+  it("follows the day walked on a longer trip, and there's none on the last day or without days", () => {
+    expect(on(evening(12), 11, 2)).toEqual([2]); expect(on(evening(11), 14, 3)).toEqual([]); expect(campChoices(h, evening(9), trip(6, null), MI, 1)).toEqual([]);
+  });
+  it("counts days across a clock change", () => { expect(on(new Date(2026, 10, 1, 19), 9, 2, startHike("t", new Date(2026, 9, 31, 8), "u"))).toEqual([2]); });
+  it("a hike tapped the evening before starts the day they walk", () => {
+    const eve = startHike("t", new Date(2026, 9, 8, 21), "u"), p = (m: number) => ({ anchorM: m * MI, furthestM: m * MI });
+    expect(walked(eve, p(0.1), 1, new Date(2026, 9, 9, 9)).startedOn).toBe("2026-10-08");  // still at the trailhead
+    const off = walked(eve, p(0.5), 1, new Date(2026, 9, 9, 9)); expect(off).toMatchObject({ startedOn: "2026-10-09", progress: p(0.5) });
+    expect(walked(off, p(5), 1, evening(10)).startedOn).toBe("2026-10-09");  // set once
+    expect(walked(eve, p(8), 2, evening(9)).startedOn).toBe("2026-10-08");  // first looked at on Day 2: they had set off before
+  });
 });

@@ -2,7 +2,9 @@
 // in the exact body the server's hike log takes (PUT /api/hikes/{hike_id}), to be sent once it's connected.
 import { M_PER_MI, shortDate } from "./format";
 import type { SavedTrip } from "./offline/db";
+import { campsOf, moveCamp } from "./resplit";
 import { NO_PROGRESS, type Progress } from "./track";
+import type { Candidate } from "./types";
 
 export interface Hike { id: string; tripId: string; startedOn: string; progress: Progress; keepAwake: boolean }
 export interface HikeRecord {
@@ -37,12 +39,20 @@ export function finishHike(h: Hike, rec: SavedTrip, end: { startedOn: string; fi
     body: { run_id: rec.run.run_id, candidate: rec.index, started_on: end.startedOn, finished_on: end.finishedOn, walked_m, day_ends_m: ends } };
 }
 
-/** Which camp "tonight" is: by the calendar, because someone who stops past the planned camp is still on that night. A
- * trip taking more nights than planned goes by the day being walked. Null when no planned camp is ahead. */
-export function tonightsCamp(h: Hike, now: Date, nights: number, day: number): number | null {
-  const night = Math.round((Date.parse(localDate(now)) - Date.parse(h.startedOn)) / 86_400_000) + 1;
-  if (night >= 1 && night <= nights) return night;
-  return day <= nights ? day : null;
+const SET_OFF_M = 400, LATE_NIGHT_MS = 4 * 3_600_000;  // before 4 am it's still the night before
+
+/** The hike after a new position. Started the evening before, to have the trip saved: it begins the day they set off. */
+export function walked(h: Hike, progress: Progress, day: number | null, now: Date): Hike {
+  const setsOff = h.progress.furthestM < SET_OFF_M && progress.furthestM >= SET_OFF_M && day === 1;
+  return { ...h, progress, startedOn: setsOff ? localDate(now) : h.startedOn };
+}
+
+/** The camps that could be tonight's here, likeliest first. By the calendar, because someone who stops past the planned
+ * camp is still on that night; then by the day being walked, for a trip that runs ahead or behind. Only camps that can
+ * go here: they stay in order along the route. */
+export function campChoices(h: Hike, now: Date, c: Candidate, alongM: number, day: number): number[] {
+  const camps = campsOf(c), night = Math.round((Date.parse(localDate(new Date(now.getTime() - LATE_NIGHT_MS))) - Date.parse(h.startedOn)) / 86_400_000) + 1;
+  return [...new Set([night, day])].filter((n) => n >= 1 && n <= camps.length && "campsM" in moveCamp(camps, n, alongM, c.length_m));
 }
 
 export function hikedText(r: HikeRecord): string {

@@ -40,4 +40,11 @@ describe("keeping the screen on", () => {
     await show("hidden"); await show("visible"); expect(states.at(-1)).toBe("on");
     await lock.off(); (made[1] as unknown as EventTarget).dispatchEvent(new Event("release")); expect(states.at(-1)).toBe("off");
   });
+  it("holds one lock at most when it's switched off and on before the phone answers", async () => {
+    const gives: ((l: unknown) => void)[] = [], locks = [0, 1].map(() => Object.assign(new EventTarget(), { release: vi.fn(async () => {}) }));
+    const { lock, states } = setup(() => new Promise((r) => { gives.push(r); }));
+    const a = lock.on(); await lock.off(); const b = lock.on();
+    gives[0]!(locks[0]); gives[1]!(locks[1]); await a; await b; expect(states.at(-1)).toBe("on");
+    await lock.off(); for (const l of locks) expect(l.release).toHaveBeenCalled();
+  });
 });

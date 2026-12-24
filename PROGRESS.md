@@ -1451,11 +1451,16 @@ Design: `docs/superpowers/specs/2026-12-23-redesign-design.md` ("Start hike"). P
   over the hike page; a phone refusing to keep the screen on wasn't mentioned.
 - With 30 m of GPS noise, 2 of about 25,000 positions named the wrong day (single ones at a loop's trailhead), and how far they got was
   never overstated.
+- The reviews on PR 23 found four more, fixed the same way: a hike could start on a trip being replaced; "Camp here tonight" named the
+  wrong camp when Start was tapped the evening before or after midnight (it now offers both camps when date and day disagree);
+  walking a loop backwards gave confident wrong numbers; the screen could stay on after a quick off and on.
 - A hike finished in the browser test is accepted as is by the real hike log.
 
 **Limits**
 - Location works only with the app open and the screen on: a web page gets nothing while the phone is locked.
 - After a long gap on trail walked twice, the app can't know which way you're going. It guesses, and offers the other mile.
+- It follows the planned direction. Walking a loop the other way is noticed within half a mile (40 real loops, simulated); then the page
+  says its days and miles left don't apply. Before that it shows the last day's numbers.
 - Not tried on a real phone or a real trail.
 - Finished hikes aren't sent to the server yet (milestone 6), so clearing the browser's data loses them.
 

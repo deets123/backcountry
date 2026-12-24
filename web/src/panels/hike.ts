@@ -1,7 +1,7 @@
 // Start hike: the map follows you, and this says which day it is, what's left to camp and what comes next. A fix arrives
 // every second or so, so each part is redrawn only when its words change, and buttons never are.
 import { FT_PER_M, M_PER_MI } from "../format";
-import { localDate, tonightsCamp } from "../hike";
+import { campChoices, localDate } from "../hike";
 import { dayProfileSvg } from "../profile";
 import { currentCandidate } from "../selectors";
 import type { State } from "../store";
@@ -21,7 +21,7 @@ export const isOld = (s: State, now: number): boolean => s.gps.mode === "on" && 
 function dayPill(s: State, c: Candidate): string {
   const t = here(s), days = tripDays(c).length;
   if (days === 1) return "Whole trip";  // a day hike, or a longer trip whose days weren't planned
-  return t ? `<i style="background:${dayColor(t.day)}"></i>Day ${t.day} of ${t.days}` : `${days} days`;
+  return t && !t.reverse ? `<i style="background:${dayColor(t.day)}"></i>Day ${t.day} of ${t.days}` : `${days} days`;
 }
 
 function nowHtml(s: State, c: Candidate, now: number): string {
@@ -33,6 +33,7 @@ function nowHtml(s: State, c: Candidate, now: number): string {
   if (t.rough) notes.push(`Your position is rough: within ${grouped(g.fix.accuracyM * FT_PER_M)} ft.`);
   const extra = notes.length ? `<p class="note" id="hike-fix">${notes.join(" ")}</p>` : "";
   if (!t.on) return `<p class="go small">Off the route: the nearest point on it is ${mi(t.offM)} mi away.</p>${extra}`;
+  if (t.reverse) return `<p class="go small">You're walking this route the other way, so its days and miles left don't apply.</p><p>Mile ${mi(t.alongM)} of ${mi(c.length_m)}.</p>${extra}`;
   const end = t.day < t.days ? `to ${esc(t.endLabel)}` : c.kind === "one_way" ? "to the finish" : "back to the start";
   const today = t.days > 1 ? " today" : "";
   const climb = t.climbFt === null ? `Climbing left${today} unknown.` : `${grouped(t.climbFt)} ft of climbing left${today}.`;
@@ -50,17 +51,20 @@ function passHtml(s: State, c: Candidate): string {
   return `<p>The route comes through here twice.</p><button type="button" class="primary quiet" data-pass="${(+mi(m) * M_PER_MI).toFixed(1)}">I'm at mile ${mi(m)}${days.length > 1 ? ` (Day ${day.index})` : ""}</button>`;
 }
 
-function camp(s: State, c: Candidate, now: number): { text: string; hidden: boolean; disabled: boolean } {
+/** Tonight's camp and, when the date and the day walked disagree, the other it could be. */
+function camp(s: State, c: Candidate, now: number): { ns: number[]; disabled: boolean } {
   const t = here(s), nights = c.plan?.camps.length ?? 0;
-  const n = s.hike ? tonightsCamp(s.hike, new Date(now), nights, t?.day ?? 1) : null;
-  return { text: n ? `Camp here tonight (Camp ${n})` : "", hidden: n === null, disabled: !t || t.atCamp !== null || t.rough || isOld(s, now) };
+  if (!t) return { ns: nights ? [0] : [], disabled: true };  // no place to set it yet
+  return { ns: s.hike ? campChoices(s.hike, new Date(now), c, t.alongM, t.day) : [], disabled: t.atCamp !== null || t.rough || t.reverse || isOld(s, now) };
 }
+const campText = (n: number | undefined) => (n ? `Camp here tonight (Camp ${n})` : "Camp here tonight");
+const otherText = (n: number | undefined) => (n ? `Make it Camp ${n} instead` : "");
 
 const awakeNote = (s: State) => (s.awake === "unsupported" ? "This browser can't keep the screen on. "
   : s.awake === "refused" ? "Your phone didn't allow keeping the screen on. " : "") + "Location stops when the phone locks.";
 
 function endHtml(s: State, now: number): string {
-  const h = s.hike!, p = h.progress, unsure = p.sure === false || p.jumpM !== undefined || p.furthestM === 0;
+  const h = s.hike!, p = h.progress, unsure = p.sure === false || p.guess === true || p.jumpM !== undefined || p.furthestM === 0;
   return `<section id="hike-end"><h2>Did you finish the trip?</h2>
 <div class="row"><label>Started<input type="date" name="started" value="${h.startedOn}"></label><label>Finished<input type="date" name="finished" value="${localDate(new Date(now))}"></label></div>
 <button type="button" class="primary" id="end-finished">Finished</button>
@@ -83,7 +87,8 @@ ${s.ending ? endHtml(s, now) : ""}
 <div id="hike-pass">${passHtml(s, c)}</div>
 ${rec && !rec.complete ? `<div class="warn"><b>The offline map is incomplete:</b> ${rec.problems.map(esc).join(" ")}</div>` : ""}
 ${s.mapNote ? `<p class="note" id="map-note">${esc(s.mapNote)}</p>` : ""}
-<button type="button" class="primary" id="camp-tonight"${b.hidden ? " hidden" : ""}${b.disabled ? " disabled" : ""}>${b.text}</button>
+<button type="button" class="primary" id="camp-tonight" data-camp="${b.ns[0] ?? ""}"${b.ns.length ? "" : " hidden"}${b.disabled ? " disabled" : ""}>${campText(b.ns[0])}</button>
+<button type="button" class="link" id="camp-other" data-camp="${b.ns[1] ?? ""}"${b.ns.length > 1 && !b.disabled ? "" : " hidden"}>${otherText(b.ns[1])}</button>
 <label class="check"><input type="checkbox" id="keep-awake"${s.hike.keepAwake ? " checked" : ""}> Keep the screen on</label>
 <p class="note" id="awake-note">${awakeNote(s)}</p>`;
 }
@@ -98,15 +103,19 @@ export function patchHike(root: HTMLElement, s: State, now = Date.now()): boolea
   };
   put("#hike-day", dayPill(s, c)); put("#hike-now", nowHtml(s, c, now)); put("#hike-pass", passHtml(s, c)); put("#awake-note", awakeNote(s));
   const b = camp(s, c, now);
-  if (button.textContent !== b.text) button.textContent = b.text;
-  button.hidden = b.hidden; button.disabled = b.disabled;
+  const other = root.querySelector<HTMLButtonElement>("#camp-other")!;
+  for (const [el, n, words] of [[button, b.ns[0], campText(b.ns[0])], [other, b.ns[1], otherText(b.ns[1])]] as const) {
+    if (el.textContent !== words) el.textContent = words;
+    el.dataset.camp = n ? String(n) : "";
+  }
+  button.hidden = !b.ns.length; button.disabled = b.disabled; other.hidden = b.ns.length < 2 || b.disabled;
   root.querySelector<HTMLElement>("#recenter")!.hidden = s.following;
   return true;
 }
 
 export interface HikeEnd { startedOn: string; finishedOn: string; walkedM: number | null }
 export interface HikeActions {
-  campTonight(): void; thisPass(m: number): void; recenter(): void; keepAwake(on: boolean): void;
+  campTonight(n: number): void; thisPass(m: number): void; recenter(): void; keepAwake(on: boolean): void;
   askEnd(): void; cancelEnd(): void; end(e: HikeEnd): void; discardHike(): void; leaveHike(): void;
 }
 
@@ -115,7 +124,7 @@ export function bindHike(root: HTMLElement, actions: HikeActions): void {
   const value = (name: string) => root.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value ?? "";
   const end = (walkedM: number | null) => actions.end({ startedOn: value("started"), finishedOn: value("finished"), walkedM });
   on("#hike-back", () => actions.leaveHike());
-  on("#camp-tonight", () => actions.campTonight());
+  for (const sel of ["#camp-tonight", "#camp-other"]) on(sel, () => actions.campTonight(Number(root.querySelector<HTMLElement>(sel)!.dataset.camp)));
   on("#recenter", () => actions.recenter());
   on("#end-hike", () => actions.askEnd());
   on("#end-cancel", () => actions.cancelEnd());

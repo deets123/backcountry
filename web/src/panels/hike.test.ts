@@ -7,7 +7,7 @@ import { bindHike, patchHike, renderHike } from "./hike";
 
 const NOW = new Date(2026, 9, 9, 15).getTime();
 const track = (over: Partial<Extract<Track, { on: true }>> = {}): Track => ({ on: true, alongM: 2 * MI, day: 1, days: 3, atCamp: null, toEndM: 4.2 * MI, endLabel: "Camp 1", climbFt: 1130.4,
-  next: null, otherM: null, rough: false, ...over });
+  next: null, otherM: null, rough: false, reverse: false, ...over });
 const state = (t: Track | null = track(), over: Partial<State> = {}, ago = 0, accuracyM = 5): State => ({ ...INITIAL, view: "hike", run: runOf(trip(18, [6, 12])), selected: 1, savedId: "r1-1",
   hike: startHike("r1-1", new Date(2026, 9, 9, 8), "u"), gps: t ? { mode: "on", fix: { lon: 0, lat: 0, accuracyM }, track: t, at: NOW - ago } : { mode: "waiting" }, ...over });
 const dom = (s: State) => { const el = document.createElement("div"); el.innerHTML = renderHike(s, NOW); return el; };
@@ -44,10 +44,21 @@ describe("the hike page", () => {
   });
   it("leaves the miles to the user when it can't be sure how far they got", () => {
     const h = state().hike!;
-    for (const progress of [{ anchorM: 0, furthestM: 0 }, { anchorM: 0, furthestM: 0, jumpM: 5 * MI }])
+    for (const progress of [{ anchorM: 0, furthestM: 0 }, { anchorM: 0, furthestM: 0, jumpM: 5 * MI }, { anchorM: 9 * MI, furthestM: 17 * MI, guess: true as const }])
       expect(dom(state(track(), { ending: true, hike: { ...h, progress } })).querySelector<HTMLInputElement>("[name=walked]")!.value).toBe("");
     const el = dom(state(track(), { ending: true, hike: { ...h, progress: { anchorM: 11 * MI, furthestM: 5 * MI, sure: false } } }));
     expect(el.querySelector<HTMLInputElement>("[name=walked]")!.value).toBe(""); expect(el.textContent).toContain("The app isn't sure how far you got");
+  });
+  it("walking it the other way says so, and gives no day, miles left or next stop", () => {
+    const s = state(track({ reverse: true, next: { text: "Spring", inM: MI, water: true } })), t = text(s);
+    expect(t).toContain("You're walking this route the other way, so its days and miles left don't apply."); expect(t).toContain("Mile 2.0 of 18.0.");
+    expect(t).not.toMatch(/Day \d|mi to|climbing left|Spring/); expect(dom(s).querySelector<HTMLButtonElement>("#camp-tonight")!.disabled).toBe(true);
+  });
+  it("offers the other camp when the date and the day walked disagree", () => {
+    const el = dom(state(track({ day: 2, alongM: 7 * MI }))), pick = vi.fn(); bindHike(el, { campTonight: pick } as never);
+    const other = el.querySelector<HTMLButtonElement>("#camp-other")!; expect(other.hidden).toBe(false); expect(other.textContent).toBe("Make it Camp 2 instead");
+    other.click(); expect(pick).toHaveBeenLastCalledWith(2); el.querySelector<HTMLElement>("#camp-tonight")!.click(); expect(pick).toHaveBeenLastCalledWith(1);
+    expect(dom(state()).querySelector<HTMLButtonElement>("#camp-other")!.hidden).toBe(true);
   });
   it("asks which way on trail walked twice", () => {
     const s = state(track({ otherM: 14 * MI })), el = dom(s), pass = vi.fn();

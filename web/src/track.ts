@@ -14,6 +14,14 @@ export interface Progress {
   sure?: boolean;
   /** A place far from the last one, seen once: it counts when the next position agrees. */
   jumpM?: number;
+  /** The last position that counted, and the furthest point in the direction they're walking: together they tell when
+   * someone walks the route the other way. */
+  atM?: number; turnM?: number; reverse?: boolean;
+  /** Where a jump ahead landed, until they've walked on from there. */
+  leapM?: number;
+  /** They jumped ahead and then walked back from there: a loop walked the other way round. How far along they "got"
+   * says nothing about how far they walked. */
+  guess?: true;
 }
 export const NO_PROGRESS: Progress = { anchorM: 0, furthestM: 0 };
 
@@ -25,7 +33,9 @@ export type Track =
       toEndM: number; endLabel: string; climbFt: number | null;
       next: { text: string; inM: number; water: boolean } | null;
       /** Where else on the route this same place is, when it comes through twice. */
-      otherM: number | null; rough: boolean };
+      otherM: number | null; rough: boolean;
+      /** Walking against the planned direction: the day, what's left and what's next don't apply. */
+      reverse: boolean };
 
 const HERE_M = 50;         // still on this stretch of trail, however well another one fits
 const TURNED_BACK_M = 400;  // this far behind isn't GPS wobble or a turnaround: they went back
@@ -37,15 +47,27 @@ const CAMPS = new Set(["camp_site", "camp_pitch"]);
 
 /** Progress after a position at `alongM`; `twice` when the route also comes through there at another mile. */
 function advance(p: Progress, alongM: number, twice: boolean): Progress {
-  const jump = Math.abs(alongM - p.anchorM) > TURNED_BACK_M;
-  if (jump && !(p.jumpM !== undefined && Math.abs(alongM - p.jumpM) <= TURNED_BACK_M)) return { ...p, jumpM: alongM };
-  // A small step back keeps the anchor: otherwise the way back from a turnaround is followed as going backwards.
-  if (alongM <= p.anchorM && p.anchorM - alongM <= TURNED_BACK_M && p.sure !== false) return p.jumpM === undefined ? p : without(p);
+  const { jumpM, ...was } = p, from = p.atM ?? p.anchorM;
+  const jump = Math.min(Math.abs(alongM - from), Math.abs(alongM - p.anchorM)) > TURNED_BACK_M;
+  if (jump && !(jumpM !== undefined && Math.abs(alongM - jumpM) <= TURNED_BACK_M)) return { ...p, jumpM: alongM };
+  const next: Progress = { ...was, atM: alongM };
+
+  // Which way: it changes after a quarter of a mile against the way they were going.
+  const turn = p.turnM ?? from;
+  if (jump) { next.turnM = alongM; next.reverse = false; next.leapM = alongM > from ? alongM : undefined; }
+  else if ((p.reverse ? alongM - turn : turn - alongM) > TURNED_BACK_M) {
+    next.turnM = alongM; next.reverse = !p.reverse;
+    if (next.reverse && p.leapM !== undefined) next.guess = true;
+  } else next.turnM = p.reverse ? Math.min(turn, alongM) : Math.max(turn, alongM);
+  if (next.leapM !== undefined && alongM - next.leapM > TURNED_BACK_M) next.leapM = undefined;
+
   const sure = twice ? !jump && p.sure !== false : true;
-  return { anchorM: Math.abs(alongM - p.anchorM) <= TURNED_BACK_M ? Math.max(alongM, p.anchorM) : alongM,
-    furthestM: sure ? Math.max(p.furthestM, alongM, jump ? p.jumpM ?? 0 : 0) : p.furthestM, ...(sure ? {} : { sure }) };
+  if (sure) delete next.sure; else next.sure = false;
+  // A small step back keeps the anchor: otherwise the way back from a turnaround is followed as going backwards.
+  next.anchorM = next.reverse || jump ? alongM : Math.max(alongM, p.anchorM);
+  if (sure) next.furthestM = Math.max(p.furthestM, alongM, jump ? jumpM ?? 0 : 0);
+  return next;
 }
-const without = ({ jumpM: _, ...p }: Progress): Progress => p;
 
 export function track(c: Candidate, fix: Fix, p: Progress, line: RouteLine = RouteLine.of(c)): { track: Track; progress: Progress } {
   const rough = fix.accuracyM > ROUGH_M, near = Math.min(OFF_ROUTE_M, Math.max(HERE_M, 3 * fix.accuracyM));
@@ -73,5 +95,5 @@ export function track(c: Candidate, fix: Fix, p: Progress, line: RouteLine = Rou
     climbFt: cum ? Math.max(0, interp(day.end_m, cum.d, cum.G) - interp(alongM, cum.d, cum.G)) : null,
     next: ahead && "features" in ahead ? { text: stopText(ahead), inM: ahead.at_m - alongM,
       water: ahead.features.some((f) => !CAMPS.has(f.kind) && !f.kind.startsWith("usfs")) } : null,
-    otherM: other, rough } };
+    otherM: other, rough, reverse: progress.reverse === true } };
 }

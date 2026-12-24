@@ -110,9 +110,31 @@ describe("how far they got", () => {
   it("one stray position far ahead changes nothing; staying there does", () => {
     const c = trip(12, [6]), p = { anchorM: 2 * MI, furthestM: 2 * MI }, stray = track(c, at(c, 8), p).progress;
     expect(stray).toMatchObject(p);
-    expect(track(c, at(c, 2.1), stray).progress).toEqual({ anchorM: expect.closeTo(2.1 * MI, 0), furthestM: expect.closeTo(2.1 * MI, 0) });
+    expect(track(c, at(c, 2.1), stray).progress).toMatchObject({ anchorM: expect.closeTo(2.1 * MI, 0), furthestM: expect.closeTo(2.1 * MI, 0) });
     expect(track(c, at(c, 8.01), stray).progress.furthestM / MI).toBeCloseTo(8, 1);
     const late = { anchorM: 11.9 * MI, furthestM: 11.9 * MI };  // one far behind doesn't either: a loop's end is beside its start
     expect(track(c, at(c, 0.2), late).progress).toMatchObject(late);
+  });
+});
+
+describe("the other way round", () => {
+  /** A 12 mi square loop. */
+  const loop = () => {
+    const c = trip(12, [6]), M = MI / 111195.08, E = M / Math.cos((39 * Math.PI) / 180);
+    return { ...c, geometry: { type: "LineString" as const, coordinates: [[0, 0], [3, 0], [3, 3], [0, 3], [0, 0]].map(([y, x]) => [-79.4 + x! * E, 39 + y! * M] as [number, number]) } };
+  };
+  it("notices a loop walked backwards from the start, and doesn't say how far they got", () => {
+    const { seen, last } = walk(loop(), range(-11.99, -8, 0.01).map((m) => -m));
+    expect(last.t.reverse).toBe(true); expect(last.t.alongM / MI).toBeCloseTo(8, 1); expect(last.p.guess).toBe(true);
+    expect(seen.findIndex((x) => x.t.reverse)).toBeLessThan(60);  // within about half a mile
+  });
+  it("notices someone walking back out, and keeps how far they got", () => {
+    const { last } = walk(loop(), [...range(0, 5, 0.05), ...range(-4.95, -3, 0.05).map((m) => -m)]);
+    expect(last.t.reverse).toBe(true); expect(last.p.furthestM / MI).toBeCloseTo(5, 1); expect(last.p.guess).toBeUndefined();
+    const on2 = walk(loop(), range(3, 4, 0.05), last.p).last; expect(on2.t.reverse).toBe(false);  // and on again
+  });
+  it("isn't said on an out and back, nor for a wander off to look at something", () => {
+    for (const { t } of walk(outAndBack(12, [6]), range(0.05, 11.95, 0.05)).seen) expect(t.reverse).toBe(false);
+    for (const { t } of walk(loop(), [...range(0, 5, 0.05), 4.9, 4.85, 4.9, ...range(5, 6, 0.05)]).seen) expect(t.reverse).toBe(false);
   });
 });
