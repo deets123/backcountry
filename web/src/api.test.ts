@@ -149,3 +149,16 @@ describe("friends and my trips", () => {
     expect(friendGpxUrl("a@x.com", "r-1")).toBe("/api/friends/trips/a%40x.com/r-1.gpx");
   });
 });
+
+describe("the area feed", () => {
+  it("starts one, asks for a page and opens a trip, at the contract's addresses", async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => { calls.push([url, init]); return new Response("{}"); }));
+    const { getFeedPage, openFeedTrip, startFeed } = await import("./api"), { DEFAULT_FILTERS, toFeedRequest } = await import("./filters");
+    const req = toFeedRequest(DEFAULT_FILTERS, null)!;
+    await startFeed("dolly_sods", req); await getFeedPage("abc", 2); await openFeedTrip("abc", "t1");
+    expect(calls.map(([u, i]) => `${i?.method ?? "GET"} ${u}`)).toEqual(["POST /api/regions/dolly_sods/feeds", "GET /api/feeds/abc?page=2", "POST /api/feeds/abc/trips/t1/open"]);
+    expect(JSON.parse(String(calls[0]![1]!.body))).toEqual(req);
+    vi.unstubAllGlobals();
+  });
+});
