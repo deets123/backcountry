@@ -1,5 +1,5 @@
 import { geojsonUrl, gpxUrl } from "../api";
-import { M_PER_MI, miles, shortDate } from "../format";
+import { M_PER_MI, miles, shortDate, shortLocalDate } from "../format";
 import { hikedText } from "../hike";
 import type { SavedTrip } from "../offline/db";
 import { estimate, megabytes, tileList, tripBox } from "../offline/tiles";
@@ -28,7 +28,7 @@ function savedDownloadsHtml(t: SavedTrip, moved: boolean): string {
 
 function savedLineHtml(t: SavedTrip, run: Run): string {
   const osm = run.data_sources.find((d) => d.name.startsWith("OpenStreetMap"))?.retrieved_at ?? null;
-  return `<p class="note" id="saved-line">Saved for offline ${shortDate(t.savedAt)} · trail data retrieved ${shortDate(osm)} · map tiles from USGS The National Map, ${shortDate(t.savedAt)} · ${megabytes(t.bytes)}${t.persisted ? "" : " · the browser may clear it if the phone runs low on storage"}</p>`
+  return `<p class="note" id="saved-line">Saved for offline ${shortLocalDate(t.savedAt)} · trail data retrieved ${shortDate(osm)} · map tiles from USGS The National Map, ${shortLocalDate(t.savedAt)} · ${megabytes(t.bytes)}${t.persisted ? "" : " · the browser may clear it if the phone runs low on storage"}</p>`
     + (t.complete ? "" : `<div class="warn" id="incomplete"><b>Incomplete:</b> ${t.problems.map(esc).join(" ")}</div>`);
 }
 
@@ -49,7 +49,7 @@ function saveHtml(s: State, c: Candidate, saved: SavedTrip | null): string {
   const box = tripBox(c);
   if ((saved && !again) || s.offline || !box) return "";
   const est = estimate(tileList(box));
-  return `<button class="primary" id="save-offline">${again ? "Save again" : "Save for offline"}<small>about ${est.count} map tiles, ${megabytes(est.bytes)}</small></button>`;
+  return `<button class="primary quiet two-line" id="save-offline">${again ? "Save again" : "Save for offline"}<small>about ${est.count} map tiles, ${megabytes(est.bytes)}</small></button>`;
 }
 
 /** One way: open the drive between the two trailheads in the phone's map app. We send only the two trailhead

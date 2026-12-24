@@ -840,7 +840,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     const wasOpen = openTripId(prev), isOpen = openTripId(s);
     if ((isOpen && isOpen !== wasOpen) || (s.friendTrip && s.friendTrip !== prev.friendTrip)) fitTrip();
     if (s.view === "hike" && prev.view !== "hike") enterHike();
-    else if (s.view !== "hike" && prev.view === "hike") leaveHike();
+    else if (s.view !== "hike" && prev.view === "hike") { leaveHike(); if (isOpen) fitTrip(); }  // the whole trip again
     if (s.sheet !== prev.sheet && isOpen && !map?.movedByUser()) fitTrip(true);  // never away from where the user moved it
   });
   tabs.addEventListener("click", (e) => {

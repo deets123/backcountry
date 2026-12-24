@@ -56,6 +56,9 @@ test("Start hike saves the trip, follows me along it, and knows the day", async 
   await context.setGeolocation({ longitude: day2[0] + 0.05, latitude: day2[1], accuracy: 10 });
   await expect(page.locator("#hike-now")).toContainText("Off the route"); await expect(page.locator("#hike-day")).toHaveText("2 days");
   await page.click("#hike-back"); await expect(page.locator("#start-hike")).toHaveText("Back to your hike");
+  // the trip page's map shows the whole trip again
+  const ends = [await pointAt(page, 0.02), await pointAt(page, 0.5)];
+  await expect.poll(async () => { for (const e of ends) { const [x, y] = await onScreen(page, e); if (x < 0 || x > 390 || y < 0 || y > await card()) return false; } return true; }).toBe(true);
 });
 
 test("closing the app with no signal comes back to the hike at once", async ({ page, context }) => {

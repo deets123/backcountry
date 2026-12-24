@@ -159,6 +159,7 @@ body[data-layout="hike"] .maplibregl-ctrl-top-left, body[data-layout="hike"] .ma
 #hike-now p { margin: 0 0 6px; } #hike-now .go { font-size: 30px; line-height: 1.15; font-weight: 700; margin: 0 0 4px; } #hike-now .go.small { font-size: 21px; }
 #hike-pass { font-size: 16px; } #hike-pass p { margin: 10px 0 0; }
 #hike-end { border-bottom: 1px solid var(--line); margin-bottom: 14px; padding-bottom: 6px; } #hike-end h2 { margin-top: 0; }
+.primary.two-line { flex-direction: column; line-height: 1.25; } .primary.two-line small { font-size: 14px; font-weight: 400; }
 .nav-row.hiking { margin: 0 0 12px; }
 @media (min-width: 900px) {
   body[data-layout="hike"] .sheet { height: auto; max-height: none; } .hike-top { left: calc(var(--sheet-w) + 12px); right: 12px; } .hike-recenter { position: fixed; top: auto; bottom: 24px; right: 24px; }

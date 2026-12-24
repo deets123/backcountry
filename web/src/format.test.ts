@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feet, feetFromMeters, miles, shortDate, signedFeet } from "./format";
+import { feet, feetFromMeters, miles, shortDate, shortLocalDate, signedFeet } from "./format";
 
 describe("format", () => {
   it("formats miles and feet in user units", () => {
@@ -12,6 +12,14 @@ describe("format", () => {
     expect(miles(null)).toBe("unknown");
     expect(feet(undefined)).toBe("unknown");
     expect(signedFeet(null, 5)).toBe("unknown");
+  });
+});
+
+describe("shortLocalDate", () => {
+  it("is the day on the phone, not UTC's", () => {
+    expect(shortLocalDate(new Date(2026, 11, 23, 21, 30).toISOString())).toBe("Dec 23, 2026");  // west of Greenwich, UTC says the 24th
+    expect(shortLocalDate(new Date(2026, 11, 23, 0, 30).toISOString())).toBe("Dec 23, 2026");   // east of it, the 22nd
+    expect(shortLocalDate("x")).toBe("unknown");
   });
 });
 
