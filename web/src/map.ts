@@ -28,6 +28,10 @@ export interface TripMap {
   setTrip(c: Candidate | null, popupHtml?: (f: RouteFeature) => string): void;
   setJunctions(c: Candidate | null, show: boolean): void;
   setPosition(fix: Fix | null): void;
+  /** Keeps a position in the middle of the part of the map that shows, until the user moves the map. */
+  follow(lon: number, lat: number): void;
+  /** Follows again after the user moved the map. */
+  recenter(lon: number, lat: number): void;
   /** Start points show while planning and are hidden on a trip's map. */
   showStarts(show: boolean): void;
   setCampDrag(onDrop: ((index: number, lon: number, lat: number) => void) | null): void;
@@ -38,6 +42,7 @@ export interface TripMap {
 
 const INK = "#14251F", OTHER_DAY = "#B9C4BF";
 
+const FOLLOW_ZOOM = 14, NO_PAD = { top: 0, bottom: 0, left: 0, right: 0 };
 const CREDIT_MS = 6000;
 const PAD = 36, PAD_TOP = 60, MIN_STRIP_PX = 120;  // around a fit, and the least height it is given: a phone on its side has little
 const DRAG_MIN_PX = 12;  // a camp marker moved less than this on screen snaps back: a touch that wobbled
@@ -91,6 +96,8 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
   map.on("movestart", (e) => { if (e.originalEvent) moved = true; });  // a drag, pinch, wheel or zoom button; never a fit
   const padding = () => ({ top: PAD_TOP, left: PAD, right: PAD,
     bottom: PAD + Math.max(0, Math.min(inset, container.clientHeight - PAD_TOP - PAD - MIN_STRIP_PX)) });
+  /** From the middle of the whole map to the middle of the part that shows. */
+  const offset = (): [number, number] => { const p = padding(); return [(p.left - p.right) / 2, (p.top - p.bottom) / 2]; };
   const lineColor = (): ExpressionSpecification => (day === null ? ["get", "color"] : ["case", ["==", ["get", "day"], day], ["get", "color"], OTHER_DAY]);
   let campDrop: ((index: number, lon: number, lat: number) => void) | null = null;
   let moveHandler: ((view: Box, zoom: number) => void) | null = null;
@@ -147,6 +154,12 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
     },
     setInset(px) { inset = px; },
     movedByUser: () => moved,
+    follow(lon, lat) {
+      if (moved) return;
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), padding: NO_PAD, offset: offset(), duration: still ? 0 : 500 });
+    },
+    recenter(lon, lat) { moved = false; api.follow(lon, lat); },
     setDay(d) {
       day = d;
       ready.then(() => { if (map.getLayer(`${TRIP}-line`)) map.setPaintProperty(`${TRIP}-line`, "line-color", lineColor()); });

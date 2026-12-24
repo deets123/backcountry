@@ -1,0 +1,29 @@
+// Keeps the screen on while asked to. Browsers drop the lock whenever the page is hidden, so it's asked for again when
+// the page comes back.
+export type Awake = "on" | "off" | "unsupported";
+
+export function createWakeLock(nav: Navigator, doc: Document, onState: (s: Awake) => void) {
+  let wanted = false, held: WakeLockSentinel | null = null;
+  async function ask() {
+    try {
+      const lock = await nav.wakeLock.request("screen");
+      if (!wanted) { void lock.release().catch(() => {}); return; }
+      held = lock;
+      onState("on");
+    } catch { onState("off"); }  // the phone said no: low battery, or the page isn't in front
+  }
+  doc.addEventListener("visibilitychange", () => { if (wanted && doc.visibilityState === "visible") void ask(); });
+  return {
+    async on(): Promise<void> {
+      if (!("wakeLock" in nav)) return onState("unsupported");
+      wanted = true;
+      await ask();
+    },
+    async off(): Promise<void> {
+      wanted = false;
+      const lock = held; held = null;
+      onState("off");
+      await lock?.release().catch(() => {});
+    },
+  };
+}
