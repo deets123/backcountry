@@ -50,6 +50,11 @@ describe("removing one", () => {
     await removeHike("a", d); expect(d.hikes.records()).toEqual([]); expect(d.deletes("me@x.com").list()).toEqual(["a"]);
     await syncHikes(d); expect(d.del).toHaveBeenCalledTimes(2); expect(d.deletes("me@x.com").list()).toEqual([]);
   });
+  it("is remembered while the server is being told, so closing the app then can't lose it", async () => {
+    let answer!: () => void; d.del.mockImplementationOnce(() => new Promise<void>((r) => { answer = r; }));
+    d.hikes.add({ ...rec("a"), sent: true }); const removing = removeHike("a", d);
+    expect(d.deletes("me@x.com").list()).toEqual(["a"]); answer(); await removing; expect(d.deletes("me@x.com").list()).toEqual([]);
+  });
   it("one the server never had counts as removed", async () => {
     d.hikes.add(rec("a")); d.del.mockImplementationOnce(() => { throw new ApiError("no such hike", 404); });
     await removeHike("a", d); expect(d.deletes("me@x.com").list()).toEqual([]);

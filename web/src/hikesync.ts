@@ -29,9 +29,10 @@ const uploading = new Set<string>();
 
 async function sendDelete(id: string, d: HikeSync, login: string | null): Promise<void> {
   const later = d.deletes(login);
-  if (d.login() !== login || uploading.has(id)) return later.add(id);
+  later.add(id);  // before asking: the app may be closed before the answer
+  if (d.login() !== login || uploading.has(id)) return;
   try { await d.del(id); } catch (e) {
-    if (!(e instanceof ApiError && e.status === 404)) return later.add(id);  // 404: it isn't there, which is the point
+    if (!(e instanceof ApiError && e.status === 404)) return;  // 404: it isn't there, which is the point
   }
   later.remove(id);
 }

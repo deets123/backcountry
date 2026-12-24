@@ -1556,10 +1556,11 @@ Only the web app changed.
   buttons sat over the message box and took its taps; an answer or the signal coming back reset a form being filled in on
   another page; "I hiked this" on a second trip kept the first one's dates; for friends, starting one search in place of another
   was refused by the server (checked again on a beta server); hikes are now sent only for the person who recorded them.
-- PR 25 review (Codex and a second Claude reviewer), 3 findings, all fixed test-first: a search ending while someone was on Saved,
+- PR 25 review (Codex and a second Claude reviewer), 4 findings, all fixed test-first: a search ending while someone was on Saved,
   Friends or a friend's trip pulled them to the results and lost a half-filled "I hiked this" form (a failed one could too); a hike recorded before the app had ever learned who was signed in stayed
   "Not sent yet" for good (it now goes to the first person to sign in); a hike removed while it was being sent could stay in the
-  server's log when the upload's answer was lost (the removal now waits for the upload to end).
+  server's log when the upload's answer was lost (the removal now waits for the upload to end);
+  closing the app while a removal was being sent lost it (it is now noted on the phone first).
 - The offline browser test failed at random (on GitHub too): it removed its tile stand-ins while the new cards were using them.
 
 **Interim, on purpose**
