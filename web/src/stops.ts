@@ -28,23 +28,28 @@ export function tripDays(c: Candidate): TripDay[] {
 
 export const NEAR_ROUTE_M = 150;  // the server lists what's within this of the route (features.py)
 const END_M = 1;
+const ON_LINE_M = 2;  // a crossing is a point of the route itself: only rounding may separate them
+const isCrossing = (f: RouteFeature) => f.kind.endsWith("crossing");
 
 /** Where a day's own line passes a feature: the miles and how far off, or null when it's further than the data looks.
- * `atEnd`: nearest to where the day starts or stops, so it belongs to the day next to it. */
-function passing(c: Candidate, day: TripDay): (f: RouteFeature) => { dist_m: number; off_m: number; atEnd: boolean } | null {
+ * `atEnd`: nearest to where the day starts or stops, so it belongs to the day next to it. `crossed`: false for a crossing
+ * this day's line only comes near: the day doesn't cross there. */
+function passing(c: Candidate, day: TripDay): (f: RouteFeature) => { dist_m: number; off_m: number; atEnd: boolean; crossed: boolean } | null {
   if (c.geometry.coordinates.length < 2) return () => null;
   const line = new RouteLine(RouteLine.of(c).slice(day.start_m, day.end_m).map(([lon, lat]) => [lon, lat]), day.length_m);
   return (f) => {
     const { snap } = line.nearest(f.lon, f.lat, null);
     if (snap.offM > NEAR_ROUTE_M) return null;
-    return { dist_m: day.start_m + snap.alongM, off_m: snap.offM, atEnd: snap.alongM < END_M || snap.alongM > day.length_m - END_M };
+    return { dist_m: day.start_m + snap.alongM, off_m: snap.offM, atEnd: snap.alongM < END_M || snap.alongM > day.length_m - END_M,
+      crossed: !isCrossing(f) || snap.offM <= ON_LINE_M };
   };
 }
 
-/** Whether the data has anything within 492 ft of this day's line, on whichever day it's listed. */
-export function nearDay(c: Candidate, day: TripDay): boolean {
-  const pass = passing(c, day);
-  return c.features.some((f) => pass(f) !== null);
+/** For a day with nothing listed, what the data has within 492 ft of its line all the same: things where it starts or
+ * ends (listed with the next day), only crossings it doesn't make, or nothing (null). */
+export function nearDay(c: Candidate, day: TripDay): "ends" | "crossing" | null {
+  const pass = passing(c, day), near = c.features.map(pass).filter((p) => p !== null);
+  return near.some((p) => p.crossed) ? "ends" : near.length ? "crossing" : null;
 }
 
 const unnamedCampsite = (f: RouteFeature) => (f.kind === "camp_site" || f.kind === "camp_pitch") && !f.name;
@@ -58,7 +63,7 @@ export function dayStops(c: Candidate, day: TripDay): Stop[] {
   const mine = c.features.flatMap((f): RouteFeature[] => {
     if (f.dist_m >= day.start_m && (f.dist_m < day.end_m || last)) return [f];
     const p = pass(f);
-    return p && !p.atEnd ? [{ ...f, dist_m: p.dist_m, off_m: p.off_m }] : [];
+    return p && p.crossed && !p.atEnd ? [{ ...f, dist_m: p.dist_m, off_m: p.off_m }] : [];
   }).sort((a, b) => a.dist_m - b.dist_m);
   const out: Stop[] = [];
   let group: Extract<Stop, { kind: "campsites" }> | null = null;

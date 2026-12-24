@@ -1331,7 +1331,7 @@ retired layer for the command line's HTML preview maps.
   sources were checked when they weren't.
 - The review on PR 19 found 13 more, each reproduced with a failing test, then fixed. The one about facts: on a day that walks the same
   trail back, the page could say there were no campsites or water when there were (the data gives a feature one mile, on the first
-  pass). Each day now lists what its own line passes. The rest: park notices stopped being asked for after leaving a trip; Before you go
+  pass). Each day now lists what its own line passes (a stream crossing only where its line goes through it). The rest: park notices stopped being asked for after leaving a trip; Before you go
   opened by its address had no way out; an older trip's results replaced the newest; Explore stayed empty after a failed area search
   or an offline start; older saved trips had no "Save again"; a saved trip lost its trail lines to the planning area's; resizing
   the panel undid the user's map position; a phone held sideways left no room to fit a trip; GPX and Chat landed under the day buttons;

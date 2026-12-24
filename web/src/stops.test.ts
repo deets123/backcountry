@@ -72,7 +72,20 @@ describe("dayStops", () => {
     it("still lists what's at the camp once", () => {
       const c = back({ features: [beside("spring", 6)] });
       expect(texts(c, 1)).toEqual(["Camp 1"]); expect(texts(c, 2)[0]).toBe("Spring");
-      expect(nearDay(c, tripDays(c)[0]!)).toBe(true);
+      expect(nearDay(c, tripDays(c)[0]!)).toBe("ends");
+    });
+    it("repeats a crossing only where that day's line goes through it", () => {
+      const crossing = beside("stream crossing", 2, "Red Creek");
+      const same = back({ features: [crossing] });
+      expect(texts(same, 2)[0]).toBe("Red Creek crossing");
+      const east = 100 / (M_PER_DEG * Math.cos((39 * Math.PI) / 180));  // back on another trail, 100 m away
+      const apart = { ...same, geometry: { type: "LineString" as const, coordinates: same.geometry.coordinates.map(([lon, lat], i) => [i > 60 ? lon + east : lon, lat] as [number, number]) } };
+      expect(texts(apart, 1)[0]).toBe("Red Creek crossing");
+      expect(texts(apart, 2)).toEqual(["Back at Bear Rocks Trailhead"]);
+      expect(nearDay(apart, tripDays(apart)[1]!)).toBe("crossing");
+      const spring = { ...apart, features: [beside("spring", 2)] };
+      expect(texts(spring, 2)[0]).toBe("Spring");  // beside both trails
+      expect(nearDay({ ...apart, features: [] }, tripDays(apart)[1]!)).toBeNull();
     });
   });
 });

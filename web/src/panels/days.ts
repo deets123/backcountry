@@ -56,9 +56,11 @@ function stopHtml(s: Stop, key: string): string {
 
 function stopsHtml(c: Candidate, d: TripDay): string {
   const stops = dayStops(c, d);
-  const none = stops.some((s) => "features" in s) ? ""
-    : nearDay(c, d) ? `<p class="note">The campsites or water where this day starts or ends are listed with the day before or after.</p>`
-    : `<p class="note">No campsites or water in the data within 492 ft of this day's route.</p>`;
+  const near = nearDay(c, d);
+  const none = stops.some((s) => "features" in s) ? "" : `<p class="note">${
+    near === "ends" ? "The campsites or water where this day starts or ends are listed with the day before or after."
+      : near === "crossing" ? "The data has a stream crossing within 492 ft of this day's route, but not on it."
+        : "No campsites or water in the data within 492 ft of this day's route."}</p>`;
   return `${none}<ol class="stops">${stops.map((s, i) => stopHtml(s, `stop-${d.index}-${i}`)).join("")}</ol>
 <p class="note">Campsites and water come from the map data. Whether water is there, flowing or drinkable is unknown.${c.plan?.camps.length
     ? " Camps are points on the route chosen for mileage, not known campsites, unless they say so. Legality and water: unknown." : ""}</p>`;

@@ -79,6 +79,11 @@ describe("stops", () => {
   it("say so when the data lists nothing on a day", () => {
     expect(text(dom(daysHtml(trip(18, [6, 12]), 2, opts)))).toContain("No campsites or water in the data within 492 ft of this day's route.");
   });
+  it("say a crossing is near the day's route, not on it", () => {
+    const near = { ...feature("stream crossing", 2, "Red Creek"), lon: -79.4 + 100 / (111195.08 * Math.cos((39 * Math.PI) / 180)), lat: 39 + (8 * MI) / 111195.08 };
+    const t = text(dom(daysHtml(trip(12, [6], { features: [near] }), 2, opts)));
+    expect(t).toContain("stream crossing within 492 ft of this day's route, but not on it"); expect(t).not.toContain("No campsites or water"); expect(t).not.toContain("starts or ends");
+  });
   it("don't say there's nothing when it's listed at the camp on the next day", () => {
     const spring = { ...feature("spring", 6), lon: -79.4, lat: 39 + (6 * MI) / 111195.08 };
     const t = text(dom(daysHtml(trip(12, [6], { features: [spring] }), 1, opts)));
