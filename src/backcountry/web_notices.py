@@ -323,10 +323,12 @@ def says_it(quote: str, instructions: bool = True) -> bool:
     return True
 
 
-def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None = None) -> tuple[dict | None, str]:
+def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None = None,
+          around: list[str] | tuple = ()) -> tuple[dict | None, str]:
     """Code's check of one quote the model pointed at: (the item to show, "kept") or (None, why it was dropped).
     `trails`: the area's trail names from its own map (lowercase), or None when the map isn't loaded. `area`: its
-    name, for a quote that names another wilderness or park."""
+    name, for a quote that names another wilderness or park. `around`: the protected areas that contain this one (the
+    national forest it sits in): their notices apply here too."""
     if not isinstance(item, dict):
         return None, "not an item"
     n, kind = item.get("page"), item.get("kind")
@@ -395,7 +397,8 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
         return None, "names a trail this area's map can't confirm"
     if on_map is False:
         return None, "names a trail that isn't in this area"
-    if area and any(not _same_place(_words(m.group(1)), area) for m in _PLACE.finditer(places)):
+    if area and any(not any(_same_place(_words(m.group(1)), a) for a in (area, *around))
+                    for m in _PLACE.finditer(places)):
         return None, "names another wilderness or park"
     return {"kind": kind, "quote": quote, "title": page["title"], "site": page["site"], "url": page["url"],
             "source": page["source"], "page_date": page["page_date"]}, "kept"
@@ -440,6 +443,7 @@ class WebNotices:
         self.thread, self.chat_busy, self._start = thread, chat_busy, start
         self._sleep = time.sleep
         self.trail_names = lambda region_id: None  # the area's trail names from its loaded map (the app sets it)
+        self.around = lambda region_id: []  # the protected areas containing it, e.g. its national forest (the app sets it)
         self._lock = threading.Lock()
         self._memory: dict[str, dict] = {}
         self._queued: set[tuple[str, str]] = set()
@@ -651,6 +655,11 @@ class WebNotices:
         kept: list[dict] = []
         held: list[dict] = []
         trails = self.trail_names(region_id)
+        try:
+            around = self.around(region_id)
+        except Exception as e:  # no index here: only this area's own name counts
+            log.warning("web notices: surroundings unknown for %s (%s)", region_id, type(e).__name__)
+            around = []
         answered = failed = 0
         for group in chunks(ps):
             while self.chat_busy():  # the chat shares the local model, and it goes first
@@ -668,7 +677,7 @@ class WebNotices:
                 continue
             answered += 1
             for item in (answer.get("items") or [])[:MAX_ITEMS * 2] if isinstance(answer, dict) else []:
-                ok, _ = check(item, group, _SKIP if trails is None else trails, name)
+                ok, _ = check(item, group, _SKIP if trails is None else trails, name, around)
                 if not ok or any(k["quote"] == ok["quote"] for k in kept + held):
                     continue
                 (held if trails is None and named_trails(_places(ok["quote"])) else kept).append(ok)

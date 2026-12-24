@@ -228,5 +228,36 @@ def _web_notices(settings, app):
     search = Tavily(settings.search_key, OFFICIAL_SITES) if settings.search_key else None
     svc = WebNotices(settings.web_notices_dir, settings.search_key, search, model, thread=settings.area_thread,
                      chat_busy=chat_busy)
+    def around(region_id: str) -> list[str]:
+        """The protected areas holding the area's centre in the OSM index: its national forest and the like, whose
+        notices apply there too. [] when the area or the index isn't there."""
+        from backcountry import osm_index
+        from backcountry.api.store import NotFound
+
+        try:
+            region = app.state.regions._region(region_id)
+            con = app.state.areas.index()
+        except (NotFound, NoIndex):
+            return []
+        try:
+            return [a["name"] for a in osm_index.containing_areas(con, *_inside_point(region, con))]
+        finally:
+            con.close()
+
     svc.trail_names = trail_names
+    svc.around = around
     return svc
+
+
+def _inside_point(region, con) -> tuple[float, float]:
+    """A point inside the area: inside its own outline when the index has it (a thin park's box centre can lie
+    outside it), else its box centre (hand-made regions)."""
+    from backcountry import osm_index
+
+    osm = (region.area or {}).get("osm") if getattr(region, "area", None) else None
+    shape = osm_index.area_shape(con, osm) if osm else None
+    if shape is not None and not shape.is_empty:
+        p = shape.representative_point()
+        return p.x, p.y
+    b = region.bbox
+    return (b.west + b.east) / 2, (b.south + b.north) / 2

@@ -1674,3 +1674,26 @@ dropped.
 - "Permits are required for ALL visitors." (Alpine Lakes) is true in season; read alone in December it can overstate.
 - While a check's model call runs (about 15 s now), a chat question waits for Ollama. With a different notices model
   (BACKCOUNTRY_NOTICES_LLM), Ollama may also swap models.
+
+## Deferred minors and the forest lookup (2026-12-24; branch `deferred-fixes`)
+
+The minors deferred by pieces 1–3, each fixed with a test that failed first:
+- **Feed:** an expired feed no longer keeps its area from being freed; an area with no trailheads says so; a trip whose
+  saved run was deleted opens again (saved anew); a start the map data names several ways ("Doyles River Falls |
+  Doyles River Parking | …") is called by its first name. A start with no name stays null (the contract's unknown).
+- **Slow trailheads:** profiling showed the route search itself ran over budget, not the work after it: the loop search
+  checked its deadline only between first junctions, and one junction's inner loop ran about 8,000 shortest-path
+  searches (40 s). It now checks between second junctions too. Shenandoah, same 40 starts: the two slowest went from
+  58 s and 61 s to 8.2 s and 8.4 s; the rest take 6–8.4 s (the 6 s search plus day planning). Planning gets the same
+  bound; results change only for a search already past its budget.
+- **Hike log:** a hand-damaged record is skipped instead of breaking the list; a stop within 100 m past a camp is the
+  same day (no tiny extra day); a trip is available when its run file exists even if the run index lost it.
+- **Web notices:** a check that finished while a request was queuing isn't run (and paid for) again; a damaged cache
+  file is checked again instead of answering 500.
+- **Forest-wide notices (your call: build it):** a quote may name this area or any protected area holding it in the
+  OpenStreetMap index (looked up inside the area's own outline). Dolly Sods → Monongahela National Forest, Pemigewasset
+  → White Mountain National Forest, Alpine Lakes → Okanogan-Wenatchee National Forest. A neighbouring wilderness in the
+  same forest is still another place.
+
+Left as they are: unknown climbing for moved camps when the profile has gaps (the engine can't know it); the hike log
+file rewritten whole on each save (fine for the beta); replacing Tavily (later, your call).

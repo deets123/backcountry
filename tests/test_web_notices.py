@@ -785,3 +785,62 @@ def test_a_damaged_cache_file_is_treated_as_missing(settings, bad):
     path.write_text(bad)
     r = c.get("/api/regions/dolly_sods/web-notices", params={"month": "2026-12"})
     assert r.status_code == 200 and r.json()["status"] == "ready"  # checked again, not a 500
+
+
+# --- the forest an area sits in (2026-12-24) -------------------------------------------------------------------
+
+
+def test_a_notice_for_the_forest_an_area_sits_in_is_kept():
+    text = ("Permits are required in the White Mountain National Forest. "
+            "The Otter Creek Wilderness is closed due to flooding.")
+    forest = ["White Mountain National Forest"]
+    q = "Permits are required in the White Mountain National Forest."
+    ps = pages([{"url": FS, "title": "t", "raw_content": text}], [])
+    assert check({"page": 1, "kind": "permit", "quote": q}, ps, set(), "Pemigewasset Wilderness", forest)[0]
+    assert check({"page": 1, "kind": "permit", "quote": q}, ps, set(), "Pemigewasset Wilderness")[0] is None
+    other = "The Otter Creek Wilderness is closed due to flooding."
+    assert check({"page": 1, "kind": "closure", "quote": other}, ps, set(), "Dolly Sods Wilderness, WV",
+                 ["Monongahela National Forest"])[0] is None  # a neighbour in the same forest is still another place
+
+
+def test_the_service_passes_the_areas_surroundings_to_the_check(settings):
+    text = "Group size is limited to 10 people in the Monongahela National Forest.\n"
+    official = [{"url": FS, "title": "Rules", "raw_content": text, "published_date": None}]
+    answer = {"items": [{"page": 1, "kind": "rule", "quote": text.strip()}]}
+    c, svc, _ = make(settings, search=FakeSearch(official, []), answers=[answer] * 5)
+    svc.around = lambda region_id: ["Monongahela National Forest"] if region_id == "dolly_sods" else []
+    assert [i["quote"] for i in get(c)["items"]] == [text.strip()]
+
+
+def test_the_apps_surroundings_come_from_the_osm_index(area_env, index_path):
+    import dataclasses
+
+    from backcountry import osm_index
+
+    settings, spec = area_env
+    settings = dataclasses.replace(settings, osm_dir=index_path.parent)
+    app = create_app(settings, web_dist=settings.runs_dir / "no-web")
+    con = osm_index.open_index(index_path)
+    inside = osm_index.area_shape(con, spec.osm).representative_point()  # inside the outline, even for a thin park
+    want = [a["name"] for a in osm_index.containing_areas(con, inside.x, inside.y)]
+    con.close()
+    assert app.state.web_notices.around(spec.id) == want and want
+    assert app.state.web_notices.around("no-such-area") == []
+
+
+def test_a_thin_parks_surroundings_are_looked_up_inside_it(monkeypatch):
+    """Shenandoah: the centre of its box lies outside the park, so the lookup found nothing."""
+    from types import SimpleNamespace
+
+    from shapely.geometry import Polygon
+
+    from backcountry.api import app as app_mod
+    from backcountry import osm_index
+
+    thin = Polygon([(0, 0), (10, 10), (10.2, 10), (0.2, 0)])  # a diagonal strip: its box centre (5.1, 5) is outside
+    seen = []
+    monkeypatch.setattr(osm_index, "area_shape", lambda con, osm: thin)
+    monkeypatch.setattr(osm_index, "containing_areas", lambda con, lon, lat: seen.append((lon, lat)) or [])
+    point = app_mod._inside_point(SimpleNamespace(bbox=SimpleNamespace(west=0, east=10.2, south=0, north=10),
+                                                  area={"osm": "relation/1"}), con=None)
+    assert thin.contains(__import__("shapely.geometry", fromlist=["Point"]).Point(*point))
