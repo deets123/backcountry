@@ -300,11 +300,17 @@ def _same_place(words: list[str], area: str) -> bool:
 _SKIP = object()  # check() without the map test (the service holds such quotes until the map loads)
 
 
-def says_it(quote: str) -> bool:
+def _places(quote: str) -> str:
+    """The quote as the place checks read it: text in capitals is title-cased, so "BLUE BEND TRAIL" is a name."""
+    letters = [c for c in quote if c.isalpha()]
+    return quote.title() if letters and sum(c.isupper() for c in letters) > 0.8 * len(letters) else quote
+
+
+def says_it(quote: str, instructions: bool = True) -> bool:
     """The quote makes a real statement of its own: "Pets must be...", "X is prohibited", "No camping...", "$6",
     "Leash dogs...". A restriction in a side clause of a fragment doesn't count: "Camping in areas where fires are
     prohibited." says nothing about camping."""
-    if _IMPERATIVE.match(quote):
+    if instructions and _IMPERATIVE.match(quote):  # not under a heading: "It is prohibited to:\nCamp within..."
         return True
     m = _SAYS_IT.search(quote)
     if not m:
@@ -379,12 +385,11 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
             in_list = first and not line.strip()
             break
         first = False
-    if in_list and not says_it(quote):
+    if in_list and not says_it(quote, instructions=False):
         return None, "list item that doesn't say it on its own"
     if kind == "rule" and not says_it(quote):  # "Riding a bicycle." is a fragment anywhere, list or not
         return None, "a rule that doesn't say it on its own"
-    letters = [c for c in quote if c.isalpha()]
-    places = quote.title() if letters and sum(c.isupper() for c in letters) > 0.8 * len(letters) else quote  # CAPITALS
+    places = _places(quote)
     on_map = True if trails is _SKIP else trails_ok(places, trails)
     if on_map is None:
         return None, "names a trail this area's map can't confirm"
@@ -545,7 +550,7 @@ class WebNotices:
         if trails is None:
             return
         with self._lock:
-            mine = [h for h in good["held"] if trails_ok(h["quote"], trails)]
+            mine = [h for h in good["held"] if trails_ok(_places(h["quote"]), trails)]
             items = ordered(good["items"] + [h for h in mine if all(h["quote"] != i["quote"] for i in good["items"])])
             self._store(cache, doc | {"good": good | {"items": items, "held": []}})
 
@@ -652,7 +657,7 @@ class WebNotices:
                 ok, _ = check(item, group, _SKIP if trails is None else trails, name)
                 if not ok or any(k["quote"] == ok["quote"] for k in kept + held):
                     continue
-                (held if trails is None and named_trails(ok["quote"]) else kept).append(ok)
+                (held if trails is None and named_trails(_places(ok["quote"])) else kept).append(ok)
         if failed and not answered:
             raise _Stop("The local model's answer couldn't be used. The last answer is kept.", ps, fetched_ts)
         if failed and had_good:  # a partly read page set never replaces a good answer

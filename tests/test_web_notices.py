@@ -724,3 +724,26 @@ def test_a_mostly_failed_check_doesnt_replace_a_good_answer(settings):
 def test_real_rules_found_on_the_trial_pages_pass(quote):
     """Found re-checking the trial's saved pages after the second round."""
     assert _one(quote, quote, "rule", {"red creek trail"})[0] is not None
+
+
+# --- PR 24 third round ----------------------------------------------------------------------------------------
+
+
+def test_an_instruction_under_a_prohibited_heading_isnt_advice():
+    text = "It is prohibited to:\nCamp within 300 feet of the road.\nBuild a campfire.\n"
+    for quote in ("Camp within 300 feet of the road.", "Build a campfire."):
+        assert _one(text, quote)[0] is None
+    alone = "Leash dogs on all trails off I-90."
+    assert _one(alone, alone)[0] is not None  # an instruction on its own is still a rule
+
+
+def test_a_trail_in_capitals_waits_for_the_map_too(settings):
+    official = [{"url": FS, "title": "Dolly Sods alerts", "raw_content": "BLUE BEND TRAIL IS CLOSED.\n",
+                 "published_date": None}]
+    answer = {"items": [{"page": 1, "kind": "closure", "quote": "BLUE BEND TRAIL IS CLOSED."}]}
+    c, svc, _ = make(settings, search=FakeSearch(official, []), answers=[answer] * 5)
+    names = [None]
+    svc.trail_names = lambda region_id: names[0]
+    assert get(c)["items"] == []  # held: the map isn't loaded
+    names[0] = {"red creek trail"}
+    assert get(c)["items"] == []  # the map loads: Blue Bend isn't on it
