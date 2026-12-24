@@ -285,7 +285,7 @@ def waypoint_loops(H, start, lo, hi, forbidden=frozenset(), deadline=None, repor
     for i, a in enumerate(nodes):
         if tick is not None:
             tick(loops)
-        if deadline and clock() > deadline:
+        if deadline and (clock() > deadline or (report or {}).get("truncated")):
             if report is not None:
                 report["truncated"] = True
             break
@@ -295,6 +295,10 @@ def waypoint_loops(H, start, lo, hi, forbidden=frozenset(), deadline=None, repor
         dist_a, paths_a = _dijkstra(H, a, used=used1, forbidden=forbidden, cutoff=hi - dist_s[a])
         candidates_b = [None] + [b for b in nodes[i + 1:] if b in dist_a and dist_s[a] + dist_a[b] + dist_s[b] <= hi]
         for b in candidates_b:
+            if deadline and clock() > deadline:  # each second junction runs its own search: check here too
+                if report is not None:
+                    report["truncated"] = True
+                break
             if report is not None:
                 report["via_pairs_tried"] += 1
             if b is None:
