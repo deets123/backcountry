@@ -1,3 +1,4 @@
+import { runOf, trip as planned } from "./fixtures/trip";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import { initBeta, recordDelete, recordReplace, recordSave, syncOnStart, visibleAfterUpdate, type SyncDeps } from "./friends";
@@ -136,5 +137,13 @@ describe("starting the friends side once the server answers", () => {
     const off = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]) });
     await initBeta({ getMe: async () => ({ beta: false, login: null, name: null }), setMe: () => {}, sync: off.d, after });
     expect(off.d.put).not.toHaveBeenCalled();
+  });
+});
+
+describe("what friends see a trip called", () => {
+  it("is the trip's own name, not where it starts", async () => {
+    const put = vi.fn(async () => ({})), rec = { id: "r1-1", startName: "bear_rocks", run: runOf(planned(12, [6])), index: 1 } as unknown as SavedTrip;
+    await recordSave(rec, { put, del: vi.fn(), putTrip: async () => {}, listTrips: async () => [], getTrip: async () => undefined, deletes: { list: () => [], add: () => {}, remove: () => {} } });
+    expect(put).toHaveBeenCalledWith("r1-1", { name: "Red Creek loop" });
   });
 });

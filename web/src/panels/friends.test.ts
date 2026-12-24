@@ -154,7 +154,8 @@ describe("friends' trips as cards", () => {
     expect(el.querySelector<HTMLElement>("[data-friend-trip]")!.dataset).toMatchObject({ friendTrip: "f1-1", owner: "sam@x.com" }); expect(el.querySelector("[data-route='f1-1']")).not.toBeNull();
   });
   it("show the map once its route is here, and work without it when it couldn't be fetched", () => {
-    friendRoutes.set(routeKey("sam@x.com", "f1-1"), trip(12, [6])); expect(dom(friendCard(item)).querySelector("svg.card-map")).not.toBeNull();
+    friendRoutes.set(routeKey("sam@x.com", "f1-1"), trip(12, [6])); expect(dom(friendCard(item)).textContent).toContain("Sam <b>'s Red Creek loop");  // its own name, not the start it was uploaded under
+    expect(dom(friendCard(item)).querySelector("svg.card-map")).not.toBeNull();
     friendRoutes.set(routeKey("sam@x.com", "f1-1"), null); const el = dom(friendCard(item)); expect(el.querySelector(".card-map")).toBeNull(); expect(el.querySelector("[data-friend-trip]")).not.toBeNull(); friendRoutes.clear();
   });
   it("come after requests and before the list of friends", () => {
@@ -167,7 +168,7 @@ describe("a friend's trip page", () => {
   const v = { trip_id: "f1-1", owner: { login: "sam@x.com", name: "Sam" }, name: "Zion loop", region: "z", data_cut: null, data_sources: [], known_gaps: [], candidate: trip(12, [6]) };
   it("looks like a trip page, read-only", () => {
     const el = document.createElement("div"); el.innerHTML = renderFriendTrip({ ...INITIAL, view: "friend-trip", friendTrip: v });
-    expect(el.querySelector("h1")!.textContent).toBe("Zion loop"); expect(el.textContent).toContain("Sam's trip"); expect(el.querySelector(".facts")).not.toBeNull(); expect(el.querySelectorAll("[data-day]")).toHaveLength(3);
+    expect(el.querySelector("h1")!.textContent).toBe("Red Creek loop"); expect(el.textContent).toContain("Sam's trip"); expect(el.querySelector(".facts")).not.toBeNull(); expect(el.querySelectorAll("[data-day]")).toHaveLength(3);
     expect(el.querySelector(".page-bar #copy-trip")).not.toBeNull(); expect(el.querySelector("#to-files")).not.toBeNull(); expect(el.querySelector("#back-friends")!.textContent).toBe("Back");
     expect(el.querySelector("#start-hike,#to-chat,#save-offline,#replan,#reset-camps")).toBeNull();
   });

@@ -61,6 +61,7 @@ describe("a card", () => {
   it("being hiked now offers neither delete nor I hiked this", () => {
     const el = dom(state({ saved: [t()], cardOpen: "r1-1", hike: startHike("r1-1", NOW, "u") })); expect(el.textContent).toContain("Hiking now"); expect(el.querySelector("[data-delete],[data-hiked]")).toBeNull();
   });
+  it("names the start from the route, not by an id it was saved under", () => { expect(text(state({ saved: [t("r1-1", { startName: "bear_rocks" })] }))).toContain("From Bear Rocks Trailhead"); });
   it("escapes names", () => { const x = t(); x.run.candidates[0]!.name = "<img src=x>"; x.startName = "<img src=y>"; expect(dom(state({ saved: [x] })).querySelector("img")).toBeNull(); });
 });
 

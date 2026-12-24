@@ -5,6 +5,7 @@ import { M_PER_MI } from "../format";
 import type { State } from "../store";
 import { currentCandidate, onTrip } from "../selectors";
 import type { Candidate, FriendTripItem, FriendTripView, Person, Run, TripSummary } from "../types";
+import { tripName } from "../tripname";
 import { esc, knownGapsHtml } from "./common";
 import { groupsHtml } from "./before";
 import { tripCard } from "./tripcard";
@@ -22,10 +23,19 @@ export function summaryFacts(t: TripSummary): string {
 export const friendRoutes = new Map<string, Candidate | null>();
 export const routeKey = (owner: string, tripId: string) => `${owner}/${tripId}`;
 
+/** By the trip-name rule: trips shared before it carry only the name of their start. */
+function nameOf(c: Candidate, given: string): string {
+  const name = tripName({ search: {} } as Run, c);
+  return name.startsWith("Unnamed") ? given : name;
+}
+
+/** The card's heading; `c` once its route is here. */
+export const friendTitle = (t: FriendTripItem, c?: Candidate | null) => `${who(t.owner)}'s ${c ? nameOf(c, t.name) : t.name}`;
+
 export function friendCard(t: FriendTripItem): string {
   const c = friendRoutes.get(routeKey(t.owner.login, t.trip_id)), id = `data-friend-trip="${esc(t.trip_id)}" data-owner="${esc(t.owner.login)}"`;
   // an empty square until its route is here (app.ts fetches it when the card is scrolled to)
-  return tripCard({ name: `${who(t.owner)}'s ${t.name}`, facts: summaryFacts(t.summary), c: c ?? null, open: id,
+  return tripCard({ name: friendTitle(t, c), facts: summaryFacts(t.summary), c: c ?? null, open: id,
     map: c === undefined ? `<div class="card-map" data-route="${esc(t.trip_id)}" data-of="${esc(t.owner.login)}"></div>` : undefined });
 }
 
@@ -39,7 +49,7 @@ function statusHtml(s: State): string {
 
 export function renderFriends(s: State): string {
   const f = s.friends;
-  const add = `<form id="friend-form" class="row"><input type="email" id="friend-email" placeholder="Their Tailscale email" autocomplete="off" required value="${esc(draft)}">
+  const add = `<form id="friend-form"><input type="email" id="friend-email" placeholder="Their Tailscale email" autocomplete="off" required value="${esc(draft)}">
 <button type="submit" class="primary">Add a friend</button></form>
 <p class="note">They'll see your saved trips unless you mark them private.</p>`;
   if (!f) return `<h1>Friends</h1>${statusHtml(s)}${add}<p class="note">Loading…</p>`;
@@ -112,7 +122,7 @@ export function renderFriendTrip(s: State): string {
   const c = v.candidate, status = [s.status, s.error].filter(Boolean).join(" ");
   const sources = v.data_sources.map((d) => `${esc(d.name)} (retrieved ${esc(d.retrieved_at ?? "unknown")})`).join("; ");
   return `<button class="link" id="back-friends">Back</button>
-<h1>${esc(v.name)}</h1>
+<h1>${esc(nameOf(c, v.name))}</h1>
 <p class="note">${esc(who(v.owner))}'s trip</p>
 ${factsHtml(c)}
 ${daysHtml(c, s.day, { editable: false, markerM: null })}<p class="note">Day split as planned.</p>

@@ -26,7 +26,7 @@ export function cardMap(c: Candidate, basemap: Basemap): string {
   const tiles: string[] = [];
   for (let x = Math.floor(l); x <= Math.floor(r); x++) for (let y = Math.floor(t); y <= Math.floor(b); y++) {
     const url = BASEMAPS[basemap].url.replace("{z}", String(Z)).replace("{y}", String(y)).replace("{x}", String(x));
-    tiles.push(`<image x="${(x - x0).toFixed(4)}" y="${(y - y0).toFixed(4)}" width="1.003" height="1.003" href="${esc(url)}"/>`);
+    tiles.push(`<image x="${(x - x0).toFixed(4)}" y="${(y - y0).toFixed(4)}" width="1.012" height="1.012" href="${esc(url)}"/>`);
   }
   const parts = c.pieces.length ? c.pieces.map((p, i) => ({ day: p.day ?? i + 1, co: p.points.map(([lon, lat]): [number, number] => [lon, lat]) }))
     : [{ day: 1, co: c.geometry.coordinates }];

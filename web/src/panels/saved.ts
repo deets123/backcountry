@@ -4,7 +4,7 @@ import { finishOn, hikedText, localDate, sentNote } from "../hike";
 import { megabytes } from "../offline/tiles";
 import type { SavedTrip } from "../offline/db";
 import type { State } from "../store";
-import { tripName } from "../tripname";
+import { startName, tripName } from "../tripname";
 import type { MyTrip } from "../types";
 import { esc } from "./common";
 import { friendCard, summaryFacts } from "./friends";
@@ -40,7 +40,7 @@ function hikedForm(t: SavedTrip, now: Date): string {
 
 function savedCard(s: State, t: SavedTrip, now: Date): string {
   const c = candidate(t), id = esc(t.id), hikes = s.hikes.filter((h) => h.tripId === t.id), hiking = s.hike?.tripId === t.id;
-  const notes = [`<p>From ${esc(t.startName)}${t.campsM ? ", camps moved by you" : ""}</p>`,
+  const notes = [`<p>From ${esc((c && startName(c)) ?? t.startName)}${t.campsM ? ", camps moved by you" : ""}</p>`,
     ...hikes.map((h) => `<p class="hiked">${esc(hikedText(h))}${sentNote(h) ? ` <span class="note">${sentNote(h)}</span>` : ""}</p>`), t.complete ? "" : `<p class="error">Offline map incomplete</p>`];
   const button = hiking ? `<span class="hiking-now">Hiking now</span>` : `<button type="button" class="chip-button" data-hiked="${id}">${hikes.length ? "Hiked it again" : "I hiked this"}</button>`;
   return tripCard({ name: c ? tripName(t.run, c) : "Trip", facts: c ? cardFacts(c) : "", c, basemap: maps(t).includes(s.basemap) ? s.basemap : "topo", cls: "saved-trip", open: `data-open="${id}"`,

@@ -1525,3 +1525,40 @@ day 1 was rated on the day-hike scale, now its own scale (all of it in one day i
 - When a profile has gaps but the trip's climbing is known and the camps were moved, each day's climbing and the level
   are unknown.
 - The whole file is parsed and rewritten on every save; fine for the beta, not for many people.
+
+## Redesign milestone 3: Chat, Saved and Friends (2026-12-23; branch `chat-saved-friends`)
+
+Design: `docs/superpowers/specs/2026-12-23-redesign-design.md`. Plan: `docs/superpowers/plans/2026-12-24-redesign-m3-chat-saved-friends.md`.
+Only the web app changed.
+
+**Built**
+- **Chat** is a page of its own (`#/trip/<id>/<n>/chat`), one conversation for each trip. "Find this trip" searches without touching the
+  open trip or page, and the best trip comes back as a card: Use this trip, Keep mine, or See all. Answers wait if you leave.
+- **Saved** is trip cards with a small map, filtered by All, To hike, Hiked and Friends. "I hiked this" fills in the finish from the
+  nights. The maps are zoom 12 tiles already saved with each trip, 1 to 6 on every real trip, so they need no signal.
+- **Friends:** requests, their trips as the same cards, and a friend's trip in the trip page's look, read-only.
+- **Finished hikes are sent to the server's hike log**, and again later when there was no signal. Pulled forward from milestone 6.
+
+**Found while building**
+- Friends saw a trip under the name of its start ("bear_rocks"). Trips are now shared under their own name, and older ones are named
+  from their route.
+- A search finishing in the background pulled people off a trip page. It now waits in Explore.
+- Starting a second search made the first say it "took longer than 2 minutes".
+- The local model (qwen3:14b) couldn't make one day shorter when asked, on any of three real trips: the camps come back unchanged or
+  one too many. "Add a night", "Make the whole trip easy" and "Avoid roads" worked each time, so only those are suggested.
+
+**Checked**
+- With the real local model on a Dolly Sods trip: a question, then "Add a night" to a new trip opened, 34 s in all.
+- Two people on a throwaway beta server: request, accept, the cards with maps, open, Save a copy. No security-policy errors.
+- The white band seen at the top of the map in some screenshots is the test browser's software drawing; with the Mac's graphics the
+  same page draws fully.
+
+**Interim, on purpose**
+- Friends' lists carry no route, so each friend's trip (about 150 KB) is fetched when its card is scrolled to, two at a time. A `line`
+  in the server's list would replace that.
+- Hikes made on another phone don't show until the Stats page (milestone 5).
+
+**Known gaps**
+- Not tried on a real phone, the on-screen keyboard above all.
+- A card says nothing about days when no nights were given: day hikes and unplanned days are stored alike.
+- Conversations last until the app is closed.

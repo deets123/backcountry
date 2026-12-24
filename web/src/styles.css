@@ -190,3 +190,4 @@ body[data-layout="hike"] .maplibregl-ctrl-top-left, body[data-layout="hike"] .ma
 .round.small { width: 44px; height: 44px; font-size: 16px; letter-spacing: 1px; } .trip-card .hiked { color: var(--ink); font-weight: 600; } .trip-card .error { color: var(--bad); } .hiking-now { font-weight: 700; color: var(--green); }
 .card-options, #hiked-form { padding: 10px 0 2px; } .saved-list .trip-card:last-child { border-bottom: 0; }
 .people { list-style: none; margin: 0; padding: 0; } .person { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--line); } .person span { min-width: 0; overflow-wrap: anywhere; } .person .note { display: block; }
+#friend-form { margin-top: 16px; } #friend-form button { margin-top: 8px; } .card-options .row > * { flex: none; }

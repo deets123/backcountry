@@ -21,7 +21,7 @@ import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
 import { bindPlan, patchFinishes, renderPlan, tapMessage } from "./panels/plan";
 import { bindSaved, renderSaved } from "./panels/saved";
-import { bindFriends, bindFriendTrip, friendRoutes, openFriendTripPatch, renderFriends, renderFriendTrip, routeKey, tripOnMap } from "./panels/friends";
+import { bindFriends, bindFriendTrip, friendRoutes, friendTitle, openFriendTripPatch, renderFriends, renderFriendTrip, routeKey, tripOnMap } from "./panels/friends";
 import { openSearchResult, type Target } from "./panels/search";
 import { acceptUpdate, checkForUpdate, declineUpdate, reviewUpdate } from "./panels/update";
 import { removeHike, syncHikes, type HikeSync } from "./hikesync";
@@ -870,7 +870,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         friendRoutes.set(key, c);
         for (const box of panel.querySelectorAll<HTMLElement>("[data-route]")) {
           if (box.dataset.route !== id || box.dataset.of !== owner) continue;
-          if (c) box.outerHTML = cardMap(c, "satellite"); else { box.parentElement!.classList.add("no-map"); box.remove(); }
+          const item = store.get().friendTrips?.find((t) => t.trip_id === id && t.owner.login === owner), title = box.parentElement!.querySelector(".card-open");
+          if (c) { if (item && title) title.textContent = friendTitle(item, c); box.outerHTML = cardMap(c, "satellite"); } else { box.parentElement!.classList.add("no-map"); box.remove(); }
         }
       }).finally(() => { fetching--; fetchRoutes(); });
     }
