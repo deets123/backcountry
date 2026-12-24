@@ -149,3 +149,13 @@ test("a tap on the map sets the start, named by its trail", async ({ page }) => 
   await page.mouse.click(at[0]!, at[1]!); await expect(page.locator("#status")).toContainText("Start set to the tapped point on "); await expect(page.locator('select[name="trailhead"] option:checked')).toContainText("(map point)");
   await page.click("#generate"); await expect(page.locator("#results h1")).toContainText("From Map point", { timeout: 30_000 });
 });
+
+test("a park's closures and permits show in the planner whenever they arrive, and stay open", async ({ page }) => {
+  let answer = 0; const closure = { kind: "closure", text: "West Rim closed for rockfall.", applies_to: "park", matched: false, source: { name: "NPS", ref: null, as_of: null, checked_at: null }, links: [] };
+  await page.route(/\/api\/regions\/[^/]+\/notices$/, async (route) => {
+    if (answer++ === 0) return route.fulfill({ json: { configured: true, park: { code: "zion", name: "Zion" }, pending: true, stale: false, error: null, checked_at: null, notices: [] } });
+    await route.fulfill({ json: { configured: true, park: { code: "zion", name: "Zion" }, pending: false, stale: false, error: null, checked_at: "2026-12-24T12:00:00Z", notices: [closure] } });
+  });
+  await openPlanner(page); await expect(page.locator("#park-notices")).toContainText(/closure/i, { timeout: 9000 }); await page.locator("#park-notices summary").click(); await expect(page.locator("#park-notices")).toContainText("West Rim closed for rockfall.");
+  await pickStart(page); await page.locator('input[name="total"]').fill("20-24"); await page.evaluate(() => (window as unknown as { backcountry: { store: { set(p: object): void } } }).backcountry.store.set({ status: "x" })); await expect(page.locator("#park-notices")).toHaveAttribute("open", ""); await expect(page.locator('input[name="total"]')).toHaveValue("20-24");
+});

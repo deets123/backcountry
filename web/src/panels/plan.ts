@@ -142,7 +142,7 @@ export function renderPlan(s: State): string {
   return `<div id="planner">
 <h1>Plan from a trailhead</h1>
 <div class="p-where">${where(s)}</div><div class="row area-row"><button type="button" class="link" id="change-area">Change area</button><button type="button" class="link" id="plan-here">Plan in this map area</button></div>
-${parkLineHtml(s.parkNotices, s.parkNoticesOpen)}
+<div class="p-park">${park(s)}</div>
 <section class="s-set"><h2>Start</h2><div id="th-box">${renderStarts(s)}</div>
 <p class="note">Or tap the map: a TH badge, a grey dot, or a trail within 650 ft of a junction.</p></section>
 <section class="s-set"><h2>The trip</h2><div class="kinds">${kind("day", f.dayHike, "Day hike", "Back by night")}${kind("backpacking", !f.dayHike, "Backpacking", "Camp along the way")}</div>
@@ -171,6 +171,7 @@ ${s.me?.beta && (s.me.name || s.me.login) ? `<p class="note" id="signed-in">Sign
 }
 
 const where = (s: State) => `<p class="where">Planning in <b>${esc(s.region ? areaName(s, s.region) : "no area yet")}</b></p>`;
+const park = (s: State) => parkLineHtml(s.parkNotices, s.parkNoticesOpen);
 function bar(s: State): string {
   return `${s.elevationPending ? `<p class="status">Adding elevation…</p>` : ""}${s.planNote ? `<p class="status" id="plan-ended">${esc(s.planNote.text)}</p>` : ""}
 <div class="status${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>
@@ -179,12 +180,12 @@ ${s.canRetryOpen ? `<button type="button" class="primary quiet" id="retry-open">
 ${s.results || s.run?.partial ? `<button class="link" id="back-to-compare">Back to the last results</button>` : ""}`;
 }
 
-/** What arrives while someone fills in the form: the area's starts, its name, and how things are going. The fields stay. */
+/** What arrives while someone fills in the form: the area's starts, its name, the park's notices, and how things are going. The fields stay. */
 export function patchPlan(root: ParentNode, s: State): boolean {
   const box = root.querySelector("#planner"), starts = box?.querySelector("#th-box");
   if (!box || !starts) return false;
   setPart(starts, renderStarts(s));
-  patchParts(box, [["p-where", where], ["p-bar", bar]], s);
+  patchParts(box, [["p-where", where], ["p-park", park], ["p-bar", bar]], s);
   setPicked(box, "mustVisit", s.form.mustVisit, shown(s));
   return true;
 }
@@ -225,8 +226,9 @@ export function bindPlan(root: HTMLElement, store: Store, actions: PlanActions):
   const latest = () => { if (store.get().form !== seen) form = seen = store.get().form; return form; };
   let open: number | null = null;
   const edit = (f: FormState, redraw = false) => { form = f; actions.editForm(f, redraw); seen = store.get().form; };
-  const sheet = root.querySelector<HTMLDetailsElement>("#park-notices");
-  sheet?.addEventListener("toggle", () => { if (store.get().parkNoticesOpen !== sheet.open) store.set({ parkNoticesOpen: sheet.open }); });
+  const sheet = root.querySelector(".p-park");
+  // `toggle` doesn't bubble, and the notices are redrawn as they arrive: listened for from around them
+  sheet?.addEventListener("toggle", (e) => { const { open } = e.target as HTMLDetailsElement; if (store.get().parkNoticesOpen !== open) store.set({ parkNoticesOpen: open }); }, true);
   const perDay = () => root.querySelector<HTMLElement>("#per-day");
   const editDay = (i: number, d: FormDay) => {
     latest();

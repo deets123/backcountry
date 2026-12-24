@@ -278,11 +278,12 @@ describe("the park-notices sheet", () => {
     expect(renderPlan({ ...INITIAL, region: "zion-x", trailheads: [th({ id: "a" })], parkNotices })).toContain('<details id="park-notices">');
   });
   it("records the open state when the sheet is toggled", () => {
-    const store = createStore({ region: "zion-x", trailheads: [th({ id: "a" })] });
+    const parkNotices = { configured: true, park: { code: "zion", name: "Zion" }, pending: false, stale: false, error: null, checked_at: "2026-11-26T10:04:00Z", notices: [] };
+    const store = createStore({ region: "zion-x", trailheads: [th({ id: "a" })], parkNotices });
     const root = document.createElement("div");
-    root.innerHTML = `<details id="park-notices"><summary>x</summary></details>`;
+    root.innerHTML = renderPlan(store.get());
     bindPlan(root, store, { ...NO_SEARCH, editForm() {}, async generate() {}, pickTrailhead() {}, toSaved() {}, backToCompare() {} } as never);
-    const d = root.querySelector("details")!;
+    const d = root.querySelector<HTMLDetailsElement>("#park-notices")!;
     d.open = true;
     d.dispatchEvent(new Event("toggle"));
     expect(store.get().parkNoticesOpen).toBe(true);
