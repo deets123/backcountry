@@ -950,6 +950,46 @@ def test_an_undated_closure_on_a_page_whose_closures_all_ended_is_dropped():
     assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12") == (
         None, "a closure that ended before the trip")
     assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-04")[0] is not None
-    mixed = page + " The Red Creek bridge is closed through June 2027."
-    ps2 = pages([{"url": FS, "title": "t", "raw_content": mixed}], [])
-    assert check({"page": 1, "kind": "closure", "quote": q}, ps2, month="2026-12")[0] is not None  # one runs on
+    running = q + " The closure is anticipated to remain in place until April 19, 2027."
+    ps2 = pages([{"url": FS, "title": "t", "raw_content": running}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps2, month="2026-12")[0] is not None  # it runs on
+
+
+# --- review of the ended-closure check: never hide a closure still in force ---------------------------------
+
+MAP = {"red creek trail", "blue bend trail"}  # the trails these sample sentences name are on the area's map
+
+
+@pytest.mark.parametrize("quote", [
+    "Forest Road 19 has been closed since April 2025 and remains closed until further notice.",
+    "Effective March 1, 2026, Forest Road 75 is closed to all motor vehicles.",
+    "FR 75 is closed to vehicles from December 1, 2025 through April 15 each year.",
+    "Posted April 2, 2026: The Red Creek bridge is closed until further notice.",
+    "BLUE BEND TRAIL IS CLOSED UNTIL APRIL 19, 2028.",
+    "The road is closed until Mar. 1, 2028.",
+    "The trail is closed April 19-22, 2027 for maintenance.",
+])
+def test_a_closure_still_in_force_is_never_dropped(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, MAP, month="2026-12")
+    assert ok is not None, why
+
+
+@pytest.mark.parametrize("page, quote", [
+    ("Red Creek Trail is closed due to a bridge washout. Public comments on the plan are accepted until March 3, 2026.",
+     "Red Creek Trail is closed due to a bridge washout."),
+    ("FR 19 is closed until April 19, 2026.\nBlue Bend Trail is closed due to storm damage.",
+     "Blue Bend Trail is closed due to storm damage."),
+    ("Red Creek Trail is closed due to a bridge washout.\nOffice hours: Monday through Friday\nLast updated April 3, 2026",
+     "Red Creek Trail is closed due to a bridge washout."),
+])
+def test_other_dates_on_the_page_dont_end_an_undated_closure(page, quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, MAP, month="2026-12")
+    assert ok is not None, why
+
+
+def test_a_closure_range_that_has_ended_is_still_dropped():
+    q = "The trail was closed April 19-22, 2026 for maintenance."
+    ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is None

@@ -1716,12 +1716,20 @@ file rewritten whole on each save (fine for the beta); replacing Tavily (later, 
 ## Web notices: closures that have ended (2026-12-24; branch `stale-closures`)
 
 Seen live on the beta server: the Forest Service's Dolly Sods page says "The closure is anticipated to remain in place
-until April 19, 2026", shown in December with no page date. Your call: the better of dropping or noting it. Dropped,
-because noting it would change the contract's shape, and only for closures: a closure quote is dropped when every full
-date it gives falls in a month before the trip's ("April 19, 2026", "May 2027", "4/15/2026", "2026-04-19"; a bare year
-doesn't count), and an undated closure sentence is dropped when every closure end date on its page ("until …",
-"through …", "end date …") has passed. A page with one closure still running keeps them all. Rules, permits and fees
-with old dates stay ("Effective May 1st, 2026, all overnight campers must…" is still in force). Re-checked on the
+until April 19, 2026", shown in December with no page date. Your call: the better of dropping or noting it. Dropped
+(noting would change the contract's shape), and only for closures, judged by end dates alone:
+- A closure quote is dropped when it gives an end date ("until April 19, 2026", "through 4/15/2026", "to May 2027", or
+  the last day of "April 19-22, 2026") and every end date falls in a month before the trip's.
+- Start, "since", "effective" and posting dates are never ends; anything saying "until further notice", "each year",
+  "annually", "seasonal" or "indefinitely" is never dropped by its dates.
+- An undated closure sentence is dropped only when the very next sentence in its paragraph is a closure that ended
+  (the live case: "The closure will limit access on FR 19…" then "…until April 19, 2026…"). Nothing else on the page
+  counts, so comment deadlines, "Last updated" lines and other closures can't end it.
+- Rules, permits and fees with old dates stay ("Effective May 1st, 2026, all overnight campers must…").
+
+A fresh reviewer found the first version could hide closures still in force (it judged every date, and looked across
+the whole page); rewritten as above, with each of its cases as a test that the first version fails. Re-checked on the
 trial's saved pages: no good quote lost.
 
-Known limits: two-digit years ("12/17/26") aren't read as dates; a closure page that gives no end date at all is kept.
+Known limits: two-digit years ("12/17/26") aren't read; an undated closure whose ending is stated two sentences later
+is kept.

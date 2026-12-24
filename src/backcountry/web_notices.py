@@ -300,47 +300,58 @@ def _same_place(words: list[str], area: str) -> bool:
 _MONTH_NUM = {m.lower()[:3]: i + 1 for i, m in enumerate(MONTHS)}
 _MONTH_WORD = r"(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|" \
               r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?"
-_DAY_DATE = re.compile(_MONTH_WORD + r"\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b")
-_MONTH_DATE = re.compile(_MONTH_WORD + r"\s+(\d{4})\b")
-_SLASH_DATE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
-_ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+_RANGE_DATE = re.compile(_MONTH_WORD + r"\s+(\d{1,2})\s*[-–]\s*\d{1,2},?\s+(\d{4})\b", re.I)  # April 19-22, 2026
+_DAY_DATE = re.compile(_MONTH_WORD + r"\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b", re.I)
+_MONTH_DATE = re.compile(_MONTH_WORD + r"\s+(\d{4})\b", re.I)
+_SLASH_DATE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})\b")
+_ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})\b")
+# an end date follows one of these words directly ("until April 19, 2026", "through 4/15/2026", "to May 2027")
+_END_WORD = re.compile(r"\b(until|through|thru|to|ends?|ending|expires?|reopens?|reopening)\b[\s:,]*", re.I)
+# a closure that says it goes on is never judged ended by its dates
+_GOES_ON = re.compile(r"\b(until further notice|until rescinded|each year|every year|annually|seasonal(ly)?|"
+                      r"indefinitely|year[- ]round|each (spring|summer|fall|autumn|winter))\b", re.I)
 
 
-def dates_in(quote: str) -> list[tuple[int, int]]:
-    """The (year, month) of every full date a quote gives ("April 19, 2026", "May 2027", "4/15/2026"); a bare year
-    says too little to count."""
-    out = []
-    for m in _DAY_DATE.finditer(quote):
-        out.append((int(m.group(3)), _MONTH_NUM[m.group(1).lower()[:3]]))
-    rest = _DAY_DATE.sub(" ", quote)
-    for m in _MONTH_DATE.finditer(rest):
-        out.append((int(m.group(2)), _MONTH_NUM[m.group(1).lower()[:3]]))
-    for m in _SLASH_DATE.finditer(quote):
-        if 1 <= int(m.group(1)) <= 12:
-            out.append((int(m.group(3)), int(m.group(1))))
-    for m in _ISO_DATE.finditer(quote):
-        if 1 <= int(m.group(2)) <= 12:
-            out.append((int(m.group(1)), int(m.group(2))))
+def _date_at(text: str) -> tuple[int, int] | None:
+    """The (year, month) of a full date at the very start of `text`, else None."""
+    for rx, y, mo in ((_RANGE_DATE, 3, 1), (_DAY_DATE, 3, 1), (_MONTH_DATE, 2, 1)):
+        m = rx.match(text)
+        if m:
+            return int(m.group(y)), _MONTH_NUM[m.group(mo).lower()[:3]]
+    m = _SLASH_DATE.match(text)
+    if m and 1 <= int(m.group(1)) <= 12:
+        return int(m.group(3)), int(m.group(1))
+    m = _ISO_DATE.match(text)
+    if m and 1 <= int(m.group(2)) <= 12:
+        return int(m.group(1)), int(m.group(2))
+    return None
+
+
+def end_dates(text: str) -> list[tuple[int, int]]:
+    """The dates a sentence gives as the end of something: right after "until", "through", "to"..., or the last day
+    of a range ("April 19-22, 2026"). Start, "since", "effective" and posting dates are never ends."""
+    out = [(int(m.group(3)), _MONTH_NUM[m.group(1).lower()[:3]]) for m in _RANGE_DATE.finditer(text)]
+    for m in _END_WORD.finditer(text):
+        d = _date_at(text[m.end():])
+        if d:
+            out.append(d)
     return out
 
 
-def ended_before(quote: str, month: str) -> bool:
-    """Every date the quote gives falls in a month before the trip's: a closure that has run its course. (A rule's
-    old "Effective May 1st, 2026" is still in force, so only closures are judged this way.)"""
-    found_ = dates_in(quote)
+def closure_ended(text: str, month: str) -> bool:
+    """The sentence gives an end date, every end date is before the trip's month, and it doesn't say it goes on."""
+    if _GOES_ON.search(text):
+        return False
+    ends = end_dates(text)
     trip = tuple(map(int, month.split("-")))
-    return bool(found_) and all(d < trip for d in found_)
+    return bool(ends) and all(e < trip for e in ends)
 
 
-_ENDS = re.compile(r"\b(until|through|thru|end date|ends?|expires?|reopens?|reopening)\b[^.]{0,60}", re.I)
-
-
-def _page_closures_ended(text: str, month: str) -> bool:
-    """Every closure end date the page gives ("until April 19, 2026", "End Date: 3/1/2026") is before the trip's month:
-    its undated closure sentences describe a closure that has run its course."""
-    ends = [d for m in _ENDS.finditer(text) for d in dates_in(m.group(0))]
-    trip = tuple(map(int, month.split("-")))
-    return bool(ends) and all(d < trip for d in ends)
+def _next_sentence(page_text: str, end: int) -> str:
+    """The sentence right after position `end`, in the same paragraph (a line break ends the paragraph)."""
+    rest = page_text[end:].split("\n", 1)[0]
+    m = re.match(r"\s*(.+?[.!?])(?=\s|$)", rest)
+    return m.group(1) if m else ""
 
 
 _ELSEWHERE = re.compile(r"\b(rest of|elsewhere in|other parts of|outside( of)?|beyond)\b", re.I)
@@ -419,7 +430,12 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
     if kind in _FITS and not _FITS[kind].search(quote):
         return None, "its words don't fit its kind"
     if kind == "closure" and month and MONTH_RE.fullmatch(month):
-        if ended_before(quote, month) or (not dates_in(quote) and _page_closures_ended(page["text"], month)):
+        # its own end dates have passed; or it gives none and the very next sentence, in the same paragraph, is a
+        # closure that ended ("The closure will limit access on FR 19." then "...until April 19, 2026.")
+        after = _next_sentence(page["text"], raw_at.end()) if raw_at else ""
+        if closure_ended(quote, month) or (
+                not end_dates(quote) and not _GOES_ON.search(quote) and re.search(r"\bclos", after, re.I)
+                and closure_ended(after, month)):
             return None, "a closure that ended before the trip"
     lines = lead.split("\n")
     line = lines[-1]
