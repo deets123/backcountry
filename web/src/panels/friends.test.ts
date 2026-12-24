@@ -64,7 +64,7 @@ function dom(html: string): HTMLElement {
 }
 
 describe("bindFriends", () => {
-  const actions = () => ({ request: vi.fn(), accept: vi.fn(), decline: vi.fn(), cancel: vi.fn(), unfriend: vi.fn(), openFriendTrip: vi.fn(), showSaved: vi.fn() });
+  const actions = () => ({ request: vi.fn(), accept: vi.fn(), decline: vi.fn(), cancel: vi.fn(), unfriend: vi.fn(), openFriendTrip: vi.fn() });
   const s: State = { ...INITIAL, view: "friends", me, friends: { friends: [{ login: "sam@x.com" }], incoming: [], outgoing: [] },
     friendTrips: [{ trip_id: "r-2", owner: { login: "sam@x.com" }, name: "x", saved_at: "", summary: { region: "a", kind: "loop", length_m: 1, gain_ft: 1, days: 1 } }] };
 
@@ -92,17 +92,19 @@ describe("bindFriends", () => {
 describe("bindFriendTrip", () => {
   it("copies the trip and goes back", () => {
     const root = dom(renderFriendTrip({ ...INITIAL, view: "friend-trip", me, friendTrip: view() }));
-    const a = { copyTrip: vi.fn(), showFriends: vi.fn() };
+    const a = { copyTrip: vi.fn(), showFriends: vi.fn(), pickDay: vi.fn() };
     bindFriendTrip(root, a);
     root.querySelector<HTMLElement>("#copy-trip")!.click(); root.querySelector<HTMLElement>("#back-friends")!.click();
     expect(a.copyTrip).toHaveBeenCalled(); expect(a.showFriends).toHaveBeenCalled();
+    root.querySelector<HTMLElement>('[data-day="2"]')!.click();
+    expect(a.pickDay).toHaveBeenCalledWith(2);
   });
 });
 
 describe("typing an email while the lists load", () => {
   it("keeps what was typed when the view redraws, and clears it once sent", () => {
     const s: State = { ...INITIAL, view: "friends", me, friends: null };
-    const a = { request: vi.fn(), accept: vi.fn(), decline: vi.fn(), cancel: vi.fn(), unfriend: vi.fn(), openFriendTrip: vi.fn(), showSaved: vi.fn() };
+    const a = { request: vi.fn(), accept: vi.fn(), decline: vi.fn(), cancel: vi.fn(), unfriend: vi.fn(), openFriendTrip: vi.fn() };
     const root = dom(renderFriends(s));
     bindFriends(root, a, () => true);
     const input = root.querySelector<HTMLInputElement>("#friend-email")!;
@@ -119,7 +121,7 @@ describe("typing an email while the lists load", () => {
 describe("opening a friend's trip leaves your own plans alone", () => {
   it("changes only the friend's trip and the view, never the run, form or selection", () => {
     const patch = openFriendTripPatch(view());
-    expect(patch).toEqual({ friendTrip: view(), view: "friend-trip", sheet: "half", status: "", error: null });
+    expect(patch).toEqual({ friendTrip: view(), view: "friend-trip", sheet: "half", day: null, status: "", error: null });
   });
   it("the map draws the friend's route in that view and your trip otherwise", () => {
     const ownRun = { ...friendRun(view()), run_id: "mine", candidates: [cand({ index: 1, length_m: 5 })] };

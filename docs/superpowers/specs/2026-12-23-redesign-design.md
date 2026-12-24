@@ -175,8 +175,8 @@ exact miles, targets for each day, pinned camps, direction. Its results use the 
 - `web/src/app.ts` (663 lines) is split into a small router and one file per page. `gps`, `resplit`, `offline/*`,
   `elevation`, `friends` and `notices` logic is kept.
 - One live MapLibre map is shared by the trip page, Start hike and the planner. Cards never create one.
-- Aerial means the existing "Imagery + Topo" tiles on trip and hike maps. Saved trips already store them, so nothing more
-  is downloaded. Cards use plain imagery online and the saved tiles offline.
+- Aerial means USGS's plain aerial imagery everywhere, saved with each trip next to Topo. (Corrected while building: the
+  "Imagery + Topo" layer first planned here was retired by USGS on November 16, 2026.)
 - Old saved trips keep opening. They have no server-made name, so the phone makes one by the contract's naming rule.
 - Until the server pieces land, pages run on sample answers in the contract's exact shape, built from real saved plans.
 

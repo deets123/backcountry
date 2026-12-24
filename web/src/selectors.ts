@@ -1,15 +1,21 @@
 // The trip as shown: the selected candidate, with the user's moved camps applied (memoized, since
 // withCamps re-cuts the whole route and the trip view re-renders on every GPS fix).
 import { withCamps } from "./resplit";
-import type { State } from "./store";
-import { tripBox } from "./offline/tiles";
+import type { State, View } from "./store";
+import { M_PER_MI } from "./format";
+import { type Box, tripBox } from "./offline/tiles";
 import type { Candidate, Region, Run } from "./types";
 
 let memo: { run: State["run"]; selected: number; campsM: number[]; out: Candidate } | null = null;
 
-/** The id of the trip open in the trip view (`<run_id>-<n>`), or null. */
+/** A trip is open: its own page, or its Before you go page. */
+export function onTrip(view: View): boolean {
+  return view === "trip" || view === "before";
+}
+
+/** The id of the trip open on the trip or Before you go page (`<run_id>-<n>`), or null. */
 export function openTripId(s: State): string | null {
-  return s.view === "trip" && s.run && s.run.candidates[s.selected - 1] ? `${s.run.run_id}-${s.selected}` : null;
+  return onTrip(s.view) && s.run && s.run.candidates[s.selected - 1] ? `${s.run.run_id}-${s.selected}` : null;
 }
 
 export function currentCandidate(s: State): Candidate | null {
@@ -29,6 +35,14 @@ export function runBox(run: Run, n: number): Region["bbox"] | null {
   const c = run.candidates[n - 1];
   const b = c ? tripBox(c) : null;
   return b ? { west: b[0], south: b[1], east: b[2], north: b[3] } : null;
+}
+
+/** What the map shows for the picked day (null: the whole trip), with a tenth of a mile around it. */
+export function dayBox(c: Candidate, day: number | null): Box | null {
+  const margin = M_PER_MI / 10;
+  if (day === null) return tripBox(c, margin);
+  const piece = c.pieces.find((p) => p.day === day);
+  return piece ? tripBox({ ...c, geometry: { type: "LineString", coordinates: piece.points.map(([lon, lat]) => [lon, lat]) } }, margin) : null;
 }
 
 /** The area a change to the open trip is planned in: the trip's own, else the one picked. */

@@ -8,13 +8,13 @@ describe("tiles", () => {
     expect(tileXY(-79.37, 39.03, 14)).toEqual([4579, 6259]);
     expect(tileXY(-79.37, 39.03, 16)).toEqual([18319, 25039]);
   });
-  it("lists every tile in the box at zoom 12-16 for Topo and Imagery+Topo", () => {
+  it("lists every tile in the box at zoom 12-16 for Topo and aerial imagery", () => {
     const box: Box = [-79.40, 38.99, -79.33, 39.07];
     expect(tileList(box, undefined, ["topo"])).toHaveLength(382);
     const all = tileList(box);
     expect(all).toHaveLength(764);
     expect(all[0]!.url).toMatch(/^https:\/\/basemap\.nationalmap\.gov\/arcgis\/rest\/services\/USGSTopo\/MapServer\/tile\/12\/\d+\/\d+$/);
-    expect(all.some((t) => t.url.includes("/USGSImageryTopo/"))).toBe(true);
+    expect(all.some((t) => t.url.includes("/USGSImageryOnly/"))).toBe(true);
     expect(estimate(all)).toEqual({ count: 764, bytes: 382 * 10_000 + 382 * 31_000 });
     expect(megabytes(15_662_000)).toBe("16 MB"); expect(megabytes(20_000)).toBe("1 MB");
   });
@@ -30,9 +30,11 @@ describe("tiles", () => {
     expect(coverageNote(box, [-79.38, 39.02, -79.32, 39.08], 13, "topo")).toBeNull();
     // a view a little larger than the box is still inside the box's whole tiles
     expect(coverageNote(box, [-79.402, 38.998, -79.2995, 39.102], 13, "topo")).toBeNull();
-    expect(coverageNote(box, [-79.38, 39.02, -79.32, 39.08], 11.2, "hybrid")).toBeNull(); // tile zoom 12
+    expect(coverageNote(box, [-79.38, 39.02, -79.32, 39.08], 11.2, "satellite")).toBeNull(); // tile zoom 12
     expect(coverageNote(box, [-79.6, 38.8, -79.1, 39.3], 10.4, "topo")).toBe("Map not saved at this zoom: zoom in to see the saved map.");
     expect(coverageNote(box, [-79.6, 39.02, -79.32, 39.08], 13, "topo")).toBe("Part of this view is outside the saved map area; it shows blank offline.");
-    expect(coverageNote(box, [-79.38, 39.02, -79.32, 39.08], 13, "satellite")).toBe("Satellite imagery isn't saved for offline use: switch the base map to USGS Topo or Imagery + Topo.");
+    // a trip saved before the redesign holds Topo and the retired layer, not the aerial imagery
+    expect(coverageNote(box, [-79.38, 39.02, -79.32, 39.08], 13, "satellite", ["topo"])).toBe("Aerial imagery isn't saved with this trip: switch the base map to USGS Topo, or save the trip again when online.");
+    expect(coverageNote(box, [-79.38, 39.02, -79.32, 39.08], 13, "topo", ["topo"])).toBeNull();
   });
 });

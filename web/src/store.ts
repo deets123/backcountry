@@ -5,8 +5,8 @@ import type { SavedTrip } from "./offline/db";
 import type { SaveProgress } from "./offline/save";
 import type { TripUpdate } from "./panels/update";
 
-export type View = "plan" | "compare" | "trip" | "saved" | "friends" | "friend-trip";
-export type Basemap = "topo" | "hybrid" | "satellite";
+export type View = "plan" | "compare" | "trip" | "before" | "saved" | "friends" | "friend-trip";
+export type Basemap = "topo" | "satellite";
 export type Gps = { mode: "off" } | { mode: "waiting" } | { mode: "on"; fix: Fix; where: Where | null } | { mode: "error"; message: string };
 
 export interface State {
@@ -42,16 +42,18 @@ export interface State {
   friendTrips: FriendTripItem[] | null;
   /** The friend's trip open in the "friend-trip" view. */
   friendTrip: FriendTripView | null;
+  /** The day picked on the trip page; null shows them all. */
+  day: number | null;
 }
 
 export const INITIAL: State = {
   regions: [], region: null, trailheads: [], form: DEFAULT_FORM, run: null, selected: 1, view: "plan", status: "",
-  error: null, busy: false, basemap: "topo", sheet: "half",
+  error: null, busy: false, basemap: "satellite", sheet: "half",
   saved: [], savedId: null, campsM: null, gps: { mode: "off" }, saving: null, tilesMissing: false, junctions: false, offline: false, updateReady: false, mapNote: null,
   chat: [], chatBusy: false, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
   destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
-  myTrips: null, friends: null, friendTrips: null, friendTrip: null,
+  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null,
 };
 
 type Listener = (next: State, prev: State) => void;
@@ -75,10 +77,11 @@ export function createStore(initial: Partial<State> = {}) {
 export type Store = ReturnType<typeof createStore>;
 
 const KEY = "backcountry.v1";
+const LOOK = 2;  // stored with the settings since the redesign; a base map stored before it was never a choice
 
 export function persist(store: Store, storage: Storage = localStorage): () => void {
   return store.subscribe((s) => {
-    try { storage.setItem(KEY, JSON.stringify({ region: s.region, form: s.form, basemap: s.basemap })); } catch { /* storage may be unavailable */ }
+    try { storage.setItem(KEY, JSON.stringify({ region: s.region, form: s.form, basemap: s.basemap, look: LOOK })); } catch { /* storage may be unavailable */ }
   });
 }
 
@@ -86,11 +89,11 @@ export function loadPersisted(storage: Storage = localStorage): Partial<State> {
   try {
     const raw = storage.getItem(KEY);
     if (!raw) return {};
-    const saved = JSON.parse(raw) as Partial<State>;
+    const saved = JSON.parse(raw) as Partial<State> & { look?: number };
     const out: Partial<State> = {};
     if (typeof saved.region === "string") out.region = saved.region;
     if (saved.form && typeof saved.form === "object") out.form = { ...DEFAULT_FORM, ...saved.form };
-    if (saved.basemap === "topo" || saved.basemap === "hybrid" || saved.basemap === "satellite") out.basemap = saved.basemap;
+    if (saved.look === LOOK && (saved.basemap === "topo" || saved.basemap === "satellite")) out.basemap = saved.basemap;
     return out;
   } catch { return {}; }
 }
