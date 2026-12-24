@@ -1,3 +1,4 @@
+import { runOf, trip as planned } from "./fixtures/trip";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import { initBeta, recordDelete, recordReplace, recordSave, syncOnStart, visibleAfterUpdate, type SyncDeps } from "./friends";
@@ -68,6 +69,11 @@ describe("a delete the server missed", () => {
     expect(up.d.del).toHaveBeenCalledWith("r-1");
     expect(up.gone.size).toBe(0);
   });
+  it("is remembered before the server answers, so closing the app then can't leave the trip shared", async () => {
+    let answer!: () => void; const { d, gone } = deps({ del: vi.fn(() => new Promise<void>((r) => { answer = r; })) });
+    const deleting = recordDelete("r-1", d); expect(gone.has("r-1")).toBe(true);
+    answer(); expect(await deleting).toBe(true); expect(gone.size).toBe(0);
+  });
   it("counts \"not on the server\" as done", async () => {
     const { d, gone } = deps({ del: vi.fn(async () => { throw new ApiError("No trip", 404); }) });
     expect(await recordDelete("r-1", d)).toBe(true);
@@ -136,5 +142,13 @@ describe("starting the friends side once the server answers", () => {
     const off = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]) });
     await initBeta({ getMe: async () => ({ beta: false, login: null, name: null }), setMe: () => {}, sync: off.d, after });
     expect(off.d.put).not.toHaveBeenCalled();
+  });
+});
+
+describe("what friends see a trip called", () => {
+  it("is the trip's own name, not where it starts", async () => {
+    const put = vi.fn(async () => ({})), rec = { id: "r1-1", startName: "bear_rocks", run: runOf(planned(12, [6])), index: 1 } as unknown as SavedTrip;
+    await recordSave(rec, { put, del: vi.fn(), putTrip: async () => {}, listTrips: async () => [], getTrip: async () => undefined, deletes: { list: () => [], add: () => {}, remove: () => {} } });
+    expect(put).toHaveBeenCalledWith("r1-1", { name: "Red Creek loop" });
   });
 });

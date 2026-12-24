@@ -108,7 +108,7 @@ test("location refused says how to fix it, and the hike can still be ended", asy
   await page.click("#start-hike");
   await expect(page.locator("#hike-now")).toContainText("Turn it on in your phone's settings", { timeout: 60_000 });
   await page.click("#end-hike"); await page.click("#end-finished");
-  await expect(page.locator("#status")).toContainText("Recorded on this phone.");
+  await expect(page.locator("#status")).toContainText("Your hike is recorded.");
 });
 
 test("stopping early records how far, and the record can be removed", async ({ page, context }) => {

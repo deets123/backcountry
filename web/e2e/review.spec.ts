@@ -57,13 +57,12 @@ test("going back to a trip from an older search keeps the newest results", async
   await results(page);
   await page.click("#open-trip");
   const older = await runId(page);
-  await page.fill("#chat-input", "make day 1 shorter"); await page.click("#chat-send");
-  await page.click("[data-run]");
-  await expect.poll(async () => { const id = await runId(page); return id !== older && id !== "partial"; }, { timeout: 30_000 }).toBe(true);
-  await expect(page.locator("#open-trip")).toBeEnabled({ timeout: 30_000 });
+  await page.click("#to-chat"); await page.fill("#chat-input", "make day 1 shorter"); await page.click("#chat-send");
+  await page.click("[data-find]"); await page.locator("[data-all]").click({ timeout: 30_000 });
+  await expect(page.locator("#open-trip")).toBeEnabled();
   const newer = await runId(page);
-  await page.goBack(); await expect(page.locator(".facts")).toBeVisible(); expect(await runId(page)).toBe(older);
-  await page.goForward(); await expect(page.locator(".card").first()).toBeVisible();
+  await page.goBack(); await page.goBack(); await expect(page.locator(".facts")).toBeVisible(); expect(await runId(page)).toBe(older);
+  await page.goForward(); await page.goForward(); await expect(page.locator(".card").first()).toBeVisible();
   expect(await runId(page)).toBe(newer);
 });
 
@@ -139,27 +138,23 @@ test("on a phone held sideways the map still moves to the trip", async ({ page }
   expect(warnings).toEqual([]);
 });
 
-test("GPX and Chat land below the day buttons, not under them", async ({ page }) => {
+test("GPX lands below the day buttons, not under them", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 500 });
   await results(page); await page.click("#open-trip");
-  await page.addStyleTag({ content: "#panel::after { content: ''; display: block; height: 900px; }" });  // room to scroll either to the top
-  for (const [button, target] of [["#to-files", "#files"], ["#to-chat", "#chat"]] as const) {
-    await page.click(button);
-    const nav = (await page.locator(".day-nav").boundingBox())!, box = (await page.locator(target).boundingBox())!;
-    expect(box.y, target).toBeGreaterThanOrEqual(nav.y + nav.height - 1); expect(box.y, target).toBeLessThan(nav.y + nav.height + 40);
-  }
+  await page.addStyleTag({ content: "#panel::after { content: ''; display: block; height: 900px; }" });  // room to scroll it to the top
+  await page.click("#to-files");
+  const nav = (await page.locator(".day-nav").boundingBox())!, box = (await page.locator("#files").boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1); expect(box.y).toBeLessThan(nav.y + nav.height + 40);
 });
 
-test("the picked day's button stays in view, and so does a half-typed message", async ({ page }) => {
+test("the picked day's button stays in view", async ({ page }) => {
   await results(page); await page.click("#open-trip");
   await page.addStyleTag({ content: ".day-nav button { min-width: 220px !important; }" });
-  await page.fill("#chat-input", "make day 2 shorter");
   const inView = async () => { const b = (await page.locator('[data-day="2"]').boundingBox())!; return b.x >= 0 && b.x + b.width <= 390; };
   await page.click('[data-day="2"]');
   await expect(page.locator('[data-day="2"]')).toHaveAttribute("aria-pressed", "true"); expect(await inView()).toBe(true);
-  await expect(page.locator("#chat-input")).toHaveValue("make day 2 shorter");
   await page.click("#open-before"); await page.click("#close-before"); await expect(page.locator(".facts")).toBeVisible();
-  expect(await inView()).toBe(true); await expect(page.locator("#chat-input")).toHaveValue("make day 2 shorter");
+  expect(await inView()).toBe(true);
 });
 
 test("park notices are asked for again on coming back to a trip that was waiting for them", async ({ page }) => {

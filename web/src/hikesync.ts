@@ -1,0 +1,72 @@
+// Finished hikes go to the server's hike log, so clearing the browser's data can't lose them. The phone's copy comes
+// first: what the server doesn't hear is sent again later, under the same id, so nothing is counted twice. The log is
+// personal, so a hike is sent and removed only while the person who recorded it is signed in.
+import { ApiError } from "./api";
+import type { SyncDeps } from "./friends";
+import type { HikeStore } from "./hike";
+
+export interface HikeSync {
+  hikes: HikeStore;
+  put(id: string, body: object): Promise<unknown>;
+  del(id: string): Promise<unknown>;
+  /** Who is signed in: null with beta mode off, undefined while the server hasn't said. */
+  login(): string | null | undefined;
+  /** Someone's hikes removed here that the server hasn't heard about yet. */
+  deletes(login: string | null): SyncDeps["deletes"];
+}
+
+/** Who was signed in last, for marking what's recorded with no signal: null is beta mode off, undefined is nobody known yet. */
+export function lastLogin(storage: Storage) {
+  const KEY = "backcountry.login";
+  return {
+    get(): string | null | undefined { try { const v = storage.getItem(KEY); return v === null ? undefined : v || null; } catch { return undefined; } },
+    set(login: string | null): void { try { storage.setItem(KEY, login ?? ""); } catch { /* storage may be unavailable */ } },
+  };
+}
+
+/** Hikes being uploaded now. A removal waits for the upload to end: overtaking it, it would find nothing to remove. */
+const uploading = new Set<string>();
+
+async function sendDelete(id: string, d: HikeSync, login: string | null): Promise<void> {
+  const later = d.deletes(login);
+  later.add(id);  // before asking: the app may be closed before the answer
+  if (d.login() !== login || uploading.has(id)) return;
+  try { await d.del(id); } catch (e) {
+    if (!(e instanceof ApiError && e.status === 404)) return;  // 404: it isn't there, which is the point
+  }
+  later.remove(id);
+}
+
+/** Sends what the server doesn't have yet, oldest first, then removals it missed. Returns how many it took. */
+export async function syncHikes(d: HikeSync): Promise<number> {
+  const login = d.login();
+  if (login === undefined) return 0;
+  let sent = 0;
+  // recorded before anyone was known here: the first person to sign in is taken to be who recorded it, for good
+  for (const r of d.hikes.records().filter((x) => x.by === undefined)) d.hikes.update({ ...r, by: login });
+  for (const r of d.hikes.records().filter((x) => x.sent === false && x.by === login).reverse()) {
+    if (d.login() !== login) return sent;
+    const now = () => d.hikes.records().find((x) => x.hike_id === r.hike_id);  // as it is after the answer: its trip may have a new id
+    try {
+      uploading.add(r.hike_id);
+      try { await d.put(r.hike_id, r.body); } finally { uploading.delete(r.hike_id); }
+      const kept = now();
+      if (kept) { d.hikes.update({ ...kept, sent: true }); sent++; }
+      else await sendDelete(r.hike_id, d, login);  // removed while it was on its way
+    } catch (e) {
+      // it will never take this one: the trip is gone there, or something about the hike won't do
+      const kept = now();
+      if (!kept) d.deletes(login).add(r.hike_id);  // removed meanwhile, and it may have arrived with the answer lost
+      if (kept && e instanceof ApiError && (e.status === 400 || e.status === 404)) d.hikes.update({ ...kept, sent: "refused", ...(e.status === 400 ? { why: e.message } : {}) });
+    }
+  }
+  for (const id of d.deletes(login).list()) await sendDelete(id, d, login);
+  return sent;
+}
+
+/** Removes a hike here and on the server. Also one marked as not sent: it may have arrived and the answer got lost. */
+export async function removeHike(id: string, d: HikeSync): Promise<void> {
+  const by = d.hikes.records().find((x) => x.hike_id === id)?.by;
+  d.hikes.remove(id);
+  await sendDelete(id, d, by === undefined ? d.login() ?? null : by);
+}

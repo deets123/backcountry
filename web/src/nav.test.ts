@@ -4,7 +4,7 @@ import { createNav, hashOf, openRoute, parseRoute, routeOf, type Nav, type Route
 import { createStore, INITIAL, type Store } from "./store";
 import type { FriendTripView } from "./types";
 
-const routes: Route[] = [{ page: "explore" }, { page: "results" }, { page: "saved" }, { page: "friends" }, { page: "hike" }, { page: "trip", runId: "20261202T023354Z-c1ef", n: 2 },
+const routes: Route[] = [{ page: "explore" }, { page: "results" }, { page: "saved" }, { page: "friends" }, { page: "hike" }, { page: "chat", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "trip", runId: "20261202T023354Z-c1ef", n: 2 },
   { page: "before", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "friend-trip", owner: "sam+a@x.com", tripId: "r1-2" },
   // the server's ids are URL-safe base64: they can hold _ and - anywhere
   { page: "trip", runId: "20261223T160201Z-a_B-9xQ_z0Lk", n: 1 }, { page: "before", runId: "20261223T160201Z-a_B-9xQ_z0Lk", n: 1 },
