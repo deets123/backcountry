@@ -9,7 +9,8 @@ const ICONS: Record<Tab, [string, string]> = {
   friends: ["Friends", '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 010 6.5M18 14.5c2.200.8 3.5 2.600 3.5 5.5"/>'],
 };
 
-export function layoutOf(view: View): "map" | "page" {
+export function layoutOf(view: View): "map" | "page" | "hike" {
+  if (view === "hike") return "hike";
   return view === "saved" || view === "friends" || view === "before" ? "page" : "map";
 }
 

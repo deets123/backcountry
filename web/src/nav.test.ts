@@ -4,7 +4,7 @@ import { createNav, hashOf, openRoute, parseRoute, routeOf, type Nav, type Route
 import { createStore, INITIAL, type Store } from "./store";
 import type { FriendTripView } from "./types";
 
-const routes: Route[] = [{ page: "explore" }, { page: "results" }, { page: "saved" }, { page: "friends" }, { page: "trip", runId: "20261202T023354Z-c1ef", n: 2 },
+const routes: Route[] = [{ page: "explore" }, { page: "results" }, { page: "saved" }, { page: "friends" }, { page: "hike" }, { page: "trip", runId: "20261202T023354Z-c1ef", n: 2 },
   { page: "before", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "friend-trip", owner: "sam+a@x.com", tripId: "r1-2" },
   // the server's ids are URL-safe base64: they can hold _ and - anywhere
   { page: "trip", runId: "20261223T160201Z-a_B-9xQ_z0Lk", n: 1 }, { page: "before", runId: "20261223T160201Z-a_B-9xQ_z0Lk", n: 1 },
@@ -80,6 +80,14 @@ describe("the back button", () => {
     expect(history.length).toBe(n); expect(location.hash).toBe("#/trip/r1/1");
     history.back(); await settle(); expect(store.get().view).toBe("before");
   });
+  it("up goes back to the page it came from, and replaces when it came from another", async () => {
+    store.set({ view: "trip" }); store.set({ view: "hike" });
+    nav.up(() => store.set({ view: "trip" })); expect(store.get().view).toBe("trip"); await settle();
+    expect(location.hash).toBe("#/trip/r1/1"); nav.back(() => {}); await settle(); expect(store.get().view).toBe("saved");  // one trip page, not two
+    store.set({ view: "hike" });  // from Saved this time
+    nav.up(() => store.set({ view: "trip" })); await settle(); expect(location.hash).toBe("#/trip/r1/1");
+    nav.back(() => {}); await settle(); expect(store.get().view).toBe("saved");
+  });
   it("an address that can't be opened ends on what is shown instead", async () => {
     stop(); history.replaceState(null, "", "#/nope");
     nav = createNav(window, store, async () => {}, scroller); stop = nav.stop;
@@ -95,10 +103,16 @@ describe("opening an address", () => {
     const deps = { store, results: () => null as typeof run | null, getRun: vi.fn(async () => run), openSaved: vi.fn(async () => { store.set({ view: "trip" }); }),
       openRun: vi.fn(() => { store.set({ view: "trip" }); }), openFriendTrip: vi.fn(async () => {}),
       showExplore: vi.fn(() => { store.set({ view: "plan" }); }), showSaved: vi.fn(async () => { store.set({ view: "saved" }); }), showFriends: vi.fn(async () => { store.set({ view: "friends" }); }),
-      showResults: vi.fn(() => { store.set({ view: "compare" }); }), inBeta: async () => true, refreshNotices: vi.fn() };
+      showResults: vi.fn(() => { store.set({ view: "compare" }); }), inBeta: async () => true, refreshNotices: vi.fn(), resumeHike: vi.fn(async () => false) };
     return { store, deps };
   };
   const at = (page: "trip" | "before"): Route => ({ page, runId: "r1", n: 1 } as Route);
+  it("opens the hike under way, or Explore when there is none", async () => {
+    const none = setup(); await openRoute({ page: "hike" }, none.deps); expect(none.store.get().view).toBe("plan");
+    const some = setup(); some.deps.resumeHike = vi.fn(async () => { some.store.set({ view: "hike" }); return true; });
+    await openRoute({ page: "hike" }, some.deps); expect(some.store.get().view).toBe("hike"); expect(some.deps.showExplore).not.toHaveBeenCalled();
+    expect(routeOf({ ...INITIAL, run, view: "hike" })).toEqual({ page: "hike" });
+  });
   it("uses the copy saved on this phone, without asking the server", async () => {
     const { store, deps } = setup({ saved: [{ id: "r1-1" } as never] });
     await openRoute(at("trip"), deps);

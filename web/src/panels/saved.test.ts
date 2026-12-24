@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { startHike } from "../hike";
 import type { SavedTrip } from "../offline/db";
 import { INITIAL } from "../store";
 import type { Candidate, Run } from "../types";
@@ -17,6 +18,10 @@ describe("renderSaved", () => {
     expect(html).toContain("<b>incomplete</b>"); expect(html).toContain("may be cleared if the phone runs low on storage");
     expect(html).toContain("camps moved by you"); expect(html).toContain('data-open="r2-1"'); expect(html).toContain('data-delete="r1-1"');
     expect(html).toContain("Map tiles for saved trips: 32 MB");
+  });
+  it("offers no Delete for the trip being hiked", () => {
+    const html = renderSaved({ ...INITIAL, view: "saved", saved: [t(), t({ id: "r2-1" })], hike: startHike("r1-1", new Date(), "u") });
+    expect(html).not.toContain('data-delete="r1-1"'); expect(html).toContain("Hiking now"); expect(html).toContain('data-delete="r2-1"');
   });
   it("says when nothing is saved", () => {
     const html = renderSaved({ ...INITIAL, view: "saved", offline: true });

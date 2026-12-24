@@ -8,9 +8,9 @@ import type { Candidate, Region, Run } from "./types";
 
 let memo: { run: State["run"]; selected: number; campsM: number[]; out: Candidate } | null = null;
 
-/** A trip is open: its own page, or its Before you go page. */
+/** A trip is open: its own page, its Before you go page, or the hike along it. */
 export function onTrip(view: View): boolean {
-  return view === "trip" || view === "before";
+  return view === "trip" || view === "before" || view === "hike";
 }
 
 /** The id of the trip open on the trip or Before you go page (`<run_id>-<n>`), or null. */

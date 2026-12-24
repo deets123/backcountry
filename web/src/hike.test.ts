@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { MI, runOf, trip } from "./fixtures/trip";
-import { finishHike, hikeStore, hikedText, localDate, startHike, type HikeRecord } from "./hike";
+import { finishHike, hikeStore, hikedText, localDate, startHike, tonightsCamp, type HikeRecord } from "./hike";
 import type { SavedTrip } from "./offline/db";
 
 const saved = (campsM: number[] | null = null) => ({ id: "r1-1", run: runOf(trip(18, [6, 12])), index: 1, campsM } as unknown as SavedTrip);
@@ -55,4 +55,13 @@ describe("ending it", () => {
     expect(on("2026-10-09", "2026-10-11")).toBe("Hiked Oct 9 to Oct 11, 2026"); expect(on("2026-10-09", "2026-10-09")).toBe("Hiked Oct 9, 2026");
     expect(on("2026-12-31", "2027-01-01", 9 * MI)).toBe("Hiked Dec 31, 2026 to Jan 1, 2027, 9.0 miles of it");
   });
+});
+
+describe("tonight's camp", () => {
+  const h = startHike("r1-1", new Date(2026, 9, 9, 8), "u"), on = (d: number, day: number) => tonightsCamp(h, new Date(2026, 9, d, 19), 2, day);
+  it("is the calendar night's, even past the planned camp", () => { expect(on(9, 1)).toBe(1); expect(on(9, 2)).toBe(1); expect(on(10, 2)).toBe(2); });
+  it("follows the day walked when the trip runs longer than planned, and there's none on the last day", () => {
+    expect(on(12, 2)).toBe(2); expect(on(11, 3)).toBeNull(); expect(tonightsCamp(h, new Date(2026, 9, 9), 0, 1)).toBeNull();
+  });
+  it("counts days across a clock change", () => { expect(tonightsCamp(startHike("t", new Date(2026, 9, 31, 8), "u"), new Date(2026, 10, 1, 19), 3, 1)).toBe(2); });
 });

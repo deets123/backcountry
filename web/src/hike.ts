@@ -35,6 +35,14 @@ export function finishHike(h: Hike, rec: SavedTrip, end: { startedOn: string; fi
     body: { run_id: rec.run.run_id, candidate: rec.index, started_on: end.startedOn, finished_on: end.finishedOn, walked_m, day_ends_m: ends } };
 }
 
+/** Which camp "tonight" is: by the calendar, because someone who stops past the planned camp is still on that night. A
+ * trip taking more nights than planned goes by the day being walked. Null when no planned camp is ahead. */
+export function tonightsCamp(h: Hike, now: Date, nights: number, day: number): number | null {
+  const night = Math.round((Date.parse(localDate(now)) - Date.parse(h.startedOn)) / 86_400_000) + 1;
+  if (night >= 1 && night <= nights) return night;
+  return day <= nights ? day : null;
+}
+
 export function hikedText(r: HikeRecord): string {
   const a = shortDate(r.body.started_on), b = shortDate(r.body.finished_on), sameYear = r.body.started_on.slice(0, 4) === r.body.finished_on.slice(0, 4);
   const when = a === b ? a : `${sameYear ? a.replace(/, \d{4}$/, "") : a} to ${b}`;

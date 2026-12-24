@@ -148,3 +148,19 @@ button.primary.quiet { background: var(--lichen); color: var(--ink); }
 .nav-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; margin: 14px 0; padding: 12px 16px; border: 0; border-radius: 18px;
   background: var(--lichen); text-align: left; } .nav-row .note { display: block; }
 #route-notices .notices { margin: -6px 0; } #route-notices .notices li { border-color: #EAD9B0; } #route-notices .note { color: var(--ink); }
+
+/* Start hike: the map fills the screen, over it a card as tall as its words */
+body[data-layout="hike"] .sheet { height: auto; max-height: 62dvh; } body[data-layout="hike"] .sheet-handle { display: none; } body[data-layout="hike"] .panel { padding-top: 14px; }
+.pill { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; min-width: 48px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-weight: 700; }
+.pill i { width: 14px; height: 14px; margin-right: 8px; border-radius: 50%; } .pill[hidden] { display: none; }
+.hike-top { position: fixed; z-index: 12; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; } .hike-top #end-hike { margin-left: auto; }
+.hike-recenter { position: absolute; right: 12px; top: -60px; }
+body[data-layout="hike"] .maplibregl-ctrl-top-left, body[data-layout="hike"] .maplibregl-ctrl-top-right { top: calc(62px + env(safe-area-inset-top)); }
+#hike-now p { margin: 0 0 6px; } #hike-now .go { font-size: 30px; line-height: 1.15; font-weight: 700; margin: 0 0 4px; } #hike-now .go.small { font-size: 21px; }
+#hike-pass { font-size: 16px; } #hike-pass p { margin: 10px 0 0; }
+#hike-end { border-bottom: 1px solid var(--line); margin-bottom: 14px; padding-bottom: 6px; } #hike-end h2 { margin-top: 0; }
+.nav-row.hiking { margin: 0 0 12px; }
+@media (min-width: 900px) {
+  body[data-layout="hike"] .sheet { height: auto; max-height: none; } .hike-top { left: calc(var(--sheet-w) + 12px); right: 12px; } .hike-recenter { position: fixed; top: auto; bottom: 24px; right: 24px; }
+}
+@media (max-height: 480px) and (max-width: 899px) { body[data-layout="hike"] .sheet { max-height: 45dvh; } }

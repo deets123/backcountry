@@ -1,6 +1,6 @@
 import { geojsonUrl, gpxUrl } from "../api";
 import { M_PER_MI, miles, shortDate } from "../format";
-import { whereText } from "../gps";
+import { hikedText } from "../hike";
 import type { SavedTrip } from "../offline/db";
 import { estimate, megabytes, tileList, tripBox } from "../offline/tiles";
 import { currentCandidate } from "../selectors";
@@ -11,7 +11,7 @@ import { beforeSummary, routeNoticesHtml } from "./before";
 import { renderChat } from "./chat";
 import { esc, kindName, knownGapsHtml, levelName, notesHtml } from "./common";
 import { segmentNames, startLabel } from "./compare";
-import { bindDays, daysHtml, patchDayMarkers, type DayActions } from "./days";
+import { bindDays, daysHtml, type DayActions } from "./days";
 import { bindUpdate, renderUpdate, type UpdateActions } from "./update";
 
 function downloadsHtml(run: Run, c: Candidate): string {
@@ -32,23 +32,8 @@ function savedLineHtml(t: SavedTrip, run: Run): string {
     + (t.complete ? "" : `<div class="warn" id="incomplete"><b>Incomplete:</b> ${t.problems.map(esc).join(" ")}</div>`);
 }
 
-function gpsLine(s: State, c: Candidate): string {
-  const g = s.gps;
-  return g.mode === "waiting" ? "Finding your location…" : g.mode === "error" ? `Location unavailable: ${g.message}`
-    : g.mode === "on" && g.where ? whereText(g.where, c.length_m) : "";
-}
-
 function progressText(p: NonNullable<State["saving"]>): string {
   return `Saving map tiles: ${p.done} / ${p.total}${p.failed ? ` · ${p.failed} failed` : ""}`;
-}
-
-function gpsHtml(s: State, c: Candidate, saved: SavedTrip | null): string {
-  const g = s.gps;
-  const line = gpsLine(s, c);
-  const canCamp = g.mode === "on" && g.where?.onRoute === true;
-  const campBtn = saved && c.plan?.camps.length ? `<button class="primary" id="camp-here"${canCamp ? "" : " disabled"}>Camp here</button>` : "";
-  return `<div class="row"><button class="primary" id="locate">${g.mode === "off" ? "Show my location" : "Stop showing my location"}</button>${campBtn}</div>
-<p class="status${g.mode === "error" ? " error" : ""}" id="gps-line">${esc(line)}</p>`;
 }
 
 function saveHtml(s: State, c: Candidate, saved: SavedTrip | null): string {
@@ -83,10 +68,8 @@ export function shuttleHtml(c: Candidate): string {
 <p class="note">Check road conditions; backcountry roads may be closed or need high clearance. Drive time here: unknown.</p>`;
 }
 
-/** Where you are along the route, for the elevation; null when off it or not looking. */
-function markerOf(s: State): number | null {
-  const where = s.gps.mode === "on" ? s.gps.where : null;
-  return where?.onRoute ? where.alongM : null;
+function hikedHtml(s: State, id: string): string {
+  return s.hikes.filter((h) => h.tripId === id).map((h) => `<p class="note hiked">${esc(hikedText(h))} <button class="link" data-unhike="${esc(h.hike_id)}">Remove</button></p>`).join("");
 }
 
 function factsHtml(c: Candidate): string {
@@ -123,16 +106,17 @@ export function renderTrip(s: State): string {
 <h1>${esc(tripName(run, c))}</h1>
 <p class="note">${esc(whereFrom(c, run, s))}</p>
 ${factsHtml(c)}
+${s.saving ? "" : saveHtml(s, c, saved)}
+${hikedHtml(s, `${run.run_id}-${c.index}`)}
 ${run.copied_from ? `<p class="note" id="copied-from">Copied from ${esc(run.copied_from.name)}</p>` : ""}
 ${saved ? savedLineHtml(saved, run) : ""}
 ${saved && s.tripUpdate?.id === saved.id ? renderUpdate(s.tripUpdate) : ""}
 ${s.mapNote ? `<p class="note" id="map-note">${esc(s.mapNote)}</p>` : ""}
 ${notesHtml(c.notes)}
 ${routeNoticesHtml(c.notices, new Set(s.noticesNew))}
-${daysHtml(c, s.day, { editable: saved !== null, markerM: markerOf(s) })}
+${daysHtml(c, s.day, { editable: saved !== null, markerM: null })}
 <button class="nav-row" id="open-before"><span><b>Before you go</b><span class="note">${beforeSummary(c.notices, !!run.search.notices_pending)}</span></span><span aria-hidden="true">›</span></button>
 ${shuttleHtml(c)}
-<h2>On the trail</h2>${gpsHtml(s, c, saved)}
 ${hasJunctions ? `<label><input type="checkbox" id="junctions"${s.junctions ? " checked" : ""}> Show trail junctions on the map</label>` : ""}
 <h2>About this route</h2>${routeDetailsHtml(c)}
 <details id="files" data-key="files"><summary>GPX files</summary>${saved ? savedDownloadsHtml(saved, s.campsM !== null) : downloadsHtml(run, c)}</details>
@@ -141,33 +125,24 @@ ${chat}
 <p class="note">Data: ${sources}.</p>
 ${knownGapsHtml(run.known_gaps)}
 <div class="page-bar">${status ? `<p class="status${s.error ? " error" : ""}" id="status">${esc(status)}</p>` : ""}
-<div class="page-bar-row">${saveHtml(s, c, saved)}${chat ? `<button class="primary quiet" id="to-chat">Chat</button>` : ""}<button class="primary quiet" id="to-files">GPX</button></div></div>`;
+${s.saving ? saveHtml(s, c, saved) : ""}<div class="page-bar-row"><button class="primary" id="start-hike"${s.saving ? " disabled" : ""}>${s.hike?.tripId === `${run.run_id}-${c.index}` ? "Back to your hike" : "Start hike"}</button>${chat ? `<button class="primary quiet" id="to-chat">Chat</button>` : ""}<button class="primary quiet" id="to-files">GPX</button></div></div>`;
 }
 
-/** Updates the GPS line, Camp here, the profile marker and save progress in place, so a GPS fix or a saved
- * tile doesn't rebuild the panel under the user's finger. Returns false when a full render is needed. */
+/** Updates save progress in place, so a saved tile doesn't rebuild the panel under the user's finger. Returns false
+ * when a full render is needed. */
 export function patchTrip(root: HTMLElement, prev: State, s: State): boolean {
-  const c = currentCandidate(s);
-  if (!c || s.gps.mode !== prev.gps.mode || (s.saving === null) !== (prev.saving === null) || s.saving?.id !== prev.saving?.id) return false;
+  if (!currentCandidate(s) || (s.saving === null) !== (prev.saving === null) || s.saving?.id !== prev.saving?.id) return false;
   if (s.saving) {
     const el = root.querySelector("#save-progress");
     if (!el) return false;
     el.textContent = progressText(s.saving);
-  }
-  if (s.gps !== prev.gps) {
-    const line = root.querySelector("#gps-line");
-    if (!line) return false;
-    line.textContent = gpsLine(s, c);
-    const camp = root.querySelector<HTMLButtonElement>("#camp-here");
-    if (camp) camp.disabled = !(s.gps.mode === "on" && s.gps.where?.onRoute === true);
-    patchDayMarkers(root, c, markerOf(s));
   }
   return true;
 }
 
 export interface TripActions extends UpdateActions, DayActions {
   back(): void; replan(): void; showJunctions(show: boolean): void; save(): void; cancelSave(): void;
-  toggleGps(): void; openBefore(): void; campHere(): void; resetCamps(): void; downloadSaved(which: string): void;
+  startHike(): void; removeHike(id: string): void; openBefore(): void; resetCamps(): void; downloadSaved(which: string): void;
 }
 
 export function bindTrip(root: HTMLElement, _store: Store, actions: TripActions): void {
@@ -181,8 +156,8 @@ export function bindTrip(root: HTMLElement, _store: Store, actions: TripActions)
   on("#replan", () => actions.replan());
   on("#save-offline", () => actions.save());
   on("#save-cancel", () => actions.cancelSave());
-  on("#locate", () => actions.toggleGps());
-  on("#camp-here", () => actions.campHere());
+  on("#start-hike", () => actions.startHike());
+  root.querySelectorAll<HTMLElement>("[data-unhike]").forEach((b) => b.addEventListener("click", () => actions.removeHike(b.dataset.unhike!)));
   on("#reset-camps", () => actions.resetCamps());
   root.querySelector<HTMLInputElement>("#junctions")?.addEventListener("change", (e) => actions.showJunctions((e.target as HTMLInputElement).checked));
   root.querySelectorAll<HTMLAnchorElement>("[data-gpx]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); actions.downloadSaved(a.dataset.gpx!); }));
