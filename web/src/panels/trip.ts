@@ -1,6 +1,6 @@
 import { geojsonUrl, gpxUrl } from "../api";
 import { M_PER_MI, miles, shortDate, shortLocalDate } from "../format";
-import { hikedText } from "../hike";
+import { hikedText, sentNote } from "../hike";
 import type { SavedTrip } from "../offline/db";
 import { estimate, megabytes, tileList, tripBox } from "../offline/tiles";
 import { currentCandidate } from "../selectors";
@@ -68,10 +68,10 @@ export function shuttleHtml(c: Candidate): string {
 }
 
 function hikedHtml(s: State, id: string): string {
-  return s.hikes.filter((h) => h.tripId === id).map((h) => `<p class="note hiked">${esc(hikedText(h))} <button class="link" data-unhike="${esc(h.hike_id)}">Remove</button></p>`).join("");
+  return s.hikes.filter((h) => h.tripId === id).map((h) => `<p class="note hiked">${esc(hikedText(h))}${sentNote(h) ? `. ${sentNote(h)}` : ""} <button class="link" data-unhike="${esc(h.hike_id)}">Remove</button></p>`).join("");
 }
 
-function factsHtml(c: Candidate): string {
+export function factsHtml(c: Candidate): string {
   const days = c.plan?.days.length ?? 1;
   const facts = [[`${(c.length_m / M_PER_MI).toFixed(1)} mi`, `${days} day${days === 1 ? "" : "s"}`],
     [c.gain_ft == null ? "Unknown" : `${Math.round(c.gain_ft).toLocaleString("en-US")} ft`, "climbing"]];

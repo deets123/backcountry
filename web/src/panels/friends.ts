@@ -1,15 +1,33 @@
 // Private beta: the Friends view (requests, friends, their trips) and a friend's trip, read-only.
 // Everything shown here was typed by other people (names, trip names, logins): all of it goes through esc.
 import { friendGpxUrl } from "../api";
-import { feet, miles } from "../format";
+import { M_PER_MI } from "../format";
 import type { State } from "../store";
 import { currentCandidate, onTrip } from "../selectors";
-import type { Candidate, FriendTripView, Person, Run } from "../types";
-import { esc, kindName, knownGapsHtml } from "./common";
+import type { Candidate, FriendTripItem, FriendTripView, Person, Run, TripSummary } from "../types";
+import { esc, knownGapsHtml } from "./common";
 import { groupsHtml } from "./before";
+import { tripCard } from "./tripcard";
+import { factsHtml } from "./trip";
 import { bindDays, daysHtml, type DayActions } from "./days";
 
 const who = (p: Person) => p.name ?? p.login;
+
+/** What a trip's summary says; unlike a card with the trip itself it knows days, not whether they were planned. */
+export function summaryFacts(t: TripSummary): string {
+  return `${(t.length_m / M_PER_MI).toFixed(1)} mi${t.days > 1 ? `, ${t.days - 1} night${t.days === 2 ? "" : "s"}` : ""}${t.gain_ft == null ? "" : `, ${Math.round(t.gain_ft).toLocaleString("en-US")} ft climbing`}`;
+}
+
+/** Friends' trips whose route has been fetched for the small map (null: it couldn't be). The list itself has none. */
+export const friendRoutes = new Map<string, Candidate | null>();
+export const routeKey = (owner: string, tripId: string) => `${owner}/${tripId}`;
+
+export function friendCard(t: FriendTripItem): string {
+  const c = friendRoutes.get(routeKey(t.owner.login, t.trip_id)), id = `data-friend-trip="${esc(t.trip_id)}" data-owner="${esc(t.owner.login)}"`;
+  // an empty square until its route is here (app.ts fetches it when the card is scrolled to)
+  return tripCard({ name: `${who(t.owner)}'s ${t.name}`, facts: summaryFacts(t.summary), c: c ?? null, open: id,
+    map: c === undefined ? `<div class="card-map" data-route="${esc(t.trip_id)}" data-of="${esc(t.owner.login)}"></div>` : undefined });
+}
 
 // The email being typed: the view redraws when its lists arrive, and this keeps the text through that.
 let draft = "";
@@ -25,18 +43,18 @@ export function renderFriends(s: State): string {
 <button type="submit" class="primary">Add a friend</button></form>
 <p class="note">They'll see your saved trips unless you mark them private.</p>`;
   if (!f) return `<h1>Friends</h1>${statusHtml(s)}${add}<p class="note">Loading…</p>`;
-  const incoming = f.incoming.map((p) => `<div class="card"><b>${esc(who(p))}</b> wants to be friends
-<div class="row"><button class="primary" data-accept="${esc(p.login)}">Accept</button><button class="link" data-decline="${esc(p.login)}">Decline</button></div></div>`).join("");
-  const outgoing = f.outgoing.map((p) => `<li>${esc(p.login)} · waiting <button class="link" data-cancel="${esc(p.login)}">Cancel</button></li>`).join("");
-  const friends = f.friends.map((p) => `<li>${esc(who(p))}${p.name ? ` <span class="note">${esc(p.login)}</span>` : ""} <button class="link" data-unfriend="${esc(p.login)}">Unfriend</button></li>`).join("");
-  const trips = (s.friendTrips ?? []).map((t) => `<div class="card"><b>${esc(who(t.owner))}: ${esc(t.name)}</b>
-<div class="note">${esc(kindName(t.summary.kind))}, ${miles(t.summary.length_m)}${t.summary.gain_ft == null ? "" : `, +${feet(t.summary.gain_ft)}`} · ${t.summary.days} day${t.summary.days === 1 ? "" : "s"}</div>
-<button class="link" data-friend-trip="${esc(t.trip_id)}" data-owner="${esc(t.owner.login)}">Open</button></div>`).join("");
-  return `<h1>Friends</h1>${statusHtml(s)}${add}
+  const incoming = f.incoming.map((p) => `<div class="card"><b>${esc(who(p))}</b> wants to be friends${p.name ? `<div class="note">${esc(p.login)}</div>` : ""}
+<div class="row"><button class="primary" data-accept="${esc(p.login)}">Accept</button><button class="primary quiet" data-decline="${esc(p.login)}">Decline</button></div></div>`).join("");
+  const person = (p: Person, button: string) => `<li class="person"><span>${esc(who(p))}${p.name ? `<span class="note">${esc(p.login)}</span>` : ""}</span>${button}</li>`;
+  const outgoing = f.outgoing.map((p) => person(p, `<button class="link" data-cancel="${esc(p.login)}">Cancel</button>`)).join("");
+  const friends = f.friends.map((p) => person(p, `<button class="link" data-unfriend="${esc(p.login)}">Unfriend</button>`)).join("");
+  const trips = (s.friendTrips ?? []).map(friendCard).join("");
+  return `<h1>Friends</h1>${statusHtml(s)}
 ${incoming ? `<h2>Requests</h2>${incoming}` : ""}
-${outgoing ? `<h2>Waiting for an answer</h2><ul>${outgoing}</ul>` : ""}
-<h2>Your friends</h2>${friends ? `<ul>${friends}</ul>` : `<p class="note">No friends yet. Add someone by the email they use for Tailscale.</p>`}
-<h2>Friends' trips</h2>${trips || `<p class="note">No trips from friends yet.</p>`}`;
+<h2>Friends' trips</h2><div class="saved-list">${trips || `<p class="note">No trips from friends yet.</p>`}</div>${trips ? `<p class="note">Maps: USGS The National Map.</p>` : ""}
+<h2>Your friends</h2>${friends ? `<ul class="people">${friends}</ul>` : `<p class="note">No friends yet. Add someone by the email they use for Tailscale.</p>`}
+${add}
+${outgoing ? `<h2>Waiting for an answer</h2><ul class="people">${outgoing}</ul>` : ""}`;
 }
 
 export interface FriendsActions {
@@ -90,24 +108,28 @@ function downloads(v: FriendTripView): string {
 
 export function renderFriendTrip(s: State): string {
   const v = s.friendTrip;
-  if (!v) return `<h1>Friend's trip</h1>${statusHtml(s)}<button class="link" id="back-friends">Friends</button>`;
-  const c = v.candidate;
+  if (!v) return `<button class="link" id="back-friends">Back</button><h1>Friend's trip</h1>${statusHtml(s)}`;
+  const c = v.candidate, status = [s.status, s.error].filter(Boolean).join(" ");
   const sources = v.data_sources.map((d) => `${esc(d.name)} (retrieved ${esc(d.retrieved_at ?? "unknown")})`).join("; ");
-  return `<h1>${esc(who(v.owner))}'s trip</h1>
-<p><b>${esc(v.name)}</b>: ${esc(kindName(c.kind))}, ${miles(c.length_m)}${c.gain_ft == null ? "" : `, +${feet(c.gain_ft)}`}</p>
-${statusHtml(s)}
-<div class="row"><button class="primary" id="copy-trip">Save a copy</button><button class="link" id="back-friends">Friends</button></div>
+  return `<button class="link" id="back-friends">Back</button>
+<h1>${esc(v.name)}</h1>
+<p class="note">${esc(who(v.owner))}'s trip</p>
+${factsHtml(c)}
+${daysHtml(c, s.day, { editable: false, markerM: null })}<p class="note">Day split as planned.</p>
 <h2>Before you go</h2>${groupsHtml(c.notices, new Set(), "h3")}
-<h2>Days</h2><p class="note">Day split as planned.</p>${daysHtml(c, s.day, { editable: false, markerM: null })}
-<h2>Files</h2>${downloads(v)}
+<h2>About this route</h2>
+<details id="files" data-key="files"><summary>GPX files</summary>${downloads(v)}</details>
+<p class="note">Data: ${sources}.</p>
 ${knownGapsHtml(v.known_gaps)}
-<p class="note">Data: ${sources}.</p>`;
+<div class="page-bar">${status ? `<p class="status${s.error ? " error" : ""}" id="status">${esc(status)}</p>` : ""}
+<div class="page-bar-row"><button class="primary" id="copy-trip">Save a copy</button><button class="primary quiet" id="to-files">GPX</button></div></div>`;
 }
 
-export interface FriendTripActions extends DayActions { copyTrip(): void; showFriends(): void }
+export interface FriendTripActions extends DayActions { copyTrip(): void; leaveFriendTrip(): void }
 
 export function bindFriendTrip(root: HTMLElement, actions: FriendTripActions): void {
   bindDays(root, actions);
   root.querySelector("#copy-trip")?.addEventListener("click", () => actions.copyTrip());
-  root.querySelector("#back-friends")?.addEventListener("click", () => actions.showFriends());
+  root.querySelector("#back-friends")?.addEventListener("click", () => actions.leaveFriendTrip());
+  root.querySelector("#to-files")?.addEventListener("click", () => { const f = root.querySelector<HTMLDetailsElement>("#files"); if (f) { f.open = true; f.scrollIntoView(); } });
 }

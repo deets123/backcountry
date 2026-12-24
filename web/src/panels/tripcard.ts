@@ -53,10 +53,13 @@ export function cardFacts(c: Candidate): string {
   return facts.join(", ");
 }
 
-export interface CardParts { name: string; facts: string; c: Candidate | null; basemap?: Basemap; body?: string; attrs?: string; under?: string }
+export interface CardParts { name: string; facts: string; c: Candidate | null; basemap?: Basemap; body?: string; attrs?: string; under?: string;
+  /** Attributes of the button the name becomes: tapping the card is tapping it. */
+  open?: string; cls?: string; /** In place of the trip's map. */ map?: string }
 
 /** `attrs` are the card's own; `body` sits beside the map (buttons), `under` below both. `facts` is plain text. */
 export function tripCard(p: CardParts): string {
-  const map = p.c ? cardMap(p.c, p.basemap ?? "satellite") : "";
-  return `<article class="trip-card${map ? "" : " no-map"}"${p.attrs ? ` ${p.attrs}` : ""}>${map}<div class="trip-card-text"><h3>${esc(p.name)}</h3><p>${esc(p.facts)}</p>${p.body ?? ""}</div>${p.under ?? ""}</article>`;
+  const map = p.map ?? (p.c ? cardMap(p.c, p.basemap ?? "satellite") : "");
+  const name = p.open ? `<button type="button" class="card-open" ${p.open}>${esc(p.name)}</button>` : esc(p.name);
+  return `<article class="trip-card${map ? "" : " no-map"}${p.cls ? ` ${p.cls}` : ""}"${p.attrs ? ` ${p.attrs}` : ""}>${map}<div class="trip-card-text"><h3>${name}</h3><p>${esc(p.facts)}</p>${p.body ?? ""}</div>${p.under ?? ""}</article>`;
 }

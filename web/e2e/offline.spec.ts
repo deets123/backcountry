@@ -66,7 +66,7 @@ test("save a trip, go offline, reopen it, see where I am, move a camp, delete it
   await expect(page.locator(".saved-trip")).toContainText("camps moved by you");
 
   // Delete it: record and tiles are gone.
-  await page.click("[data-delete]");
+  await page.click("[data-more]"); await page.click("[data-delete]");
   await expect(page.locator("#panel")).toContainText("No saved trips yet");
   expect(await page.evaluate(async () => (await caches.keys()).filter((n) => n.startsWith("trip-")).length)).toBe(0);
 });

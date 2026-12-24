@@ -50,6 +50,8 @@ export interface State {
   day: number | null;
   /** The hike under way (hike.ts), finished ones not sent yet, and the hike page's own state. */
   hike: Hike | null; hikes: HikeRecord[];
+  /** Saved: which trips are listed, the one whose options are open, and the one being marked as hiked. */
+  savedFilter: "all" | "to-hike" | "hiked" | "friends"; cardOpen: string | null; hikedForm: string | null;
   awake: Awake; following: boolean; ending: boolean;
 }
 
@@ -60,7 +62,7 @@ export const INITIAL: State = {
   chat: [], chatBusy: null, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
   destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
-  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], awake: "off", following: true, ending: false,
+  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], savedFilter: "all", cardOpen: null, hikedForm: null, awake: "off", following: true, ending: false,
 };
 
 type Listener = (next: State, prev: State) => void;

@@ -183,3 +183,9 @@ body[data-layout="hike"] .maplibregl-ctrl-top-left, body[data-layout="hike"] .ma
 .card-map { width: 96px; height: 96px; border-radius: 12px; background: #DCE5DF; display: block; }
 .trip-card h3 { margin: 0; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; } .trip-card p { margin: 2px 0 0; font-size: 15px; color: var(--soft); }
 .trip-card-text { min-width: 0; } .trip-card > :not(.card-map):not(.trip-card-text) { grid-column: 1 / -1; }
+
+.saved-trip, .trip-card { position: relative; } .card-open { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: inherit; text-align: left; min-height: 0; } .card-open::before { content: ""; position: absolute; inset: 0; }
+.trip-card :is(.card-buttons, label, .card-options, #hiked-form, .row, button.link) { position: relative; z-index: 1; } .card-buttons { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.round.small { width: 44px; height: 44px; font-size: 16px; letter-spacing: 1px; } .trip-card .hiked { color: var(--ink); font-weight: 600; } .trip-card .error { color: var(--bad); } .hiking-now { font-weight: 700; color: var(--green); }
+.card-options, #hiked-form { padding: 10px 0 2px; } .saved-list .trip-card:last-child { border-bottom: 0; }
+.people { list-style: none; margin: 0; padding: 0; } .person { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--line); } .person span { min-width: 0; overflow-wrap: anywhere; } .person .note { display: block; }
