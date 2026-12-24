@@ -34,6 +34,20 @@ def ramp_candidate(index=1, level="hard", known=True):
             "profile": {"d_m": d, "z_m": z}, "plan": {"nights": 2, "days": days}}
 
 
+def rated(cand, spans):
+    """The engine's level for these days of a candidate (its own rules, as for camps moved on a saved trip)."""
+    import numpy as np
+
+    from backcountry.difficulty import rate_stretch, trip_level
+    from backcountry.elevation import FT_PER_M, cumulative_gain_loss, smooth
+
+    d, z = cand["profile"]["d_m"], cand["profile"]["z_m"]
+    g = cumulative_gain_loss(smooth(np.array(z, dtype=float)))[0] * FT_PER_M
+    scale = "day_hike" if len(spans) == 1 else "backpacking"
+    return trip_level([rate_stretch(d, z, cand.get("terrain") or [], a, b,
+                                    float(np.interp(b, d, g) - np.interp(a, d, g)), scale) for a, b in spans])
+
+
 def save_run(app, owner=None, candidates=None):
     runs = app.state.runs
     run = {"run_id": runs.new_id(), "region": "dolly_sods", "candidates": candidates or [ramp_candidate()],
@@ -122,7 +136,8 @@ def test_deleting_the_run_leaves_the_hike_and_totals_alone(app, client, settings
 
 def test_stopping_early_counts_only_what_was_walked(app, client):
     h = put(client, new_id(), body(save_run(app), walked_m=15000.0)).json()
-    assert h["complete"] is False and h["level"] is None and h["length_m"] == 15000.0
+    assert h["complete"] is False and h["length_m"] == 15000.0
+    assert h["level"] == rated(ramp_candidate(), [(0, 10000), (10000, 15000)])  # the days as walked, rated again
     assert [d["length_m"] for d in h["days"]] == [10000.0, 5000.0]
     assert abs(h["gain_ft"] - 300 * FT) < 15 and h["days"][-1]["profile"][-1][0] == 15000
     assert client.get("/api/hikes").json()["totals"]["length_m"] == 15000.0
@@ -152,7 +167,8 @@ def test_unknown_climbing_is_null_and_counted_apart(app, client):
 
 def test_totals(app, client):
     a = put(client, new_id(), body(save_run(app), started_on="2026-09-01", finished_on="2026-09-03")).json()
-    easy = ramp_candidate(level="easy") | {"gain_ft": 2000.0}
+    flat = {"d_m": [i * 30.0 for i in range(1001)], "z_m": [1000.0] * 1001}
+    easy = ramp_candidate(level="easy") | {"gain_ft": 2000.0, "profile": flat}  # re-rated with its camp moved: easy
     b = put(client, new_id(), body(save_run(app, candidates=[easy]), started_on="2026-10-01",
                                    finished_on="2026-10-02", day_ends_m=[25000.0])).json()
     listed = client.get("/api/hikes").json()
@@ -301,3 +317,58 @@ def test_changing_the_option_without_the_run_is_a_400(app, client):
     r = put(client, hid, {"candidate": 2, "started_on": "2026-10-09", "finished_on": "2026-10-11"})
     assert r.status_code == 400 and r.json()["field"] == "run_id"
     assert put(client, hid, body(run, candidate=2)).json()["trip"]["candidate"] == 2
+
+
+# --- PR 21 review fixes ------------------------------------------------------------
+
+
+def test_a_damaged_file_is_a_plain_5xx_not_an_empty_history(app, settings):
+    c = TestClient(app, raise_server_exceptions=False)
+    run, hid = save_run(app), new_id()
+    put(c, hid, body(run))
+    path = settings.runs_dir.parent / "hikes.json"
+    path.write_text(path.read_text()[:-20])  # the end cut off
+    r = c.get("/api/hikes")
+    assert r.status_code == 503 and "can't be read" in r.json()["error"]
+    r = put(c, hid, {"started_on": "2026-10-10", "finished_on": "2026-10-11"})  # a queued edit: retried, not dropped
+    assert r.status_code == 503
+
+
+def test_logging_the_planned_camps_gives_the_plans_climbing_back(app, client):
+    import math
+
+    import numpy as np
+
+    from backcountry.elevation import FT_PER_M, cumulative_gain_loss, smooth
+
+    d = [i * 30.0 for i in range(1001)]
+    z = [1000.0 + 100.0 * math.sin(x / 1500.0) for x in d]  # rolling hills: thinning would bend the climbing
+    g = cumulative_gain_loss(smooth(np.array(z)))[0] * FT_PER_M
+    ends = [337, 661]  # camps on profile points, as the day splitter puts them
+    spans = list(zip([0] + ends, ends + [1000]))
+    cand = ramp_candidate() | {"profile": {"d_m": d, "z_m": z}, "gain_ft": float(g[-1]), "plan": {"nights": 2, "days": [
+        {"index": i + 1, "start_m": d[a], "end_m": d[b], "length_m": d[b] - d[a], "gain_ft": float(g[b] - g[a])}
+        for i, (a, b) in enumerate(spans)]}}
+    h = put(client, new_id(), body(save_run(app, candidates=[cand]), day_ends_m=[d[e] for e in ends])).json()
+    planned = [float(g[b] - g[a]) for a, b in spans]
+    assert [round(x["gain_ft"], 1) for x in h["days"]] == [round(p, 1) for p in planned]
+
+
+def test_a_changed_trip_is_rated_as_it_was_walked(app, client):
+    hills = ramp_candidate() | {"terrain": [{"start_m": 2000.0, "end_m": 2600.0, "reason": "scramble"}]}
+    run = save_run(app, candidates=[hills])
+    one_day = put(client, new_id(), body(run, day_ends_m=[])).json()  # all 3 planned days in one
+    assert one_day["level"] == rated(hills, [(0, 30000)]) and one_day["level"] is not None
+    moved = put(client, new_id(), body(run, day_ends_m=[1000.0, 20000.0])).json()
+    assert moved["level"] == rated(hills, [(0, 1000), (1000, 20000), (20000, 30000)])
+    assert moved["level"] in ("hard", "strenuous")  # the scramble is in day 2: tagged terrain is at least hard
+    early = put(client, new_id(), body(run, walked_m=1500.0)).json()  # turned back before the scramble
+    assert early["level"] == rated(hills, [(0, 1500)])
+    planned = put(client, new_id(), body(run)).json()
+    assert planned["level"] == "hard"  # walked as planned: the trip's own level
+
+
+def test_an_unknown_climb_has_no_level_when_changed(app, client):
+    run = save_run(app, candidates=[ramp_candidate(known=False)])
+    assert put(client, new_id(), body(run, walked_m=12000.0)).json()["level"] is None
+    assert put(client, new_id(), body(run, day_ends_m=[12000.0])).json()["level"] is None

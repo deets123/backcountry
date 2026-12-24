@@ -18,7 +18,7 @@ from backcountry.api import friends
 from backcountry.api.endpoints import OldData, park_names, router
 from backcountry.api.feed_routes import router as feed_router
 from backcountry.api.feeds import FeedService
-from backcountry.api.hikes import HikeStore
+from backcountry.api.hikes import HikeStore, Unreadable
 from backcountry.api.hikes_routes import router as hikes_router
 from backcountry.api.friends_routes import router as friends_router
 from backcountry.api.plan_jobs import PlanJobs
@@ -133,6 +133,11 @@ def create_app(settings: Settings | None = None, web_dist: Path | None = None, c
     @app.exception_handler(beta.Removed)
     def removed(request: Request, exc: beta.Removed):
         return JSONResponse(status_code=403, content={"error": str(exc)})
+
+    @app.exception_handler(Unreadable)
+    def hikes_unreadable(request: Request, exc: Unreadable):
+        logging.getLogger("backcountry.api").error("%s", exc)  # the file's name only
+        return JSONResponse(status_code=503, content={"error": Unreadable.MESSAGE})
 
     @app.exception_handler(friends.LimitError)
     def over_limit(request: Request, exc: friends.LimitError):

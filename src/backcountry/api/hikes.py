@@ -12,12 +12,15 @@ MAX_HIKES = 1000
 
 
 class Unreadable(RuntimeError):
-    """hikes.json exists but can't be read: nothing is written over it (HTTP 500), so no one's history is lost."""
+    """hikes.json exists but can't be read. Reads and writes both refuse it (HTTP 503, which a phone retries), so it
+    is never shown as an empty history nor written over."""
+
+    MESSAGE = "Your hike log can't be read right now. Nothing was changed."
 
 
 class HikeStore(_JsonFile):
     def _read_for_write(self) -> dict:
-        """The file as it is, for a change. Unlike reading, an unreadable file is refused, never treated as empty."""
+        """The file as it is. Unlike the other stores, an unreadable file is refused, never treated as empty."""
         try:
             data = json.loads(self.path.read_text())
         except FileNotFoundError:
@@ -55,7 +58,7 @@ class HikeStore(_JsonFile):
         return rec if isinstance(rec, dict) else None
 
     def of(self, user: str) -> dict[str, dict]:
-        mine = self._read().get(normalize_login(user) or "", {})
+        mine = self._read_for_write().get(normalize_login(user) or "", {})
         return {k: v for k, v in mine.items() if isinstance(v, dict)} if isinstance(mine, dict) else {}
 
     def delete(self, user: str, hike_id: str) -> bool:

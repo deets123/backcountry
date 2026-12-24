@@ -1,9 +1,11 @@
 """The hike log's numbers (contract section 2): a copy of one planned trip, and what someone actually walked of it.
 
-A hike keeps its own copy of the trip (`snapshot`), so deleting the trip never changes anyone's history. Climbing
-always comes from the engine's own figures: the plan's day climbing and the trip's total when it was walked as
-planned, otherwise the engine's running climbing (`cumulative_gain_loss(smooth(z))`, as `split.py` uses) read at
-the two ends of a stretch. It is never a sum over the thinned profile. Unknown elevation stays null.
+A hike keeps its own copy of the trip (`snapshot`): its numbers, its whole elevation profile and its terrain, so
+deleting the trip never changes anyone's history. Climbing always comes from the engine's own figures: the plan's day
+climbing and the trip's total when it was walked as planned, otherwise the engine's running climbing
+(`cumulative_gain_loss(smooth(z))`, as `split.py` uses) read at the two ends of a stretch. It is never a sum over the
+thinned strip shown on a card. The level: walked as planned, the trip's own; otherwise each day as walked is rated
+again with the engine's rules (`rate_stretch`, as for camps moved on a saved trip). Unknown elevation stays null.
 """
 from __future__ import annotations
 
@@ -13,11 +15,10 @@ from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
 
-from backcountry.difficulty import LEVELS
+from backcountry.difficulty import LEVELS, rate_stretch, trip_level
 from backcountry.elevation import FT_PER_M, cumulative_gain_loss, smooth
 from backcountry.feed import card_profile
 
-KEEP_POINTS = 240  # the profile copy a hike keeps: enough for its strip and for reading climbing at any point
 MAX_DAY_ENDS = 30
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -31,7 +32,8 @@ class HikeError(ValueError):
 
 
 def snapshot(run: dict, n: int, region_name: str) -> dict:
-    """What a hike keeps of candidate `n` (1-based) of a saved run."""
+    """What a hike keeps of candidate `n` (1-based) of a saved run. The engine's profile is evenly spaced (it is
+    sampled that way), so it is kept as its length and its elevations; one that isn't keeps its distances too."""
     cands = run.get("candidates") or []
     if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= len(cands):
         raise HikeError("candidate", f"This trip has no option {n!r}.")
@@ -39,18 +41,32 @@ def snapshot(run: dict, n: int, region_name: str) -> dict:
     prof = c.get("profile") or {}
     d = [float(x) for x in prof.get("d_m") or []]
     z = list(prof.get("z_m") or [])
-    known = bool(d) and len(z) == len(d) and None not in z and c.get("gain_ft") is not None
-    g = list(cumulative_gain_loss(smooth(np.array(z, dtype=float)))[0] * FT_PER_M) if known else None
-    keep = sorted(set(np.linspace(0, len(d) - 1, min(len(d), KEEP_POINTS)).round().astype(int).tolist())) if d else []
+    profile = None
+    if len(d) >= 2 and len(z) == len(d):
+        zs = [None if v is None else round(float(v), 3) for v in z]  # 2 places already moves the climbing
+        even = np.allclose(d, np.linspace(0.0, d[-1], len(d)), atol=0.01)
+        profile = {"length_m": d[-1], "z_m": zs} if even else {"d_m": [round(x, 2) for x in d], "z_m": zs}
     plan = c.get("plan") or {}
     days = [{"start_m": float(day["start_m"]), "end_m": float(day["end_m"]), "length_m": day["length_m"],
              "gain_ft": day.get("gain_ft")} for day in plan.get("days") or []]
+    terrain = [{"start_m": float(t["start_m"]), "end_m": float(t["end_m"]), "reason": t.get("reason")}
+               for t in c.get("terrain") or [] if isinstance(t, dict) and "start_m" in t and "end_m" in t]
     return {"name": c.get("name") or c.get("title") or "Unnamed trip", "region": run.get("region"),
             "region_name": region_name, "kind": c.get("kind"), "level": c.get("level"),
-            "length_m": c.get("length_m"), "gain_ft": c.get("gain_ft"), "days": days,
-            "d_m": [round(d[i]) for i in keep],
-            "z_m": [None if z[i] is None else round(float(z[i]), 1) for i in keep] if len(z) == len(d) else [None] * len(keep),
-            "g_ft": [round(g[i], 1) for i in keep] if g is not None else None}
+            "length_m": c.get("length_m"), "gain_ft": c.get("gain_ft"), "days": days, "profile": profile,
+            "terrain": terrain}
+
+
+def _profile(snap: dict) -> tuple[list[float], list, np.ndarray | None]:
+    """(distances, elevations, running climbing in feet or None when any elevation is unknown)."""
+    p = snap.get("profile")
+    if not p:
+        return [], [], None
+    z = p["z_m"]
+    d = p["d_m"] if "d_m" in p else np.linspace(0.0, p["length_m"], len(z)).tolist()
+    known = snap["gain_ft"] is not None and None not in z
+    g = cumulative_gain_loss(smooth(np.array(z, dtype=float)))[0] * FT_PER_M if known else None
+    return d, z, g
 
 
 def _number(raw, field: str) -> float:
@@ -111,35 +127,41 @@ def answer(hike_id: str, rec: dict, available: bool) -> dict:
     full = float(snap["length_m"])
     walked, ends = rec.get("walked_m"), rec.get("day_ends_m")
     end = walked if walked is not None else full
-    d, g = snap["d_m"], snap["g_ft"]
+    as_planned = walked is None and ends is None
+    d, z, g = ([], [], None) if as_planned and snap["days"] else _profile(snap)
 
     def climb(a: float, b: float):
         return None if g is None else round(float(np.interp(b, d, g) - np.interp(a, d, g)), 1)
 
     days = []  # (start, end, length, climbing)
-    if ends is not None:
-        for a, b in zip([0.0] + ends, ends + [end]):
-            days.append((a, b, b - a, climb(a, b)))
+    if as_planned and snap["days"]:
+        d, z, _ = _profile(snap)  # for the strip only: the numbers are the plan's own
+        days = [(day["start_m"], day["end_m"], day["length_m"], day["gain_ft"]) for day in snap["days"]]
+    elif ends is not None:
+        days = [(a, b, b - a, climb(a, b)) for a, b in zip([0.0] + ends, ends + [end])]
     elif snap["days"]:
         for day in snap["days"]:
             a, b = day["start_m"], day["end_m"]
             if a >= end:
                 break
-            if b <= end + 0.5:  # walked as planned: the plan's own figures
-                days.append((a, b, day["length_m"], day["gain_ft"] if g is not None else None))
-            else:
-                days.append((a, end, end - a, climb(a, end)))
+            days.append((a, min(b, end), min(b, end) - a, climb(a, min(b, end))))
     else:
-        days.append((0.0, end, end, snap["gain_ft"] if walked is None else climb(0.0, end)))
-    profiles = card_profile({"d_m": d, "z_m": snap["z_m"]} if d else None, [(a, b) for a, b, _, _ in days])
+        days = [(0.0, end, end, snap["gain_ft"] if walked is None else climb(0.0, end))]
+    if as_planned:
+        level, gain = snap["level"], snap["gain_ft"]
+    else:
+        gain = snap["gain_ft"] if walked is None else climb(0.0, end)
+        scale = "day_hike" if len(days) == 1 else "backpacking"
+        level = None if g is None else trip_level(
+            [rate_stretch(d, z, snap.get("terrain") or [], a, b, gain_ft, scale) for a, b, _, gain_ft in days])
+    profiles = card_profile({"d_m": d, "z_m": z} if d else None, [(a, b) for a, b, _, _ in days])
     start, finish = date.fromisoformat(rec["started_on"]), date.fromisoformat(rec["finished_on"])
     return {"hike_id": hike_id, "name": snap["name"], "region": snap["region"], "region_name": snap["region_name"],
-            "kind": snap["kind"], "level": snap["level"] if walked is None else None,
+            "kind": snap["kind"], "level": level,
             "started_on": rec["started_on"], "finished_on": rec["finished_on"], "nights": (finish - start).days,
-            "complete": walked is None, "length_m": end,
-            "gain_ft": snap["gain_ft"] if walked is None else climb(0.0, end),
-            "days": [{"index": i + 1, "length_m": length, "gain_ft": gain, "profile": prof}
-                     for i, ((_, _, length, gain), prof) in enumerate(zip(days, profiles))],
+            "complete": walked is None, "length_m": end, "gain_ft": gain,
+            "days": [{"index": i + 1, "length_m": length, "gain_ft": gain_ft, "profile": prof}
+                     for i, ((_, _, length, gain_ft), prof) in enumerate(zip(days, profiles))],
             "trip": {"run_id": rec["run_id"], "candidate": rec["candidate"], "available": available}}
 
 
