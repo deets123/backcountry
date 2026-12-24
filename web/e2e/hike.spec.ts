@@ -161,6 +161,7 @@ test("the phone failing to read the trip never loses the hike", async ({ page, c
   await page.evaluate(() => sessionStorage.setItem("fail", "1")); await page.reload();
   await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");  // tried again by itself
   await page.evaluate(() => sessionStorage.setItem("fail", "50")); await page.reload();
+  await expect(page).toHaveURL(/#\/explore$/);  // it has stopped trying: before that it would open by itself
   await expect(page.locator("#panel")).toContainText("Your hike is kept"); expect(await stored(page)).not.toBeNull();
   await page.evaluate(() => { (window as unknown as { failReads: number }).failReads = 0; });
   await page.click("#resume-hike"); await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");
@@ -212,4 +213,16 @@ test("a hike ended in one tab is over in the other", async ({ page, context }) =
   await other.click("#end-hike"); await other.click("#end-finished"); await expect(other.locator(".hiked")).toBeVisible();
   await expect(page.locator("#hike-day")).toHaveCount(0); await standAt(page, context, 0.8); await page.waitForTimeout(300);
   expect(await stored(page)).toBeNull();
+});
+
+test("no hike starts on a trip that's being replaced by newer data", async ({ page, context }) => {
+  await openTrip(page); await page.click("#save-offline"); await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
+  await context.route(/basemap\.nationalmap\.gov/, () => {});  // the update's first tile never arrives
+  await page.evaluate(() => {
+    const { store } = (window as unknown as { backcountry: { store: { get(): { savedId: string; run: object }; set(p: object): void } } }).backcountry, s = store.get();
+    store.set({ tripUpdate: { id: s.savedId, phase: "review", latest: "2026-12-01", run: { ...s.run, run_id: "newer" }, changes: ["No changes to this trip."] } });
+  });
+  await expect(page.locator("#start-hike")).toBeEnabled();
+  await page.click("#update-accept");
+  await expect(page.locator("#start-hike")).toBeDisabled(); expect(await stored(page)).toBeNull();
 });

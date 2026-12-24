@@ -605,7 +605,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const s = store.get(), u = s.tripUpdate, rec = s.saved.find((t) => t.id === s.savedId);
       if (!rec || u?.phase !== "review") return;
       if (s.hike?.tripId === rec.id) return store.set({ error: HIKING });
-      store.set({ tripUpdate: { id: rec.id, phase: "busy" }, error: null });
+      if (s.saving) return;
+      // saving from this moment, not from the first tile: no hike may start on a trip about to be replaced
+      store.set({ tripUpdate: { id: rec.id, phase: "busy" }, saving: { id: tripId(u.run, 1), done: 0, total: 0, failed: 0 }, error: null });
       try {
         const saved = await acceptUpdate(rec, u, {
           save: (run, n, name, campsM) => saveTrip(run, n, name, (p) => store.set({ saving: { id: tripId(run, n), ...p } }),
