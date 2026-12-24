@@ -1667,10 +1667,48 @@ dropped.
 
 **Known to be wrong or open.**
 - Areas whose map isn't loaded hold back any quote that names a trail until the map loads.
-- Forest-wide notices are dropped ("Permits are required in the White Mountain National Forest." for Pemigewasset): the
-  area data doesn't say which forest an area sits in.
-- Deferred minors: a rare race can run one check twice (2 extra searches); a hand-damaged cache file answers 500.
+- (Forest-wide notices, the rare double check and damaged cache files: fixed later, see "Deferred minors and the forest
+  lookup" below.)
 - Creeks and roads aren't checked against the map (the area data holds trails, not every stream).
 - "Permits are required for ALL visitors." (Alpine Lakes) is true in season; read alone in December it can overstate.
 - While a check's model call runs (about 15 s now), a chat question waits for Ollama. With a different notices model
   (BACKCOUNTRY_NOTICES_LLM), Ollama may also swap models.
+
+## Deferred minors and the forest lookup (2026-12-24; branch `deferred-fixes`)
+
+The minors deferred by pieces 1–3, each fixed with a test that failed first:
+- **Feed:** an expired feed no longer keeps its area from being freed; an area with no trailheads says so; a trip whose
+  saved run was deleted opens again (saved anew); a start the map data names several ways ("Doyles River Falls |
+  Doyles River Parking | …") is called by its first name. A start with no name stays null (the contract's unknown).
+- **Slow trailheads:** profiling showed the route search itself ran over budget, not the work after it: the loop search
+  checked its deadline only between first junctions, and one junction's inner loop ran about 8,000 shortest-path
+  searches (40 s). It now checks between second junctions too. Shenandoah, same 40 starts: the two slowest went from
+  58 s and 61 s to 8.2 s and 8.4 s; the rest take 6–8.4 s (the 6 s search plus day planning). Planning gets the same
+  bound; results change only for a search already past its budget.
+- **Hike log:** a hand-damaged record is skipped instead of breaking the list; a stop within 100 m past a camp is the
+  same day (no tiny extra day); a trip is available when its run file exists even if the run index lost it.
+- **Web notices:** a check that finished while a request was queuing isn't run (and paid for) again; a damaged cache
+  file is checked again instead of answering 500.
+- **Forest-wide notices (your call: build it):** a quote may name this area or any protected area holding it in the
+  OpenStreetMap index (looked up inside the area's own outline). Dolly Sods → Monongahela National Forest, Pemigewasset
+  → White Mountain National Forest, Alpine Lakes → Okanogan-Wenatchee National Forest. A neighbouring wilderness in the
+  same forest is still another place, even when the forest shares its name (review fix: a containing area vouches only
+  for a place of its own kind, so "Teton Wilderness" isn't Bridger-Teton National Forest). Grouped areas look up from
+  their first member; a map box has no surroundings.
+
+PR #26 review, fixed test-first: a notice about "the rest of" (or "elsewhere in", "outside") a containing forest isn't
+vouched for by it (a real Pemigewasset food-storage sentence about the rest of the White Mountain National Forest); a
+hike log where no record can be read answers 503 instead of looking empty, and skipped records are logged with their
+count; damaged saved pages in a web-notices cache are dropped so the next check searches again; a feed notes how many
+trailheads ran out of search time before finding a trip (with those settings, 4 of 11 Shenandoah starts did).
+
+Known limits of the forest lookup: a closure elsewhere in the forest still passes if it names the forest ("Blue Bend
+Campground in the Monongahela National Forest is closed."; none on the trial's pages); an area in two forests gets only
+the one at its lookup point.
+
+Review (fresh reviewer): 1 Important (above) and 3 Minors fixed test-first (the lookup point for grouped and box areas;
+hand-damaged web-notice caches and hike records skipped instead of a 500). Deferred: a trip's title and waypoints still
+show a many-named start's full name while its card shows the first name (cosmetic).
+
+Left as they are: unknown climbing for moved camps when the profile has gaps (the engine can't know it); the hike log
+file rewritten whole on each save (fine for the beta); replacing Tavily (later, your call).

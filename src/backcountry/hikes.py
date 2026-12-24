@@ -20,6 +20,7 @@ from backcountry.elevation import FT_PER_M, cumulative_gain_loss, smooth
 from backcountry.feed import card_profile
 
 MAX_DAY_ENDS = 30
+TINY_DAY_M = 100.0  # a stop this close past a camp is the same day, not a new one
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -143,6 +144,10 @@ def answer(hike_id: str, rec: dict, available: bool) -> dict:
         for day in snap["days"]:
             a, b = day["start_m"], day["end_m"]
             if a >= end:
+                break
+            if days and end - a < TINY_DAY_M:  # stopped just past a camp: those few steps belong to the day before
+                pa = days[-1][0]
+                days[-1] = (pa, end, end - pa, climb(pa, end))
                 break
             days.append((a, min(b, end), min(b, end) - a, climb(a, min(b, end))))
     else:

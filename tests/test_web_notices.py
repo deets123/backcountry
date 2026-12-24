@@ -759,3 +759,149 @@ def test_the_day_long_cache_counts_from_when_the_pages_were_fetched(settings):
     clock.t += 3600 + 1  # a day after the fetch, not after the retry
     get(c)
     assert len(search.queries) == 4
+
+
+# --- deferred minors (2026-12-24) ------------------------------------------------------------------------------
+
+
+def test_a_check_that_was_done_meanwhile_isnt_run_again(settings):
+    """A request saw "due", then the worker finished the check before the request queued it: no second search."""
+    search = FakeSearch()
+    c, svc, _ = make(settings, search=search)
+    get(c)
+    assert len(search.queries) == 2
+    svc._enqueue("dolly_sods", "Dolly Sods Wilderness, WV", None, "2026-12")  # the late request's job
+    assert len(search.queries) == 2
+    svc.refresh("dolly_sods", "Dolly Sods Wilderness, WV", None, "2026-12")  # "Check again" still checks
+    assert len(search.queries) == 4
+
+
+@pytest.mark.parametrize("bad", ['{"good": 5}', '{"good": {"items": "x"}}', '{"good": {"checked_at": 1, "items": []}}',
+                                 '[1, 2]', '{"tried_ts": "soon"}'])
+def test_a_damaged_cache_file_is_treated_as_missing(settings, bad):
+    c, svc, _ = make(settings, search=FakeSearch())
+    path = settings.web_notices_dir / "dolly_sods" / "2026-12.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(bad)
+    r = c.get("/api/regions/dolly_sods/web-notices", params={"month": "2026-12"})
+    assert r.status_code == 200 and r.json()["status"] == "ready"  # checked again, not a 500
+
+
+# --- the forest an area sits in (2026-12-24) -------------------------------------------------------------------
+
+
+def test_a_notice_for_the_forest_an_area_sits_in_is_kept():
+    text = ("Permits are required in the White Mountain National Forest. "
+            "The Otter Creek Wilderness is closed due to flooding.")
+    forest = ["White Mountain National Forest"]
+    q = "Permits are required in the White Mountain National Forest."
+    ps = pages([{"url": FS, "title": "t", "raw_content": text}], [])
+    assert check({"page": 1, "kind": "permit", "quote": q}, ps, set(), "Pemigewasset Wilderness", forest)[0]
+    assert check({"page": 1, "kind": "permit", "quote": q}, ps, set(), "Pemigewasset Wilderness")[0] is None
+    other = "The Otter Creek Wilderness is closed due to flooding."
+    assert check({"page": 1, "kind": "closure", "quote": other}, ps, set(), "Dolly Sods Wilderness, WV",
+                 ["Monongahela National Forest"])[0] is None  # a neighbour in the same forest is still another place
+
+
+def test_the_service_passes_the_areas_surroundings_to_the_check(settings):
+    text = "Group size is limited to 10 people in the Monongahela National Forest.\n"
+    official = [{"url": FS, "title": "Rules", "raw_content": text, "published_date": None}]
+    answer = {"items": [{"page": 1, "kind": "rule", "quote": text.strip()}]}
+    c, svc, _ = make(settings, search=FakeSearch(official, []), answers=[answer] * 5)
+    svc.around = lambda region_id: ["Monongahela National Forest"] if region_id == "dolly_sods" else []
+    assert [i["quote"] for i in get(c)["items"]] == [text.strip()]
+
+
+def test_the_apps_surroundings_come_from_the_osm_index(area_env, index_path):
+    import dataclasses
+
+    from backcountry import osm_index
+
+    settings, spec = area_env
+    settings = dataclasses.replace(settings, osm_dir=index_path.parent)
+    app = create_app(settings, web_dist=settings.runs_dir / "no-web")
+    con = osm_index.open_index(index_path)
+    inside = osm_index.area_shape(con, spec.osm).representative_point()  # inside the outline, even for a thin park
+    want = [a["name"] for a in osm_index.containing_areas(con, inside.x, inside.y)]
+    con.close()
+    assert app.state.web_notices.around(spec.id) == want and want
+    assert app.state.web_notices.around("no-such-area") == []
+
+
+def test_a_thin_parks_surroundings_are_looked_up_inside_it(monkeypatch):
+    """Shenandoah: the centre of its box lies outside the park, so the lookup found nothing."""
+    from types import SimpleNamespace
+
+    from shapely.geometry import Polygon
+
+    from backcountry.api import app as app_mod
+    from backcountry import osm_index
+
+    thin = Polygon([(0, 0), (10, 10), (10.2, 10), (0.2, 0)])  # a diagonal strip: its box centre (5.1, 5) is outside
+    seen = []
+    monkeypatch.setattr(osm_index, "area_shape", lambda con, osm: thin)
+    monkeypatch.setattr(osm_index, "containing_areas", lambda con, lon, lat: seen.append((lon, lat)) or [])
+    point = app_mod._inside_point(SimpleNamespace(bbox=SimpleNamespace(west=0, east=10.2, south=0, north=10),
+                                                  area={"osm": "relation/1"}), con=None)
+    assert thin.contains(__import__("shapely.geometry", fromlist=["Point"]).Point(*point))
+
+
+@pytest.mark.parametrize("quote, area, around", [
+    ("Teton Wilderness is closed due to fire.", "Gros Ventre Wilderness",
+     ["Gros Ventre Wilderness", "Bridger-Teton National Forest"]),
+    ("Mount Hood Wilderness is closed.", "Badger Creek Wilderness",
+     ["Badger Creek Wilderness", "Mount Hood National Forest"]),
+])
+def test_a_forest_doesnt_vouch_for_a_wilderness_sharing_its_name(quote, area, around):
+    """Review: "Teton Wilderness" matched the words of Bridger-Teton National Forest."""
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    assert check({"page": 1, "kind": "closure", "quote": quote}, ps, set(), area, around)[0] is None
+    forest = around[1]
+    q2 = f"Campfires are banned in the {forest}."
+    ps2 = pages([{"url": FS, "title": "t", "raw_content": q2}], [])
+    assert check({"page": 1, "kind": "rule", "quote": q2}, ps2, set(), area, around)[0] is not None
+
+
+def test_a_group_or_box_area_looks_up_its_surroundings_carefully(monkeypatch):
+    from types import SimpleNamespace
+
+    from shapely.geometry import Point, box
+
+    from backcountry import osm_index
+    from backcountry.api import app as app_mod
+
+    monkeypatch.setattr(osm_index, "area_shape", lambda con, osm: box(0, 0, 1, 1) if osm == "relation/7" else None)
+    group = SimpleNamespace(bbox=SimpleNamespace(west=0, east=10, south=0, north=10),
+                            area={"osm": None, "members": [["relation/7", "First"], ["relation/8", "Second"]]})
+    assert box(0, 0, 1, 1).contains(Point(*app_mod._inside_point(group, con=None)))  # inside the first member
+    boxed = SimpleNamespace(bbox=SimpleNamespace(west=0, east=10, south=0, north=10), area={"osm": None})
+    assert app_mod._inside_point(boxed, con=None) is None  # a map box: no surroundings to vouch for
+
+
+@pytest.mark.parametrize("bad", ['{"good": {"checked_at": "2026-12-01T00:00:00Z", "items": [{}]}}',
+                                 '{"good": {"checked_at": "2026-12-01T00:00:00Z", "items": [], "held": [1]}}'])
+def test_a_cache_file_with_damaged_quotes_is_treated_as_missing(settings, bad):
+    c, svc, _ = make(settings, search=FakeSearch())
+    svc.trail_names = lambda region_id: {"red creek trail"}
+    path = settings.web_notices_dir / "dolly_sods" / "2026-12.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(bad)
+    r = c.get("/api/regions/dolly_sods/web-notices", params={"month": "2026-12"})
+    assert r.status_code == 200
+
+
+def test_a_notice_about_the_rest_of_the_forest_isnt_this_areas():
+    """Review of PR 26, from the real Pemigewasset food storage order: it is about everywhere *but* the area."""
+    q = ("Throughout the rest of the White Mountain National Forest, all food and refuse must be stored properly, "
+         "however there are additional storage options permitted.")
+    ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
+    around = ["Pemigewasset Wilderness", "White Mountain National Forest"]
+    assert check({"page": 1, "kind": "rule", "quote": q}, ps, set(), "Pemigewasset Wilderness", around)[0] is None
+
+
+def test_damaged_saved_pages_dont_stop_searches_for_good(settings):
+    c, svc, _ = make(settings, search=FakeSearch())
+    path = settings.web_notices_dir / "dolly_sods" / "2026-12.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"tried_ts": 0, "error": "x", "pages": [1], "pages_ts": "soon"}')
+    assert get(c)["status"] == "ready"
