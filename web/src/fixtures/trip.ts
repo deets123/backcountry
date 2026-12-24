@@ -37,6 +37,13 @@ export function trip(miles: number, campMiles: number[] | null, over: Partial<Ca
   };
 }
 
+/** `miles` in all: half of them out along one line, then back over the same ground. */
+export function outAndBack(miles: number, campMiles: number[] | null, over: Partial<Candidate> = {}): Candidate {
+  const c = trip(miles, campMiles), n = Math.round(miles * 10);
+  const at = (i: number): [number, number] => { const m = (i * miles) / n; return [-79.4, 39 + (Math.min(m, miles - m) * MI) / 111195.08]; };
+  return { ...c, kind: "out_and_back", geometry: { type: "LineString", coordinates: Array.from({ length: n + 1 }, (_, i) => at(i)) }, ...over };
+}
+
 export function runOf(c: Candidate, over: Partial<Run> = {}): Run {
   return { run_id: "r1", region: "dolly_sods", request: { trailhead: "bear_rocks", total: [18, 26], daily: null }, generated_at: "",
     start: { node: 1, how: "trailhead bear_rocks", snap_m: 0 },

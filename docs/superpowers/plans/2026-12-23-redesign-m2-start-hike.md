@@ -30,7 +30,7 @@
 | Next: Red Creek crossing    |
 | in 0.8 mi                   |
 | [ Camp here tonight ]       |
-| [x] Keep the screen on      |
+| [ ] Keep the screen on      |
 | Location stops when the     |
 | phone locks.                |
 +-----------------------------+
@@ -133,7 +133,7 @@ it("a day hike is day 1 of 1 and ends at the start; unknown elevation gives clim
 - Consumes: `Progress`.
 - Produces: `interface Hike { id: string; tripId: string; startedOn: string; progress: Progress; keepAwake: boolean }`
 - `interface HikeRecord { hike_id: string; tripId: string; sent: false; body: { run_id: string; candidate: number; started_on: string; finished_on: string; walked_m: number | null; day_ends_m: number[] | null } }`
-- `localDate(d: Date): string`; `startHike(tripId, now, uuid): Hike`
+- `localDate(d: Date): string`; `startHike(tripId, now, uuid): Hike`, with `keepAwake: false` (the owner's choice: a lit screen drains the battery, and the place is worked out afresh on every look)
 - `finishHike(h: Hike, rec: SavedTrip, end: { startedOn: string; finishedOn: string; walkedM: number | null }): HikeRecord | { error: string }`
 - `hikeStore(storage): { current(): Hike | null; setCurrent(h: Hike | null): boolean; records(): HikeRecord[]; add(r: HikeRecord): boolean; remove(id: string): void }` on keys `backcountry.hike` and `backcountry.hikes`. The booleans say whether it was stored.
 

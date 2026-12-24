@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { feature, MI, outAndBack, trip } from "./fixtures/trip";
+import { RouteLine } from "./routeline";
+import { NO_PROGRESS, track, type Progress, type Track } from "./track";
+import type { Candidate } from "./types";
+
+const EAST = 1 / (111195.08 * Math.cos((39 * Math.PI) / 180));  // degrees of longitude per meter
+const at = (c: Candidate, mile: number, eastM = 0, accuracyM = 5) => {
+  const [lon, lat] = RouteLine.of(c).pointAt(mile * MI);
+  return { lon: lon + eastM * EAST, lat, accuracyM };
+};
+type On = Extract<Track, { on: true }>;
+const on = (t: Track): On => { if (!t.on) throw new Error("expected on the route"); return t; };
+function walk(c: Candidate, miles: number[], from: Progress = NO_PROGRESS) {
+  let p = from;
+  const seen = miles.map((mile) => { const r = track(c, at(c, mile), p); p = r.progress; return { mile, t: on(r.track), p }; });
+  return { seen, last: seen.at(-1)! };
+}
+const range = (a: number, b: number, step: number) => Array.from({ length: Math.round((b - a) / step) + 1 }, (_, i) => a + i * step);
+
+describe("which pass", () => {
+  it("follows an out and back both ways", () => {
+    for (const { mile, t } of walk(outAndBack(12, [6]), range(0.05, 11.95, 0.05)).seen) expect(Math.abs(t.alongM / MI - mile), `mile ${mile}`).toBeLessThan(0.15);
+  });
+  it("still turns around when no fix lands near the far end", () => {
+    const { seen } = walk(outAndBack(12, [6]), [...range(5, 5.94, 0.05), 6.08, 6.12, 6.16, 6.2, 6.3, 6.5, 7]);
+    for (const { mile, t } of seen.slice(-3)) expect(t.alongM / MI).toBeCloseTo(mile, 1);
+  });
+  it("starts at mile 0 where the end is the same place", () => {
+    expect(on(track(outAndBack(12, [6]), at(outAndBack(12, [6]), 0), NO_PROGRESS).track).alongM).toBeLessThan(100);
+  });
+  it("says the other pass after a long gap, and is right once told", () => {
+    const c = outAndBack(12, [6]), gap = track(c, at(c, 8), { anchorM: 2 * MI, furthestM: 2 * MI });
+    const t = on(gap.track);
+    expect(t.alongM / MI).toBeCloseTo(4, 1); expect(t.otherM! / MI).toBeCloseTo(8, 1);
+    const told = on(track(c, at(c, 8.1), { anchorM: 8 * MI, furthestM: 8 * MI }).track);
+    expect(told.alongM / MI).toBeCloseTo(8.1, 1); expect(told.day).toBe(2); expect(told.otherM! / MI).toBeCloseTo(3.9, 1);
+  });
+  it("no other pass is offered where there is one trail, or beside the turnaround", () => {
+    expect(on(track(trip(12, [6]), at(trip(12, [6]), 3), NO_PROGRESS).track).otherM).toBeNull();
+    const c = outAndBack(12, [6]);
+    expect(on(track(c, at(c, 5.95), { anchorM: 5.9 * MI, furthestM: 5.9 * MI }).track).otherM).toBeNull();
+  });
+});
+
+describe("progress", () => {
+  it("really going back moves the mile back but not the furthest", () => {
+    const { last } = walk(trip(12, [6]), [5, 4.9, 4.7, 4, 3]);
+    expect(last.t.alongM / MI).toBeCloseTo(3, 1); expect(last.p.furthestM / MI).toBeCloseTo(5, 1); expect(last.p.anchorM / MI).toBeLessThan(3.3);
+  });
+  it("a rough or off-route fix changes none of it", () => {
+    const c = trip(12, [6]), p = { anchorM: 2 * MI, furthestM: 2 * MI };
+    const rough = track(c, at(c, 9, 0, 200), p), off = track(c, at(c, 9, 700), p);
+    expect(rough.progress).toEqual(p); expect(rough.track).toMatchObject({ on: true, rough: true });
+    expect(off.progress).toEqual(p); expect(off.track.on).toBe(false);
+    if (!off.track.on) expect(off.track.offM).toBeCloseTo(700, -1);
+  });
+});
+
+describe("the day and what's ahead", () => {
+  it("gives miles and climbing left to camp", () => {
+    const c = trip(12, [6], { profile: { d_m: [0, 6 * MI, 12 * MI], z_m: [1000, 1300, 1000] } });
+    const t = on(track(c, at(c, 2), NO_PROGRESS).track);
+    expect(t).toMatchObject({ day: 1, days: 2, atCamp: null, endLabel: "Camp 1" }); expect(t.toEndM / MI).toBeCloseTo(4, 1); expect(t.climbFt!).toBeGreaterThan(0);
+  });
+  it("at camp in the morning gives the next day", () => {
+    const c = trip(12, [6]);
+    for (const mile of [5.95, 6, 6.05]) {
+      const t = on(track(c, at(c, mile), { anchorM: 5.9 * MI, furthestM: 5.9 * MI }).track);
+      expect(t).toMatchObject({ atCamp: 1, day: 2 }); expect(t.toEndM / MI).toBeCloseTo(12 - mile, 1);
+    }
+    expect(on(track(c, at(c, 6.2), NO_PROGRESS).track).atCamp).toBeNull();
+  });
+  it("gives the next stop, and says when it's water", () => {
+    const c = trip(12, [6], { features: [feature("camp_site", 7), feature("spring", 8)] });
+    const t = on(track(c, at(c, 7.2), { anchorM: 7 * MI, furthestM: 7 * MI }).track);
+    expect(t.next).toMatchObject({ text: "Spring", water: true }); expect(t.next!.inM / MI).toBeCloseTo(0.8, 1);
+    expect(on(track(c, at(c, 6.5), NO_PROGRESS).track).next).toMatchObject({ text: "1 mapped campsite", water: false });
+    expect(on(track(c, at(c, 9), NO_PROGRESS).track).next).toBeNull();
+  });
+  it("a day hike is day 1 of 1, ends where it says, and unknown elevation is unknown", () => {
+    const c = trip(6, null, { profile: { d_m: [0, 6 * MI], z_m: [null, null] } });
+    expect(on(track(c, at(c, 2), NO_PROGRESS).track)).toMatchObject({ day: 1, days: 1, climbFt: null, endLabel: "Back at Bear Rocks Trailhead" });
+  });
+});

@@ -44,9 +44,8 @@ export class RouteLine {
 
   private toLonLat(x: number, y: number): [number, number] { return [this.lon0 + x / this.kx, this.lat0 + y / (RAD * R)]; }
 
-  /** The nearest point on the line. Where the line passes the same place twice, `hintM` (the last known
-   * distance along) picks the pass, and `ambiguous` says there was a choice. */
-  nearest(lon: number, lat: number, hintM: number | null): { snap: Snap; ambiguous: boolean } {
+  /** The nearest point on each pass of the line by here, in walking order: one, or more where it comes back. */
+  passes(lon: number, lat: number): Snap[] {
     const px = (lon - this.lon0) * this.kx, py = (lat - this.lat0) * RAD * R;
     const cands: Snap[] = [];
     for (let i = 1; i < this.xs.length; i++) {
@@ -57,8 +56,8 @@ export class RouteLine {
       const [slon, slat] = this.toLonLat(x, y);
       cands.push({ alongM: (this.cum[i - 1]! + t * Math.sqrt(len2)) * this.scale, offM: Math.hypot(px - x, py - y), lon: slon, lat: slat });
     }
-    if (!cands.length) return { snap: { alongM: 0, offM: metersBetween(lon, lat, this.lon0, this.lat0), lon: this.lon0, lat: this.lat0 }, ambiguous: false };
-    const best = Math.min(...cands.map((c) => c.offM));
+    if (!cands.length) return [{ alongM: 0, offM: metersBetween(lon, lat, this.lon0, this.lat0), lon: this.lon0, lat: this.lat0 }];
+    const best = cands.reduce((a, c) => Math.min(a, c.offM), Infinity);
     // One representative (the closest) per pass: candidates close in distance-along are the same pass.
     const close = cands.filter((c) => c.offM <= best + TIE_M).sort((a, b) => a.alongM - b.alongM);
     const passes: Snap[] = [];
@@ -67,6 +66,13 @@ export class RouteLine {
       if (last && c.alongM - last.alongM < SAME_PASS_M) { if (c.offM < last.offM) passes[passes.length - 1] = c; }
       else passes.push(c);
     }
+    return passes;
+  }
+
+  /** The nearest point on the line. Where the line passes the same place twice, `hintM` (the last known
+   * distance along) picks the pass, and `ambiguous` says there was a choice. */
+  nearest(lon: number, lat: number, hintM: number | null): { snap: Snap; ambiguous: boolean } {
+    const passes = this.passes(lon, lat);
     const pick = hintM === null
       ? passes.reduce((a, b) => (b.offM < a.offM ? b : a))
       : passes.reduce((a, b) => (Math.abs(b.alongM - hintM) < Math.abs(a.alongM - hintM) ? b : a));
