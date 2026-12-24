@@ -11,6 +11,13 @@ from backcountry.api.friends import LimitError, _JsonFile, _now
 MAX_HIKES = 1000
 
 
+def _whole(rec) -> bool:
+    """A record with everything an answer needs (one edited by hand may not have it: it is skipped, not a 500)."""
+    snap = rec.get("snap") if isinstance(rec, dict) else None
+    return (isinstance(snap, dict) and all(k in rec for k in ("run_id", "candidate", "started_on", "finished_on"))
+            and isinstance(snap.get("length_m"), (int, float)) and isinstance(snap.get("days"), list))
+
+
 class Unreadable(RuntimeError):
     """hikes.json exists but can't be read. Reads and writes both refuse it (HTTP 503, which a phone retries), so it
     is never shown as an empty history nor written over."""
@@ -59,7 +66,7 @@ class HikeStore(_JsonFile):
 
     def of(self, user: str) -> dict[str, dict]:
         mine = self._read_for_write().get(normalize_login(user) or "", {})
-        return {k: v for k, v in mine.items() if isinstance(v, dict)} if isinstance(mine, dict) else {}
+        return {k: v for k, v in mine.items() if _whole(v)} if isinstance(mine, dict) else {}
 
     def delete(self, user: str, hike_id: str) -> bool:
         user = normalize_login(user)

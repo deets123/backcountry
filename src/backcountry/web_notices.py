@@ -469,6 +469,19 @@ class WebNotices:
     def _path(self, name: str) -> Path | None:
         return self.cache_dir / name if self.cache_dir else None
 
+    def _cached(self, name: str) -> dict:
+        """An area's cached answer, or {} when there is none or its file is damaged (then it is checked again)."""
+        doc = self._load(name)
+        if not isinstance(doc, dict) or not isinstance(doc.get("tried_ts", 0), (int, float)):
+            return {}
+        good = doc.get("good")
+        if good is not None and not (isinstance(good, dict) and isinstance(good.get("checked_at"), str)
+                                     and isinstance(good.get("items"), list)
+                                     and all(isinstance(i, dict) for i in good["items"])
+                                     and isinstance(good.get("held", []), list)):
+            return {}
+        return doc
+
     def _load(self, name: str) -> dict | None:
         path = self._path(name)
         if path is None:
@@ -513,7 +526,7 @@ class WebNotices:
                  "items": []}
         if not self.configured:
             return empty | {"status": "off", "message": "Web notices aren't set up (no search key)."}
-        doc = self._load(self._name(region_id, month)) or {}
+        doc = self._cached(self._name(region_id, month))
         good = doc.get("good")
         body = empty if good is None else empty | {"status": "ready", "checked_at": good["checked_at"],
                                                    "found": found(good["items"]), "items": good["items"],
@@ -536,13 +549,13 @@ class WebNotices:
             if last is not None and self.clock() - last < REFRESH_S:
                 raise Busy("This area was checked less than an hour ago. Try again later.")
             self._refreshed[region_id] = self.clock()
-        self._enqueue(region_id, name, state, month)
+        self._enqueue(region_id, name, state, month, force=True)
         return self.view(region_id, month)
 
     def _release(self, region_id: str, month: str) -> None:
         """Quotes held back because the area's map wasn't loaded are checked against it once it is (no new search)."""
         cache = self._name(region_id, month)
-        doc = self._load(cache) or {}
+        doc = self._cached(cache)
         good = doc.get("good") or {}
         if not good.get("held"):
             return
@@ -555,24 +568,24 @@ class WebNotices:
             self._store(cache, doc | {"good": good | {"items": items, "held": []}})
 
     def _due(self, region_id: str, month: str) -> bool:
-        doc = self._load(self._name(region_id, month))
-        if doc is None:
+        doc = self._cached(self._name(region_id, month))
+        if not doc:
             return True
         wait = RETRY_FAILED_S if doc.get("error") else CACHE_S
         return self.clock() - float(doc.get("tried_ts", 0)) >= wait
 
     # --- the worker: one check at a time ---
 
-    def _enqueue(self, region_id, name, state, month) -> None:
+    def _enqueue(self, region_id, name, state, month, force: bool = False) -> None:
         job = (region_id, month)
         with self._lock:
             if job in self._queued:
                 return
             self._queued.add(job)
         if not self.thread:
-            self._run(region_id, name, state, month)
+            self._run(region_id, name, state, month, force)
             return
-        self._queue.put((region_id, name, state, month))
+        self._queue.put((region_id, name, state, month, force))
         with self._lock:
             if self._start and (self._worker is None or not self._worker.is_alive()):
                 self._worker = threading.Thread(target=self._work, name="web-notices", daemon=True)
@@ -582,9 +595,10 @@ class WebNotices:
         while True:
             self._run(*self._queue.get())
 
-    def _run(self, region_id, name, state, month) -> None:
+    def _run(self, region_id, name, state, month, force: bool = False) -> None:
         try:
-            self._check(region_id, name, state, month)
+            if force or self._due(region_id, month):  # a check finished meanwhile isn't run (and paid for) again
+                self._check(region_id, name, state, month)
         except Exception as e:  # saving failed (disk full...): the worker goes on with the next area
             log.warning("web notices check in %s couldn't be saved (%s)", region_id, type(e).__name__)
         finally:
@@ -593,7 +607,7 @@ class WebNotices:
 
     def _check(self, region_id: str, name: str, state: str | None, month: str) -> None:
         cache = self._name(region_id, month)
-        doc = self._load(cache) or {}
+        doc = self._cached(cache)
         now = self.clock()
         try:
             items, held, message, fetched_ts = self._find(region_id, name, state, month, doc)

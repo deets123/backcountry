@@ -39,11 +39,23 @@ def _available(request: Request) -> callable:
     runs, settings, user = request.app.state.runs, request.app.state.settings, beta.user_of(request)
     index = runs._index() if runs else {}
 
+    seen: dict[str, bool] = {}
+
     def check(run_id: str) -> bool:
+        if run_id in seen:
+            return seen[run_id]
         meta = index.get(run_id)
-        if meta is None or not (runs.runs_dir / f"{run_id}.json").exists():
-            return False
-        return user is None or beta.owner_of(settings, meta) == beta.normalize_login(user)
+        if not runs or not (runs.runs_dir / f"{run_id}.json").exists():
+            ok = False
+        elif meta is not None:
+            ok = user is None or beta.owner_of(settings, meta) == beta.normalize_login(user)
+        else:  # the index lost it: the run file itself says whose it is
+            try:
+                ok = beta.can_see(settings, user, runs.load(run_id))
+            except (NotFound, ValueError, OSError):
+                ok = False
+        seen[run_id] = ok
+        return ok
 
     return check
 

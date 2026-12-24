@@ -511,3 +511,43 @@ def test_no_more_than_50_trips_are_published_and_none_seen_is_taken_back(app):
     svc._step(feed)
     ids = [t["id"] for t in feed.pages.published()]
     assert len(ids) <= MAX_TRIPS and ids[:len(seen)] == seen and feed.status == "done"
+
+
+# --- deferred minors (2026-12-24) ------------------------------------------------------------------------------
+
+
+def test_an_expired_feed_doesnt_keep_its_area_in_use(settings):
+    from backcountry.api.feeds import FeedService
+
+    app = create_app(settings, web_dist=settings.runs_dir / "no-web")
+    clock = Clock()
+    app.state.feeds = svc = FeedService(app, clock=clock)
+    feed = _bare_feed(app, clock)
+    feed.status = "paused"
+    assert svc.regions_in_use() == {"dolly_sods"}
+    clock.t += FEED_TTL_S + 1
+    assert svc.regions_in_use() == set()  # nobody read it for an hour: the area may be evicted
+
+
+def test_an_area_with_no_trailheads_says_so(app):
+    feed = _bare_feed(app)
+    feed.starts = []
+    assert "No trailheads to start from were found in this area." in feed.notes()
+
+
+def test_opening_a_trip_whose_run_was_deleted_saves_it_again(client, settings):
+    feed = start(client)
+    url = f"/api/feeds/{feed['feed_id']}/trips/{feed['trips'][0]['trip_id']}/open"
+    first = client.post(url).json()
+    (settings.runs_dir / f"{first['run_id']}.json").unlink()
+    again = client.post(url)
+    assert again.status_code == 200 and again.json()["candidates"][0]["name"] == first["candidates"][0]["name"]
+    assert client.get(f"/api/runs/{again.json()['run_id']}").status_code == 200
+
+
+def test_a_start_with_several_names_in_the_data_is_called_by_the_first():
+    from backcountry.serialize import named_start
+
+    assert named_start({"name": "Doyles River Falls | Doyles River Parking | Browns Gap"}) == "Doyles River Falls"
+    assert named_start({"name": "Bear Rocks Trailhead"}) == "Bear Rocks Trailhead"
+    assert named_start({"name": "an unnamed start point"}) is None

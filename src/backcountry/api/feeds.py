@@ -35,6 +35,7 @@ ENGINE_VERSION = "2026-12-23"  # change it when search or scoring changes, so ca
 CACHE_SIZE = 16
 WAIT_S = 0.5  # how often the worker looks again while someone is planning
 NO_ELEVATION = "Levels are unknown here (no elevation data)."
+NO_STARTS = "No trailheads to start from were found in this area."
 FAILED = "Couldn't search this area. Try again."
 LOCAL = "local"  # beta mode off: one person
 
@@ -112,6 +113,8 @@ class Feed:
 
     def notes(self) -> list[str]:
         out = []
+        if not self.starts:
+            out.append(NO_STARTS)
         if self.no_elevation:
             out.append(NO_ELEVATION)
         if self.failed_starts:
@@ -236,7 +239,10 @@ class FeedService:
             if trip is None:
                 raise NotFound("No such trip in this feed.")
             if trip_id in feed.opened:
-                return runs.load(feed.opened[trip_id])
+                try:
+                    return runs.load(feed.opened[trip_id])
+                except NotFound:  # its run was deleted since: save the trip again
+                    del feed.opened[trip_id]
             run = json.loads(zlib.decompress(trip["run"]))
             run["run_id"] = runs.new_id()
             if user is not None:
@@ -247,6 +253,7 @@ class FeedService:
 
     def regions_in_use(self) -> set[str]:
         with self._lock:
+            self._expire()  # a feed nobody read for an hour no longer holds its area
             return {f.region for f in self._feeds.values() if f.status in ("searching", "paused")}
 
     # --- the worker ---

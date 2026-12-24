@@ -759,3 +759,29 @@ def test_the_day_long_cache_counts_from_when_the_pages_were_fetched(settings):
     clock.t += 3600 + 1  # a day after the fetch, not after the retry
     get(c)
     assert len(search.queries) == 4
+
+
+# --- deferred minors (2026-12-24) ------------------------------------------------------------------------------
+
+
+def test_a_check_that_was_done_meanwhile_isnt_run_again(settings):
+    """A request saw "due", then the worker finished the check before the request queued it: no second search."""
+    search = FakeSearch()
+    c, svc, _ = make(settings, search=search)
+    get(c)
+    assert len(search.queries) == 2
+    svc._enqueue("dolly_sods", "Dolly Sods Wilderness, WV", None, "2026-12")  # the late request's job
+    assert len(search.queries) == 2
+    svc.refresh("dolly_sods", "Dolly Sods Wilderness, WV", None, "2026-12")  # "Check again" still checks
+    assert len(search.queries) == 4
+
+
+@pytest.mark.parametrize("bad", ['{"good": 5}', '{"good": {"items": "x"}}', '{"good": {"checked_at": 1, "items": []}}',
+                                 '[1, 2]', '{"tried_ts": "soon"}'])
+def test_a_damaged_cache_file_is_treated_as_missing(settings, bad):
+    c, svc, _ = make(settings, search=FakeSearch())
+    path = settings.web_notices_dir / "dolly_sods" / "2026-12.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(bad)
+    r = c.get("/api/regions/dolly_sods/web-notices", params={"month": "2026-12"})
+    assert r.status_code == 200 and r.json()["status"] == "ready"  # checked again, not a 500
