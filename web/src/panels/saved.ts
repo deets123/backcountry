@@ -3,16 +3,22 @@ import { shortLocalDate } from "../format";
 import { finishOn, hikedText, localDate, sentNote } from "../hike";
 import { megabytes } from "../offline/tiles";
 import type { SavedTrip } from "../offline/db";
+import { campsApplied } from "../selectors";
 import type { State } from "../store";
 import { startName, tripName } from "../tripname";
-import type { MyTrip } from "../types";
+import type { Candidate, MyTrip } from "../types";
 import { esc } from "./common";
 import { friendCard, summaryFacts } from "./friends";
 import { cardFacts, tripCard } from "./tripcard";
 
 type Filter = State["savedFilter"];
 const FILTERS: [Filter, string][] = [["all", "All"], ["to-hike", "To hike"], ["hiked", "Hiked"], ["friends", "Friends"]];
-const candidate = (t: SavedTrip) => t.run.candidates[t.index - 1] ?? null;
+const shown = new WeakMap<SavedTrip, Candidate | null>();  // re-cutting a route for moved camps isn't free
+/** The trip as its page shows it: with the camps where they were moved to. */
+function candidate(t: SavedTrip): Candidate | null {
+  if (!shown.has(t)) { const c = t.run.candidates[t.index - 1]; shown.set(t, c ? campsApplied(c, t.campsM, t.run) : null); }
+  return shown.get(t)!;
+}
 const maps = (t: SavedTrip) => t.tiles.basemaps ?? ["topo"];
 /** Its map needs saving again: incomplete, or from before aerial imagery was saved. */
 const needsMap = (t: SavedTrip) => !t.complete || !maps(t).includes("satellite");
@@ -95,8 +101,7 @@ export function bindSaved(root: HTMLElement, get: () => State, actions: SavedAct
   const form = root.querySelector<HTMLElement>("#hiked-form");
   if (!form) return;
   const [start, finish] = ["started", "finished"].map((n) => form.querySelector<HTMLInputElement>(`[name="${n}"]`)!) as [HTMLInputElement, HTMLInputElement];
-  let byHand = false;
-  finish.addEventListener("input", () => { byHand = true; });
-  start.addEventListener("input", () => { if (!byHand) finish.value = finishOn(start.value, Number(form.dataset.nights)); });
+  finish.addEventListener("input", () => { finish.dataset.byHand = "1"; });  // on the box, so it's kept when the page is drawn again
+  start.addEventListener("input", () => { if (!finish.dataset.byHand) finish.value = finishOn(start.value, Number(form.dataset.nights)); });
   form.querySelector<HTMLElement>("#hiked-save")!.addEventListener("click", (e) => actions.recordPast((e.currentTarget as HTMLElement).dataset.trip!, start.value, finish.value));
 }

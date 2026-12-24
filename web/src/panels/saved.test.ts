@@ -4,6 +4,8 @@ import { startHike, type HikeRecord } from "../hike";
 import type { SavedTrip } from "../offline/db";
 import { INITIAL, type State } from "../store";
 import type { FriendTripItem, MyTrip } from "../types";
+import { currentCandidate } from "../selectors";
+import { cardMap } from "./tripcard";
 import { bindSaved, renderSaved } from "./saved";
 
 const t = (id = "r1-1", over: Partial<SavedTrip> = {}): SavedTrip => ({ id, savedAt: new Date(2026, 9, 14, 12).toISOString(), startName: "Bear Rocks Trailhead", run: runOf(trip(19, [6, 13]), { run_id: id.split("-")[0]! }), index: 1, campsM: null,
@@ -60,6 +62,11 @@ describe("a card", () => {
   });
   it("being hiked now offers neither delete nor I hiked this", () => {
     const el = dom(state({ saved: [t()], cardOpen: "r1-1", hike: startHike("r1-1", NOW, "u") })); expect(el.textContent).toContain("Hiking now"); expect(el.querySelector("[data-delete],[data-hiked]")).toBeNull();
+  });
+  it("rates and colors the days as they are after camps were moved", () => {
+    const x = t(); x.campsM = [1000, 21000]; const c = currentCandidate({ ...INITIAL, run: x.run, selected: 1, campsM: x.campsM })!;
+    const paths = (el: HTMLElement) => [...el.querySelectorAll("path[data-day]")].map((p) => p.getAttribute("d")); const want = document.createElement("div"); want.innerHTML = cardMap(c, "satellite");
+    expect(paths(dom(state({ saved: [x] })))).toEqual(paths(want));
   });
   it("names the start from the route, not by an id it was saved under", () => { expect(text(state({ saved: [t("r1-1", { startName: "bear_rocks" })] }))).toContain("From Bear Rocks Trailhead"); });
   it("escapes names", () => { const x = t(); x.run.candidates[0]!.name = "<img src=x>"; x.startName = "<img src=y>"; expect(dom(state({ saved: [x] })).querySelector("img")).toBeNull(); });

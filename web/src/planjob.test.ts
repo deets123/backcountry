@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it , vi } from "vitest";
 import { ApiError } from "./api";
-import { runPlanJob } from "./planjob";
+import { runPlanJob, startInPlace } from "./planjob";
 import type { Run } from "./types";
 
 const run = (id: string, partial: boolean) => ({ run_id: id, partial } as unknown as Run);
@@ -107,5 +107,17 @@ describe("polling on a weak signal", () => {
     }, "dolly_sods", req);
     expect(final.run_id).toBe("r1");
     expect(calls).toBe(2);
+  });
+});
+
+describe("a search that takes another's place", () => {
+  const busy = () => { throw new ApiError("You already have a trip being planned.", 429); };
+  it("waits for the first one's slot to be freed", async () => {
+    const start = vi.fn(async () => ({ job_id: "j" })).mockImplementationOnce(busy as never).mockImplementationOnce(busy as never), sleep = vi.fn(async () => {});
+    expect(await startInPlace(start, sleep)()).toEqual({ job_id: "j" }); expect(start).toHaveBeenCalledTimes(3); expect(sleep).toHaveBeenCalledTimes(2);
+  });
+  it("gives up after a while, and never retries another error", async () => {
+    const always = vi.fn(async () => busy()); await expect(startInPlace(always as never, async () => {})()).rejects.toThrow("already"); expect(always.mock.calls.length).toBeLessThan(15);
+    const bad = vi.fn(async () => { throw new ApiError("bad", 400); }); await expect(startInPlace(bad as never, async () => {})()).rejects.toThrow("bad"); expect(bad).toHaveBeenCalledTimes(1);
   });
 });

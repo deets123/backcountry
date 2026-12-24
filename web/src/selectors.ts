@@ -18,13 +18,18 @@ export function openTripId(s: State): string | null {
   return onTrip(s.view) && s.run && s.run.candidates[s.selected - 1] ? `${s.run.run_id}-${s.selected}` : null;
 }
 
+/** A trip with its camps where the user moved them; camps that don't fit it leave it as the engine made it. */
+export function campsApplied(c: Candidate, campsM: number[] | null, run: Run): Candidate {
+  if (!campsM || !c.plan) return c;
+  try { return withCamps(c, campsM, undefined, run.difficulty_rules); } catch { return c; }
+}
+
 export function currentCandidate(s: State): Candidate | null {
   const c = s.run?.candidates[s.selected - 1];
   if (!c) return null;
   if (!s.campsM || !c.plan) return c;
   if (memo && memo.run === s.run && memo.selected === s.selected && memo.campsM === s.campsM) return memo.out;
-  let out: Candidate;
-  try { out = withCamps(c, s.campsM, undefined, s.run?.difficulty_rules); } catch { out = c; } // stored camps that don't fit this trip: show the engine's
+  const out = campsApplied(c, s.campsM, s.run!);
   memo = { run: s.run, selected: s.selected, campsM: s.campsM, out };
   return out;
 }

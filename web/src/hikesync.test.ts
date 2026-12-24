@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
-import { hikeStore, type HikeRecord } from "./hike";
+import { hikeStore, sentNote, type HikeRecord } from "./hike";
 import { removeHike, syncHikes, type HikeSync } from "./hikesync";
 import { storedDeletes } from "./friends";
 
-const rec = (id: string): HikeRecord => ({ hike_id: id, tripId: "r1-1", sent: false, body: { run_id: "r1", candidate: 1, started_on: "2026-10-09", finished_on: "2026-10-11", walked_m: null, day_ends_m: null } });
+const rec = (id: string): HikeRecord => ({ hike_id: id, tripId: "r1-1", sent: false, by: "me@x.com", body: { run_id: "r1", candidate: 1, started_on: "2026-10-09", finished_on: "2026-10-11", walked_m: null, day_ends_m: null } });
+let who: string | null | undefined;
 let d: HikeSync & { put: ReturnType<typeof vi.fn>; del: ReturnType<typeof vi.fn> };
-beforeEach(() => { localStorage.clear(); d = { hikes: hikeStore(localStorage), deletes: storedDeletes(localStorage, "t"), put: vi.fn(async () => ({})), del: vi.fn(async () => ({})) }; });
+beforeEach(() => { who = "me@x.com"; localStorage.clear(); d = { hikes: hikeStore(localStorage), login: () => who, deletes: (l) => storedDeletes(localStorage, `t:${l}`), put: vi.fn(async () => ({})), del: vi.fn(async () => ({})) }; });
 const offline = () => { throw new ApiError("no", 0); };
 
 describe("sending hikes", () => {
@@ -34,11 +35,30 @@ describe("sending hikes", () => {
 describe("removing one", () => {
   it("tells the server, now or when it can", async () => {
     d.hikes.add({ ...rec("a"), sent: true }); d.del.mockImplementationOnce(offline);
-    await removeHike("a", d); expect(d.hikes.records()).toEqual([]); expect(d.deletes.list()).toEqual(["a"]);
-    await syncHikes(d); expect(d.del).toHaveBeenCalledTimes(2); expect(d.deletes.list()).toEqual([]);
+    await removeHike("a", d); expect(d.hikes.records()).toEqual([]); expect(d.deletes("me@x.com").list()).toEqual(["a"]);
+    await syncHikes(d); expect(d.del).toHaveBeenCalledTimes(2); expect(d.deletes("me@x.com").list()).toEqual([]);
   });
   it("one the server never had counts as removed", async () => {
     d.hikes.add(rec("a")); d.del.mockImplementationOnce(() => { throw new ApiError("no such hike", 404); });
-    await removeHike("a", d); expect(d.deletes.list()).toEqual([]);
+    await removeHike("a", d); expect(d.deletes("me@x.com").list()).toEqual([]);
+  });
+});
+
+describe("whose hike it is", () => {
+  it("nobody else signed in on this phone sends, loses or removes it", async () => {
+    d.hikes.add(rec("a")); who = "kim@x.com";
+    expect(await syncHikes(d)).toBe(0); expect(d.put).not.toHaveBeenCalled(); expect(d.hikes.records()[0]!.sent).toBe(false);
+    await removeHike("a", d); expect(d.del).not.toHaveBeenCalled(); expect(d.deletes("me@x.com").list()).toEqual(["a"]);
+    who = "me@x.com"; await syncHikes(d); expect(d.del).toHaveBeenCalledWith("a");
+  });
+  it("waits until it's known who is signed in", async () => { d.hikes.add(rec("a")); who = undefined; expect(await syncHikes(d)).toBe(0); expect(d.put).not.toHaveBeenCalled(); });
+  it("keeps the server's own reason for refusing one", async () => {
+    d.hikes.add(rec("a")); d.put.mockImplementationOnce(() => { throw new ApiError("At most 1,000 hikes.", 400); }); await syncHikes(d);
+    expect(sentNote(d.hikes.records()[0]!)).toBe("Kept on this phone only: At most 1,000 hikes.");
+    d.hikes.add(rec("b")); d.put.mockImplementationOnce(() => { throw new ApiError("No run", 404); }); await syncHikes(d);
+    expect(sentNote(d.hikes.records()[0]!)).toBe("Kept on this phone only: the server no longer has this trip.");
+  });
+  it("follows its trip to an updated copy, keeping what the server is told", () => {
+    d.hikes.add(rec("a")); d.hikes.move("r1-1", "r2-1"); expect(d.hikes.records()[0]).toMatchObject({ tripId: "r2-1", body: { run_id: "r1" } });
   });
 });

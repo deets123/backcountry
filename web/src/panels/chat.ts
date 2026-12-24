@@ -52,7 +52,7 @@ function logParts(s: State): string[] {
 function belowHtml(s: State): string {
   const c = currentCandidate(s), key = openTripId(s);
   const problem = s.offline ? "Chat needs a connection." : s.chatBusy !== null && !thinking(s) ? "The chat is still answering about another trip."
-    : s.chatError?.tripKey === key ? s.chatError?.text : null;
+    : s.chatError?.tripKey === key ? s.chatError?.text : s.error;
   const ask = c && canSend(s) ? `<div class="ask">${suggestions(c).map((q) => `<button type="button" class="chip-button" data-ask="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : "";
   return `${problem ? `<p class="status${s.offline || s.chatBusy !== null ? "" : " error"}" id="chat-status">${esc(problem)}</p>` : ""}${ask}`;
 }
@@ -100,6 +100,7 @@ export function bindChat(root: HTMLElement, get: () => State, actions: ChatActio
   root.querySelector("#leave-chat")?.addEventListener("click", () => actions.leaveChat());
   const box = root.querySelector<HTMLTextAreaElement>("#chat-input");
   if (!box) return;
+  drawn.set(root.querySelector<HTMLElement>("#chat-log")!, logParts(get()));  // what's there now: an update draws only what's new
   const grow = () => { box.style.height = "auto"; if (box.scrollHeight) box.style.height = `${box.scrollHeight + 3}px`; };  // up to the CSS limit, then it scrolls
   const send = (text: string) => { if (text.trim() && canSend(get())) { actions.sendChat(text); return true; } return false; };
   const sendBox = () => {

@@ -1552,6 +1552,10 @@ Only the web app changed.
 - Two people on a throwaway beta server: request, accept, the cards with maps, open, Save a copy. No security-policy errors.
 - The white band seen at the top of the map in some screenshots is the test browser's software drawing; with the Mac's graphics the
   same page draws fully.
+- An independent review found 16 problems, none that lose a trip or a hike under way; all are fixed, most with a failing test first. The main ones: a trip card's
+  buttons sat over the message box and took its taps; an answer or the signal coming back reset a form being filled in on
+  another page; "I hiked this" on a second trip kept the first one's dates; for friends, starting one search in place of another
+  was refused by the server (checked again on a beta server); hikes are now sent only for the person who recorded them.
 
 **Interim, on purpose**
 - Friends' lists carry no route, so each friend's trip (about 150 KB) is fetched when its card is scrolled to, two at a time. A `line`

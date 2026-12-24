@@ -11,6 +11,10 @@ export interface HikeRecord {
   hike_id: string; tripId: string;
   /** Whether the server's hike log has it; "refused": it won't take it, so it stays on this phone. */
   sent: boolean | "refused";
+  /** The server's words when it refused it, unless the trip is simply gone there. */
+  why?: string;
+  /** Who was signed in (null: beta mode off). Only they send or remove it on the server. */
+  by?: string | null;
   body: { run_id: string; candidate: number; started_on: string; finished_on: string; walked_m: number | null; day_ends_m: number[] | null };
 }
 
@@ -65,7 +69,7 @@ export function hikedText(r: HikeRecord): string {
 
 /** What to say about a hike the server doesn't have. */
 export function sentNote(r: HikeRecord): string {
-  return r.sent === true ? "" : r.sent === "refused" ? "Kept on this phone only: the server no longer has this trip." : "Not sent yet.";
+  return r.sent === true ? "" : r.sent === "refused" ? `Kept on this phone only: ${r.why ?? "the server no longer has this trip."}` : "Not sent yet.";
 }
 
 /** The day a trip started on `startedOn` ends, by its nights. */
@@ -95,6 +99,8 @@ export function hikeStore(storage: Storage) {
     },
     records,
     add(r: HikeRecord): boolean { return write(FINISHED, [r, ...records().filter((x) => x.hike_id !== r.hike_id)]); },
+    /** A trip updated to newer data has a new id: its hikes stay with it. What the server is told stays as it was. */
+    move(from: string, to: string): void { if (records().some((x) => x.tripId === from)) write(FINISHED, records().map((x) => (x.tripId === from ? { ...x, tripId: to } : x))); },
     /** Changes a record that's still there. */
     update(r: HikeRecord): void { if (records().some((x) => x.hike_id === r.hike_id)) write(FINISHED, records().map((x) => (x.hike_id === r.hike_id ? r : x))); },
     remove(id: string): void { write(FINISHED, records().filter((x) => x.hike_id !== id)); },

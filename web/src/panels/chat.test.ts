@@ -75,6 +75,12 @@ describe("using it", () => {
     expect(el.querySelector("#chat-input")).toBe(box); expect(box.value).toBe("next"); expect(el.textContent).toContain("Done"); expect(el.textContent).not.toContain("Thinking");
     el.querySelector<HTMLElement>("[data-find]")!.click(); expect(a.findProposal).toHaveBeenCalledWith(0); el.querySelector<HTMLElement>("[data-keep]")!.click(); expect(a.keepMine).toHaveBeenCalledWith(0);
   });
+  it("an update keeps the messages already there, and an opened list open", () => {
+    const c = trip(17.8, [5, 11]); c.plan!.violations = ["Day 2 is long"]; const msg = m({ text: "Here", status: "found", found: runOf(c, { run_id: "r2" }) });
+    const s = state({ chat: [msg] }), el = dom(s); bindChat(el, () => s, actions()); const node = el.querySelector("#chat-log")!.children[1], list = el.querySelector<HTMLDetailsElement>(".misses")!; list.open = true;
+    patchChat(el, state({ chat: [msg, m({ role: "user", text: "ok" })] })); expect(el.querySelector("#chat-log")!.children[1]).toBe(node); expect(list.open).toBe(true); expect(el.querySelector("#chat-log")!.children).toHaveLength(3);
+  });
+  it("shows a problem from elsewhere in the app", () => { expect(text(state({ error: "This phone couldn't read your trip just now." }))).toContain("This phone couldn't read your trip just now."); });
   it("a half-typed message survives leaving, and stays with its own trip", () => {
     const one = state({ run: { ...run, run_id: "d1" } }), two = state({ run: { ...run, run_id: "d2" } }), box = (e: HTMLElement) => e.querySelector<HTMLTextAreaElement>("#chat-input")!;
     const el = dom(one); bindChat(el, () => one, actions()); box(el).value = 'make "day 2" shorter'; box(el).dispatchEvent(new Event("input"));

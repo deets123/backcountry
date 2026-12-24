@@ -5,16 +5,16 @@ import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
 import { initBeta, recordDelete, recordReplace, recordSave, storedDeletes, visibleAfterUpdate, type SyncDeps } from "./friends";
 import type { Fix } from "./gps";
-import { finishHike, hikeStore, startHike, walked, type Hike } from "./hike";
+import { finishHike, hikedText, hikeStore, startHike, walked, type Hike } from "./hike";
 import { createMap, type TripMap } from "./map";
 import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
 import { refreshLevels } from "./offline/levels";
 import { saveTrip, tripId } from "./offline/save";
 import { createNav, openRoute } from "./nav";
-import { afterFailedPlan, runPlanJob } from "./planjob";
+import { afterFailedPlan, runPlanJob, startInPlace } from "./planjob";
 import { coverageNote } from "./offline/tiles";
 import { bindBefore, renderBefore } from "./panels/before";
-import { forTrip, foundText, historyFor } from "./chatlog";
+import { foundText, historyFor } from "./chatlog";
 import { bindChat, patchChat, renderChatPage } from "./panels/chat";
 import { bindCompare, renderCompare, startLabel } from "./panels/compare";
 import { refreshNotices, whilePreparing } from "./panels/notices";
@@ -34,7 +34,7 @@ import { campsOf, moveCamp } from "./resplit";
 import { RouteLine } from "./routeline";
 import { currentCandidate, dayBox, onTrip, openTripId, planRegion, runBox } from "./selectors";
 import { nextSheet } from "./sheet";
-import { createStore, loadPersisted, persist, type Basemap, type State, type Store } from "./store";
+import { createStore, loadPersisted, persist, type Basemap, type State, type Store, type View } from "./store";
 import type { Box } from "./offline/tiles";
 import { track } from "./track";
 import { tripName } from "./tripname";
@@ -50,6 +50,8 @@ const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", 
   "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination",
   "me", "myTrips", "friends", "friendTrips", "friendTrip", "day",
   "savedFilter", "cardOpen", "hikedForm", "hikes", "ending", "awake", "following"];
+// These draw only the pages that show them: an answer or a sent hike arriving must not touch a form elsewhere.
+const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { chat: ["chat"], chatBusy: ["chat"], chatError: ["chat"], hikes: ["saved", "trip"] };
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving", "awake", "following"]); // updated in place (patchTrip, patchHike)
 const HIKE_TICK_MS = 20_000; // how old the last position is, while the hike page is open
 const PLAN_LIMIT_MS = 120_000;
@@ -74,25 +76,41 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let loadingRegion: string | null = null;  // the area whose trails are on their way: nobody needs to pick it again
   let areaTrails: TrailFeatureCollection | null = null;  // the open area's; a saved trip shows its own instead
   let drawnTrails: string | null = null;  // whose lines are on the map
+  let live: AbortController | null = null;  // the search still holding the server, until it has really stopped
+  let exploreNote: string | null = null;  // what became of a search while they were on a trip, said when Explore is next opened
   let planning = false;  // a trip search is running
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
 
   const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips, getTrip, deletes: storedDeletes(storage) };
 
-  const hikeSync: HikeSync = { hikes, put: putHike, del: deleteHike, deletes: storedDeletes(storage, "backcountry.pendingHikeDeletes") };
+  const LOGIN = "backcountry.login";
+  /** Who is signed in; before the server says, who was last (to mark what's recorded with no signal). */
+  const lastLogin = (): string | null => { try { return storage.getItem(LOGIN); } catch { return null; } };
+  const signedIn = (): string | null | undefined => { const { me } = store.get(); return me ? me.login : undefined; };
+  const hikeSync: HikeSync = { hikes, put: putHike, del: deleteHike, login: signedIn,
+    deletes: (login) => storedDeletes(storage, `backcountry.pendingHikeDeletes${login === null ? "" : `:${login}`}`) };
   let sending: Promise<void> | null = null, again = false;
+  function showHikes() {
+    const now = hikes.records();
+    if (JSON.stringify(now) !== JSON.stringify(store.get().hikes)) store.set({ hikes: now });
+  }
   /** Sends finished hikes the server doesn't have. One at a time; asked during one, it goes round once more. */
   function sendHikes() {
     if (sending) { again = true; return; }
-    sending = syncHikes(hikeSync).then(() => { store.set({ hikes: hikes.records() }); }, () => { /* tried again later */ })
+    sending = syncHikes(hikeSync).then(showHikes, () => { /* tried again later */ })
       .finally(() => { sending = null; if (again) { again = false; sendHikes(); } });
   }
-  win?.addEventListener("online", () => sendHikes());
+  win?.addEventListener("online", () => { if (store.get().me) sendHikes(); else startBeta(); });
+
+  const byWhom = () => { const now = signedIn(); return now === undefined ? lastLogin() : now; };
 
   /** Who is signed in and, in beta mode, the start-up sync: when the server first answers, at boot or later. */
   function startBeta() {
-    sendHikes();
-    initBeta({ getMe, setMe: (me) => store.set({ me }), sync, after: async (sent) => { if (sent) await refreshSaved(); await refreshMyTrips(); } })
+    initBeta({ getMe, setMe: (me) => {
+      store.set({ me });
+      try { if (me.login) storage.setItem(LOGIN, me.login); else storage.removeItem(LOGIN); } catch { /* storage may be unavailable */ }
+      sendHikes();
+    }, sync, after: async (sent) => { if (sent) await refreshSaved(); await refreshMyTrips(); } })
       .catch(() => { /* the note stays hidden */ });
   }
   const inBeta = () => store.get().me?.beta === true;
@@ -308,13 +326,15 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
 
   // The keyboard covers the bottom of the page on phones that don't make the page shorter for it.
   const vv = win?.visualViewport;
-  const keyboard = () => {
+  const keyboard = (e: Event) => {
+    if (vv!.scale > 1.01) return;  // zoomed in: what's covered isn't a keyboard
     const covered = Math.max(0, Math.round(win!.innerHeight - vv!.height - vv!.offsetTop));
     doc.body.style.setProperty("--keyboard", `${covered > 80 ? covered : 0}px`);
-    if (store.get().view === "chat" && covered > 80) panel.scrollTop = panel.scrollHeight;
+    if (e.type === "resize" && store.get().view === "chat" && covered > 80) panel.scrollTop = panel.scrollHeight;
   };
   vv?.addEventListener("resize", keyboard); vv?.addEventListener("scroll", keyboard);
 
+  const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const HIKING = "You're hiking this trip. End the hike first.";
 
   async function showSavedTrip(rec: SavedTrip, view: "trip" | "hike") {
@@ -413,14 +433,15 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!region) return store.set({ error: "Pick a region first." });
       abort?.abort();
       abort = new AbortController();
-      const mine = abort, timer = setTimeout(() => mine.abort(), PLAN_LIMIT_MS);
+      const mine = abort, timer = setTimeout(() => mine.abort(), PLAN_LIMIT_MS), start = live ? startInPlace(startPlan, pause) : startPlan;
+      live = mine; exploreNote = null;
       planning = true;
       store.set({ busy: true, error: null, status: "Searching… the first trips show in about 8 s." });
       const formAtStart = store.get().form;
       try {
         const signal = abort.signal;
         const run = await runPlanJob({
-          startPlan, getPlan, cancelPlan, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+          startPlan: start, getPlan, cancelPlan, sleep: pause,
           // the first trips found: shown while the search goes on (status stays busy; not saved)
           onPartial: (partial) => { if (!onTrip(store.get().view)) store.set({ run: partial, selected: 1, view: "compare", savedId: null, campsM: null, day: null }); },
         }, region, built.request, signal);
@@ -429,6 +450,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         const left = now.run?.partial && now.view !== "compare";
         results = run;
         // nobody is pulled off a trip, its chat or the trail: Explore leads to the results
+        if (onTrip(now.view)) exploreNote = "Your search is done: see the last results.";
         if (onTrip(now.view)) return store.set({ busy: false, ...(now.view === "trip" ? { status: "Your search is done: see the last results in Explore." } : {}) });
         store.set({ run, selected: 1, busy: false, savedId: null, campsM: null, day: null,
           ...(untouched ? { form: fromRun(run) } : {}),
@@ -438,8 +460,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         const msg = abort !== mine ? "That search was stopped for the one in your chat." : (e as Error).name === "AbortError"
           ? "The search took longer than 2 minutes and was stopped. Try a narrower range or fewer must-visits."
           : e instanceof ApiError ? e.message : `Unexpected error: ${(e as Error).message}`;
+        if (onTrip(store.get().view)) exploreNote = msg;
         store.set(onTrip(store.get().view) ? { busy: false } : afterFailedPlan(store.get().run, s.run, msg)); // the run from before this plan stays
-      } finally { clearTimeout(timer); if (abort === mine) planning = false; }
+      } finally { clearTimeout(timer); if (abort === mine) planning = false; if (live === mine) live = null; }
     },
     select(i: number) { store.set({ selected: i }); },
     openTrip(i: number, from?: Run) {
@@ -512,11 +535,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!m?.proposal || (m.status !== "open" && m.status !== "failed") || !mine || !region || m.tripKey !== openTripId(s)) return;
       const mark = (patch: Partial<ChatMessage>) => store.set((x) => ({ chat: x.chat.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
       abort?.abort();
-      const ctl = abort = new AbortController(), timer = setTimeout(() => ctl.abort(), PLAN_LIMIT_MS);
+      const ctl = abort = new AbortController(), timer = setTimeout(() => ctl.abort(), PLAN_LIMIT_MS), start = live ? startInPlace(startPlan, pause) : startPlan;
+      live = ctl;
       planning = false;  // a search on Explore gives way, and says so there
       mark({ status: "searching", problem: undefined });
       try {
-        const run = await runPlanJob({ startPlan, getPlan, cancelPlan, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), onPartial: () => { /* the best trip is worth the wait */ } },
+        const run = await runPlanJob({ startPlan: start, getPlan, cancelPlan, sleep: pause, onPartial: () => { /* the best trip is worth the wait */ } },
           region, m.proposal.request, ctl.signal);
         const text = foundText(run, mine);
         if (!text) return mark({ status: "failed", problem: "No trip fits that. Try asking for a smaller change." });
@@ -524,7 +548,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         store.set((x) => ({ chat: [...x.chat.map((c, j) => (j === i ? { ...c, status: "ran" as const } : c)), { role: "assistant", text, tripKey: m.tripKey, status: "found", found: run }] }));
       } catch (e) {
         mark({ status: "failed", problem: ctl !== abort ? "Stopped." : (e as Error).name === "AbortError" ? "That took longer than 2 minutes and was stopped. Try a smaller change." : (e as Error).message });
-      } finally { clearTimeout(timer); }
+      } finally { clearTimeout(timer); if (live === ctl) live = null; }
     },
     keepMine(i: number) { store.set((x) => ({ chat: x.chat.map((c, j) => (j === i ? { ...c, status: "dismissed" } : c)) })); },
     useFound(i: number) {
@@ -629,8 +653,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const s = store.get();
       if (loadingRegion) { store.set({ view: "plan", error: null }); return; }  // it's on its way, and says so
       const known = [...s.regions, ...s.recentAreas].map((x) => x.id);
-      if (!s.trailheads.length && known.length) { void actions.pickRegion(s.region && known.includes(s.region) ? s.region : known[0]!); return; }
-      store.set({ view: "plan", status: "", error: null });
+      if (!s.trailheads.length && known.length) { const note = exploreNote; exploreNote = null;
+        void actions.pickRegion(s.region && known.includes(s.region) ? s.region : known[0]!).then(() => { if (note && store.get().view === "plan" && !store.get().status) store.set({ status: note }); });
+        return;
+      }
+      store.set({ view: "plan", status: exploreNote ?? "", error: null });
+      exploreNote = null;
     },
     async openSaved(id: string) {
       const rec = await getTrip(id);
@@ -670,8 +698,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
           await recordReplace(rec.id, saved, sync, visible);
           await refreshMyTrips();
         }
+        hikes.move(rec.id, saved.id);
         await refreshSaved();
-        store.set({ saving: null, tripUpdate: null });
+        store.set({ saving: null, tripUpdate: null, hikes: hikes.records() });
         await actions.openSaved(saved.id);
         store.set({ status: "Updated to the newer trail data." });
       } catch (e) {
@@ -769,7 +798,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!rec) return store.set({ error: "This phone couldn't read your trip just now, so the hike is still under way. Try again." });
       const done = finishHike(s.hike, rec, e);
       if ("error" in done) return store.set({ error: done.error });
-      if (!hikes.add(done)) return store.set({ error: "This phone couldn't store the record, so the hike is still under way." });
+      if (!hikes.add({ ...done, by: byWhom() })) return store.set({ error: "This phone couldn't store the record, so the hike is still under way." });
       closeHike("Your hike is recorded.");
       sendHikes();
     },
@@ -786,8 +815,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!rec) return;
       const done = finishHike(startHike(id, new Date(), crypto.randomUUID()), rec, { startedOn, finishedOn, walkedM: null });
       if ("error" in done) return store.set({ status: "", error: done.error });
-      if (!hikes.add(done)) return store.set({ status: "", error: "This phone couldn't store that hike." });
-      store.set({ hikes: hikes.records(), hikedForm: null, status: "", error: null });
+      const rec2 = { ...done, by: byWhom() };
+      if (!hikes.add(rec2)) return store.set({ status: "", error: "This phone couldn't store that hike." });
+      store.set({ hikes: hikes.records(), hikedForm: null, status: `Added: ${hikedText(rec2).replace("Hiked", "hiked")}.`, error: null });
       sendHikes();
     },
     filterSaved(savedFilter: State["savedFilter"]) {
@@ -857,6 +887,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   // Friends' small maps: the list has no route, so each trip is fetched when its card is scrolled to, two at a time.
   const waiting: HTMLElement[] = [];
   let fetching = 0;
+  const asked = new Set<string>();  // on their way
   const seen = win && "IntersectionObserver" in win ? new win.IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) { seen!.unobserve(e.target); waiting.push(e.target as HTMLElement); }
     fetchRoutes();
@@ -864,16 +895,19 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   function fetchRoutes() {
     while (fetching < 2 && waiting.length) {
       const el = waiting.shift()!, owner = el.dataset.of!, id = el.dataset.route!, key = routeKey(owner, id);
-      if (!el.isConnected || friendRoutes.has(key)) continue;  // drawn again since: the new card asks for itself
+      if (!el.isConnected || friendRoutes.has(key) || asked.has(key)) continue;  // drawn again since: the new card asks for itself
       fetching++;
-      getFriendTrip(owner, id).then((v) => v.candidate, () => null).then((c) => {
+      asked.add(key);
+      // gone (404) stays without a map; anything else is asked again when the page is next drawn
+      getFriendTrip(owner, id).then((v) => v.candidate, (e) => (e instanceof ApiError && e.status === 404 ? null : undefined)).then((c) => {
+        if (c === undefined) return;
         friendRoutes.set(key, c);
         for (const box of panel.querySelectorAll<HTMLElement>("[data-route]")) {
           if (box.dataset.route !== id || box.dataset.of !== owner) continue;
           const item = store.get().friendTrips?.find((t) => t.trip_id === id && t.owner.login === owner), title = box.parentElement!.querySelector(".card-open");
           if (c) { if (item && title) title.textContent = friendTitle(item, c); box.outerHTML = cardMap(c, "satellite"); } else { box.parentElement!.classList.add("no-map"); box.remove(); }
         }
-      }).finally(() => { fetching--; fetchRoutes(); });
+      }).finally(() => { asked.delete(key); fetching--; fetchRoutes(); });
     }
   }
 
@@ -895,10 +929,14 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     const strip = s.view === shownView ? panel.querySelector(".day-nav")?.scrollLeft ?? 0 : 0;
     const hiking = s.hike && s.view !== "hike" ? `<button class="nav-row hiking" id="resume-hike"><span>On a hike: <b>${esc(hikeName(s))}</b></span><span aria-hidden="true">›</span></button>` : "";
     // a half-filled End hike form is kept too: the page is redrawn when notices or map notes arrive
-    const form = s.view === shownView ? [...panel.querySelectorAll<HTMLInputElement>("#hike-end input, #hiked-form input")].map((el) => [el.name, el.value] as const) : [];
+    const formOf = () => panel.querySelector<HTMLElement>("#hiked-save")?.dataset.trip ?? "";  // each trip's form is its own
+    const form = s.view === shownView ? [...panel.querySelectorAll<HTMLInputElement>("#hike-end input, #hiked-form input")].map((el) => ({ name: el.name, value: el.value, byHand: el.dataset.byHand })) : [], formTrip = formOf();
     panel.innerHTML = banner + offline + hiking + (renderers[s.view]?.(s) ?? "");
     panel.querySelectorAll<HTMLDetailsElement>("details[data-key]").forEach((d) => { if (open.includes(d.dataset.key)) d.open = true; });
-    for (const [name, value] of form) { const el = panel.querySelector<HTMLInputElement>(`:is(#hike-end, #hiked-form) [name="${name}"]`); if (el) el.value = value; }
+    if (formOf() === formTrip) for (const { name, value, byHand } of form) {
+      const el = panel.querySelector<HTMLInputElement>(`:is(#hike-end, #hiked-form) [name="${name}"]`);
+      if (el) { el.value = value; if (byHand) el.dataset.byHand = byHand; }
+    }
     binders[s.view]?.(panel);
     panel.querySelector("#resume-hike")?.addEventListener("click", () => void actions.resumeHike());
     seen?.disconnect();
@@ -938,9 +976,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     if (box) map?.fitBounds(box, animate);
   }
   /** New messages in place; the newest stays in sight, unless they've scrolled up to read. */
-  function patchChatPage(s: State): boolean {
+  function patchChatPage(s: State, prev: State): boolean {
     const atEnd = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 120, key = openTripId(s);
-    const mine = key !== null && forTrip(s.chat, key).at(-1)?.m.role === "user";
+    const mine = key !== null && s.chat.length > prev.chat.length && s.chat.at(-1)!.role === "user";  // just sent
     if (!patchChat(panel, s)) return false;
     if (atEnd || mine) panel.scrollTop = panel.scrollHeight;
     return true;
@@ -973,7 +1011,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     }
   }
   store.subscribe((s, prev) => {
-    const changed = RENDER_KEYS.filter((k) => s[k] !== prev[k]);
+    const changed = RENDER_KEYS.filter((k) => s[k] !== prev[k] && (PAGE_KEYS[k]?.includes(s.view) ?? true));
     const formChanged = s.form !== prev.form && !editingInPanel;
     // on the chat page nothing but the banners and another trip draws the page again: someone may be typing
     const inChat = s.view === "chat" && prev.view === "chat" && openTripId(s) === openTripId(prev) && !changed.includes("offline") && !changed.includes("updateReady");
@@ -981,7 +1019,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // GPS fixes and save progress arrive several times a second: patch them in place in the trip view and
     // don't touch other views, so buttons and form fields aren't replaced under the user's finger.
     if (s.sheet !== prev.sheet) handle.parentElement!.className = `sheet sheet-${s.sheet}`;  // never a redraw: a drag mid-typing keeps the text
-    if (live && (s.view === "hike" ? patchHike(panel, s) : s.view === "chat" ? patchChatPage(s) : s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
+    if (live && (s.view === "hike" ? patchHike(panel, s) : s.view === "chat" ? patchChatPage(s, prev) : s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
     else if (changed.length || formChanged) render();
     if (s.finishes !== prev.finishes && s.view === "plan" && !(changed.length || formChanged)) patchFinishes(panel, s);  // in place
     if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);

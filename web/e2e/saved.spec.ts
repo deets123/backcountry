@@ -57,3 +57,19 @@ test("tapping a card opens it, its options don't, and it fits 320 px", async ({ 
   for (const el of await page.locator("#panel button:visible:not(.card-open), #panel input:visible").all()) { const b = await el.boundingBox(); if (b) expect(b.height, await el.evaluate((e) => e.outerHTML.slice(0, 90))).toBeGreaterThanOrEqual(43.5); }
   const map = (await page.locator(".saved-trip .card-map").boundingBox())!; await page.mouse.click(map.x + 40, map.y + 40); await expect(page.locator(".facts")).toBeVisible();
 });
+
+test("I hiked this on another trip starts with its own dates, and says when it's added", async ({ page }) => {
+  await saveOne(page);
+  await page.goto("/#/results").catch(() => {}); await page.evaluate(async () => {  // a second saved trip: a copy under another id
+    const db = await new Promise<IDBDatabase>((r) => { const q = indexedDB.open("backcountry"); q.onsuccess = () => r(q.result); });
+    await new Promise<void>((r) => { const tx = db.transaction("trips", "readwrite"), st = tx.objectStore("trips"), g = st.getAll(); g.onsuccess = () => { const c = structuredClone(g.result[0]); c.id = "copy-1"; c.run.run_id = "copy"; st.put(c); }; tx.oncomplete = () => r(); });
+  });
+  await page.goto("/#/saved"); await page.reload(); await expect(page.locator(".saved-trip")).toHaveCount(2);
+  const buttons = page.locator('[data-hiked]:not([data-hiked=""])');
+  await buttons.nth(0).click(); await page.fill('#hiked-form [name="started"]', "2026-10-09"); await page.fill('#hiked-form [name="finished"]', "2026-10-12");
+  await page.evaluate(() => (window as unknown as { backcountry: { store: { get(): { saved: object[] }; set(p: object): void } } }).backcountry.store.set({ saved: [...(window as unknown as { backcountry: { store: { get(): { saved: object[] } } } }).backcountry.store.get().saved] }));
+  await expect(page.locator('#hiked-form [name="finished"]')).toHaveValue("2026-10-12"); await page.fill('#hiked-form [name="started"]', "2026-10-08"); await expect(page.locator('#hiked-form [name="finished"]')).toHaveValue("2026-10-12");  // set by hand
+  await buttons.nth(1).click(); await expect(page.locator('#hiked-form [name="started"]')).not.toHaveValue("2026-10-08"); await expect(page.locator('#hiked-form [name="finished"]')).not.toHaveValue("2026-10-12");
+  await page.click('#hiked-form [data-hiked=""]'); await page.click('[data-filter="to-hike"]'); await buttons.nth(0).click(); await page.click("#hiked-save");
+  await expect(page.locator(".saved-trip")).toHaveCount(1); await expect(page.locator("#status")).toContainText(/Added: hiked /);
+});
