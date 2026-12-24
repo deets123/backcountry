@@ -275,13 +275,21 @@ class RidbClient:
         else:
             run()
 
+    def _mapping(self, area_id: str) -> bool:
+        with self._lock:
+            return area_id in self._busy
+
     def rec_of(self, loaded, extra_names=(), kick: bool = True) -> dict:
         """What notices.assemble needs, from the cache only: {"configured","data","pending","error","tried_at"}."""
         area_id = self._check(loaded.region.id)
         if not self.configured:
             return {"configured": False, "data": None, "pending": False, "error": None, "tried_at": None}
-        if kick:
+        # Whether a mapping is under way is asked before the cache is read: one that ends in between then costs one more
+        # ask, where the other order would pass the old listing off as final. While one runs, none is started.
+        remapping = self._mapping(area_id)
+        if kick and not remapping:
             self.attach(loaded, extra_names)  # kicks a background refresh when due; never waits for it
+            remapping = self._mapping(area_id)
         doc = self._read(area_id)
         failed = self._failed.get(area_id)
         error = failed[1] if failed else None
@@ -291,6 +299,4 @@ class RidbClient:
         if doc is None:
             return {"configured": True, "data": None, "pending": error is None, "error": error, "tried_at": tried_at}
         data = dict(doc["data"], fetched_at=doc["fetched_at"], stale=error is not None, error=error)
-        with self._lock:
-            remapping = area_id in self._busy  # a refresh or a name-enriched re-map is under way: keep the phone asking
         return {"configured": True, "data": data, "pending": remapping, "error": None, "tried_at": None}

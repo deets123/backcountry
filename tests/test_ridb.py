@@ -199,6 +199,49 @@ def test_a_rate_limit_pause_reports_unreachable_not_pending(tmp_path):
     assert rec["pending"] is False and "429" in rec["error"]
 
 
+ZION = ("Zion National Park",)
+
+
+def test_a_remap_that_ends_while_the_cache_is_read_is_asked_for_again(tmp_path):
+    """The old listing was read, then the re-map finished: said to be final, the phone would never see the new one."""
+    c = _client(tmp_path, FakeFetch(_pages()))
+    box = _loaded("zion-box", "Zion box")
+    c.attach(box)
+    c._busy.add("zion-box")  # a re-map with the park's name is under way
+    read = c._read
+
+    def ends_after(area_id):
+        doc = read(area_id)
+        c._read = read
+        c._write(area_id, c.facilities_for(box, ZION))
+        c._busy.discard(area_id)
+        return doc
+    c._read = ends_after
+    rec = c.rec_of(box, ZION, kick=False)
+    assert "4675310" not in _ids(rec["data"]) and rec["pending"] is True
+    rec = c.rec_of(box, ZION)
+    assert "4675310" in _ids(rec["data"]) and rec["pending"] is False
+
+
+def test_a_name_learned_as_the_first_mapping_ends_is_still_searched(tmp_path):
+    """The first mapping was still running, so nothing was started for the new name; then it ended."""
+    c = _client(tmp_path, FakeFetch(_pages()))
+    box = _loaded("zion-box", "Zion box")
+    c.attach(box)
+    c._busy.add("zion-box")  # the first mapping has written its listing and is about to end
+    attach = c.attach
+
+    def ends_after(*args):
+        attach(*args)
+        c._busy.discard("zion-box")
+    c.attach = ends_after
+    assert c.rec_of(box, ZION)["pending"] is True
+    c.attach = attach
+    c._busy.discard("zion-box")
+    rec = c.rec_of(box, ZION)
+    assert "4675310" in _ids(rec["data"]) and rec["pending"] is False
+
+
 def test_a_remap_in_progress_keeps_the_area_pending(tmp_path):
     """Codex on #13: while a name-enriched re-map runs, rec_of must say pending, or the phone stops polling."""
     import threading
@@ -207,7 +250,8 @@ def test_a_remap_in_progress_keeps_the_area_pending(tmp_path):
     box = _loaded("zion-box", "Zion box")
     c.attach(box)
     for _ in range(100):
-        if c.rec_of(box, kick=False)["data"] is not None:
+        rec = c.rec_of(box, kick=False)
+        if rec["data"] is not None and not rec["pending"]:  # written, and its thread is done
             break
         time.sleep(0.02)
     gate = threading.Event()
