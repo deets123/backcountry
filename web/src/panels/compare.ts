@@ -1,26 +1,17 @@
 import { candidateColor } from "../basemaps";
-import { miles, signedFeet } from "../format";
+import { tripId } from "../offline/save";
 import type { State, Store } from "../store";
-import { tripName } from "../tripname";
+import { startName, tripName } from "../tripname";
 import type { Candidate, Run, Trailhead } from "../types";
-import { esc, levelName, notesHtml } from "./common";
+import { esc, notesHtml } from "./common";
+import { type CardState, feedCard, ofCandidate, patchFeedCard } from "./feedcard";
 import { chipsHtml } from "./notices";
+import { setPart } from "./parts";
 
 export function segmentNames(c: Candidate): string[] {
   const out: string[] = [];
   for (const s of c.segments) if (out[out.length - 1] !== s.label) out.push(s.label);
   return out;
-}
-
-export function cardHtml(run: Run, c: Candidate, selected: boolean): string {
-  const nights = c.plan ? `, ${c.plan.nights} night${c.plan.nights === 1 ? "" : "s"}` : "";
-  const level = "level" in c ? `<div>${c.level ? levelName(c.level) : "Difficulty unknown"}</div>` : "";
-  return `<div class="card${selected ? " selected" : ""}" data-index="${c.index}" role="button" tabindex="0" aria-pressed="${selected}">
-  <div><span class="swatch" style="background:${candidateColor(c.index)}"></span><b>${esc(tripName(run, c))}</b>${chipsHtml(c.notices)}</div>
-  <div>${miles(c.length_m)}${nights}</div><div>${signedFeet(c.gain_ft, c.loss_ft)}</div>${level}
-  ${c.plan && !c.plan.ok ? `<div class="note error">Misses a setting</div>` : ""}
-  <div class="note">On roads ${miles(c.road_m)}${c.repeated_m ? `, walked twice ${miles(c.repeated_m)}` : ""}</div>
-</div>`;
 }
 
 /** What changed since the last search, from the server's report: its lines about trips, with trips by name. */
@@ -41,33 +32,49 @@ export function startLabel(trailhead: string, trailheads: Trailhead[]): string {
   return th || /^\d+$/.test(trailhead) ? "an unnamed start point" : trailhead;  // never a node id
 }
 
-export function renderCompare(s: State): string {
-  const run = s.run;
-  if (!run) return `<h1>Results</h1><p class="note">Nothing generated yet.</p><button class="link" id="replan">Back to the plan</button>`;
-  const r = run.request;
-  const total = Array.isArray(r.total) ? `${r.total[0]}–${r.total[1]}` : r.total;
-  const start = startLabel(r.trailhead, s.trailheads);
-  const lines = [...run.search.notes, ...run.search.must_visit_notes];
-  if (run.search.widened) lines.push("Nothing fit the requested range, so the search looked 25% wider.");
-  return `
-<h1>${esc(start)}, ${esc(total)} mi</h1>
-<p class="note">Found in ${run.search.seconds.toFixed(1)} s. Tap a trip here or its line on the map.</p>
-${notesHtml(lines)}
-${run.candidates.length ? `<div class="cards">${run.candidates.map((c) => cardHtml(run, c, c.index === s.selected)).join("")}</div>` : `<p class="note">No trips found. Change the settings and try again.</p>`}
-${run.partial ? `<p class="status">Still looking for better trips…</p>` : ""}
-${run.candidates.length ? `<button class="primary" id="open-trip"${run.partial ? " disabled" : ""}>Open this trip</button>` : ""}
-${changesHtml(run)}
-
-<button class="link" id="replan">Change the settings</button>`;
+function start(s: State, run: Run): string {
+  const id = run.request.trailhead, c = run.candidates[0];
+  if (s.trailheads.some((t) => t.id === id && t.name) || id.includes(",")) return startLabel(id, s.trailheads);
+  return (c && startName(c)) ?? startLabel(id, s.trailheads);  // its area may not be the open one
 }
 
-export interface CompareActions { select(i: number): void; openTrip(i: number): void; replan(): void }
+function cardState(s: State, run: Run, c: Candidate): CardState {
+  const id = tripId(run, c.index), now = s.saving?.id === id ? s.saving : null;
+  return { canOpen: !run.partial, mark: candidateColor(c.index), chips: chipsHtml(c.notices),
+    save: run.partial ? undefined : now ? { state: "saving", pct: now.total ? Math.round((100 * now.done) / now.total) : 0 } : { state: s.saved.some((t) => t.id === id) ? "saved" : "no" } };
+}
 
-export function bindCompare(root: HTMLElement, store: Store, actions: CompareActions): void {
-  root.querySelectorAll<HTMLElement>(".cards .card").forEach((el) => {
-    el.addEventListener("click", () => actions.select(Number(el.dataset.index)));
-    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); actions.select(Number(el.dataset.index)); } });
+const say = (s: State) => (s.status || s.error ? `<div class="x-message${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>` : "");
+
+/** The planner's results: the same cards as Explore. On a wide screen the map beside them shows every route. */
+export function renderCompare(s: State): string {
+  const run = s.run;
+  if (!run) return `<h1>Your trips</h1><p class="note">No search yet.</p><button class="link" id="replan">Back to the planner</button>`;
+  const r = run.request, total = Array.isArray(r.total) ? `${r.total[0]}–${r.total[1]}` : r.total, lines = [...run.search.notes, ...run.search.must_visit_notes];
+  if (run.search.widened) lines.push("Nothing fit the requested range, so the search looked 25% wider.");
+  return `<div id="results" data-run="${esc(run.run_id)}"><h1>From ${esc(start(s, run))}</h1>
+<p class="note">${esc(total)} mi, found in ${run.search.seconds.toFixed(1)} s. Best first.</p>
+${notesHtml(lines)}${run.partial ? `<p class="status">Still looking for better trips. You can open one when the search ends.</p>` : ""}
+${run.candidates.length ? `<div class="x-cards">${run.candidates.map((c) => feedCard(ofCandidate(run, c), cardState(s, run, c))).join("")}</div>` : `<p class="note">No trips found. Change the settings and try again.</p>`}
+${changesHtml(run)}
+<button class="primary quiet" id="replan">Change the settings</button>${run.candidates.length ? `<p class="note">Trails © OpenStreetMap contributors. Aerial imagery: USGS The National Map.</p>` : ""}<div class="x-say" role="status">${say(s)}</div></div>`;
+}
+
+/** Save and its messages, in place; false for another search's results. */
+export function patchCompare(root: ParentNode, s: State): boolean {
+  const box = root.querySelector<HTMLElement>("#results"), run = s.run;
+  if (!box || !run || box.dataset.run !== run.run_id || run.partial) return false;
+  for (const c of run.candidates) { const el = box.querySelector<HTMLElement>(`[data-card="${c.index}"]`); if (el) patchFeedCard(el, ofCandidate(run, c), cardState(s, run, c)); }
+  setPart(box.querySelector(".x-say")!, say(s));
+  return true;
+}
+
+export interface CompareActions { openTrip(i: number): void; saveFound(i: number): void; replan(): void }
+
+export function bindCompare(root: HTMLElement, _store: Store, actions: CompareActions): void {
+  root.querySelector(".x-cards")?.addEventListener("click", (e) => {
+    const at = (q: string) => (e.target as Element).closest<HTMLElement>(q), save = at("[data-save-trip]"), open = at("[data-trip]");
+    if (save) actions.saveFound(Number(save.dataset.saveTrip)); else if (open) actions.openTrip(Number(open.dataset.trip));
   });
-  root.querySelector("#open-trip")?.addEventListener("click", () => actions.openTrip(store.get().selected));
   root.querySelector("#replan")?.addEventListener("click", () => actions.replan());
 }

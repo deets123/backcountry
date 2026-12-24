@@ -18,11 +18,11 @@ import { coverageNote } from "./offline/tiles";
 import { bindBefore, renderBefore } from "./panels/before";
 import { foundText, historyFor } from "./chatlog";
 import { bindChat, patchChat, renderChatPage } from "./panels/chat";
-import { bindCompare, renderCompare, startLabel } from "./panels/compare";
+import { bindCompare, patchCompare, renderCompare, startLabel } from "./panels/compare";
 import { bindExplore, patchExplore, renderExplore } from "./panels/explore";
 import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
-import { bindPlan, patchFinishes, renderPlan, tapMessage } from "./panels/plan";
+import { bindPlan, patchFinishes, plainRefusal, renderPlan, tapMessage } from "./panels/plan";
 import { bindSaved, renderSaved } from "./panels/saved";
 import { bindFriends, bindFriendTrip, friendRoutes, friendTitle, openFriendTripPatch, renderFriends, renderFriendTrip, routeKey, tripOnMap } from "./panels/friends";
 import { knownAreas, openSearchResult, type Target } from "./panels/search";
@@ -36,7 +36,7 @@ import { bindHike, isOld, patchHike, renderHike, type HikeEnd } from "./panels/h
 import { fromRun, toRequest, type FormState } from "./request";
 import { campsOf, moveCamp } from "./resplit";
 import { RouteLine } from "./routeline";
-import { areaName, currentCandidate, dayBox, onPlanner, onTrip, openTripId, planRegion, runBox, trailNamesOf } from "./selectors";
+import { areaName, currentCandidate, dayBox, onPlanner, onTrip, openTripId, planRegion, resultsBox, runBox, trailNamesOf } from "./selectors";
 import { nextSheet } from "./sheet";
 import { createStore, loadPersisted, persist, type Asked, type Basemap, type State, type Store, type View } from "./store";
 import type { Box } from "./offline/tiles";
@@ -547,14 +547,13 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         if (abort !== mine && planning) return;  // another search took its place, and the page is that one's
         const msg = abort !== mine ? "That search was stopped for the one in your chat." : (e as Error).name === "AbortError"
           ? "The search took longer than 2 minutes and was stopped. Try a narrower range or fewer must-visits."
-          : e instanceof ApiError ? e.message : `Unexpected error: ${(e as Error).message}`;
+          : e instanceof ApiError ? plainRefusal(e.message) : `Unexpected error: ${(e as Error).message}`;
         const { view, run } = store.get();
         if (!onPlanner(view)) store.set({ planNote: { text: msg, results: false } });
         // the run from before this plan stays, and so does the page they went to
         store.set(onTrip(view) || view === "explore" ? { busy: false } : onPlanner(view) ? afterFailedPlan(run, s.run, msg) : { ...afterFailedPlan(run, s.run, msg), view });
       } finally { clearTimeout(timer); if (abort === mine) planning = false; if (live === mine) live = null; }
     },
-    select(i: number) { store.set({ selected: i }); },
     openTrip(i: number, from?: Run) {
       const s = store.get(), run = from ?? s.run;
       const rec = run ? s.saved.find((t) => t.id === tripId(run, i)) : undefined;
@@ -696,6 +695,14 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
           ? { saving: null, status: before ? "Save cancelled; the copy you had is unchanged." : "Save cancelled; nothing was kept." }
           : { saving: null, error: `Couldn't save this trip: ${(e as Error).message}` });
       } finally { saveAbort = null; }
+    },
+    /** Save on one of the planner's results; tapped again, it's deleted, after asking. */
+    async saveFound(i: number) {
+      const s = store.get(), id = s.run && tripId(s.run, i);
+      if (!s.run || !id) return;
+      if (s.saved.some((t) => t.id === id)) return actions.deleteSaved(id);
+      if (s.saving) return store.set({ status: "One trip is being saved already.", error: null });
+      await actions.saveRun(s.run, i);
     },
     cancelSave() { saveAbort?.abort(); },
     async showSaved() { await refreshSaved(); if (store.get().savedFilter === "friends") void refreshFriends(); void refreshMyTrips(); store.set({ view: "saved", status: "", error: null }); },
@@ -965,7 +972,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     explore: (root) => bindExplore(root, { ...actions, openFeedTrip: (id) => void actions.openFeedTrip(id), saveFeedTrip: (id) => void actions.saveFeedTrip(id), showSaved: () => void actions.showSaved() }),
     search: (root) => bindSearchPage(root, store.get, actions),
     plan: (root) => bindPlan(root, store, actions),
-    compare: (root) => bindCompare(root, store, actions),
+    compare: (root) => bindCompare(root, store, { ...actions, saveFound: (i) => void actions.saveFound(i), replan: () => void actions.replan() }),
     trip: (root) => bindTrip(root, store, actions),
     chat: (root) => bindChat(root, store.get, actions),
     hike: (root) => bindHike(root, actions),
@@ -1097,7 +1104,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       map?.setTrip(c, evidenceHtml);
     } else {
       map?.setTrip(null); map?.setJunctions(null, false);
-      map?.setCandidates(s.run.candidates, s.selected, (i) => actions.select(i));
+      map?.setCandidates(s.run.candidates, 0, (i) => { if (!store.get().run?.partial) actions.openTrip(i); });
     }
   }
   store.subscribe((s, prev) => {
@@ -1110,7 +1117,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // don't touch other views, so buttons and form fields aren't replaced under the user's finger.
     // Explore and Search are updated in place while they stay open: trips and areas arrive at any moment
     const inPlace = s.view === prev.view && !changed.includes("offline") && !changed.includes("updateReady") && (changed.length > 0 || formChanged)
-      && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : false);
+      && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : s.view === "compare" ? patchCompare(panel, s) : false);
     if (s.sheet !== prev.sheet) handle.parentElement!.className = `sheet sheet-${s.sheet}`;  // never a redraw: a drag mid-typing keeps the text
     if (inPlace) { /* done */ }
     else if (live && (s.view === "hike" ? patchHike(panel, s) : s.view === "chat" ? patchChatPage(s, prev) : s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
@@ -1124,6 +1131,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);
     if (s.day !== prev.day && s.view !== "hike") map?.setDay(s.day);
     const wasOpen = openTripId(prev), isOpen = openTripId(s);
+    if (wide() && s.view === "compare" && s.run && (prev.view !== "compare" || s.run !== prev.run)) { const box = resultsBox(s.run); if (box) { map?.setInset(0); map?.fitBounds(box); } }
     if ((isOpen && isOpen !== wasOpen) || (s.friendTrip && s.friendTrip !== prev.friendTrip)) fitTrip();
     if (s.view === "hike" && prev.view !== "hike") enterHike();
     else if (s.view !== "hike" && prev.view === "hike") { leaveHike(); if (isOpen) fitTrip(); }  // the whole trip again

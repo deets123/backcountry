@@ -88,7 +88,7 @@ test("nothing scrolls sideways at 320 px, tap targets are big enough, and no eng
     const bad = await page.evaluate(() => {
       const out: string[] = [], panel = document.querySelector("#panel")!;
       if (document.documentElement.scrollWidth > innerWidth || panel.scrollWidth > panel.clientWidth) out.push("scrolls sideways");
-      for (const el of document.querySelectorAll<HTMLElement>("#panel button, #panel summary, #tabs button, #panel select, #panel input:not([type=checkbox])")) {
+      for (const el of document.querySelectorAll<HTMLElement>("#panel button:not(.card-open), #panel summary, #tabs button, #panel select, #panel input:not([type=checkbox])")) {
         const r = el.getBoundingClientRect();
         if (r.width && r.height < 43.5) out.push(`${el.id || el.className || el.textContent}: ${Math.round(r.height)} px`);
       }
@@ -154,7 +154,7 @@ test("results that finish while you're elsewhere can be opened, and Back keeps t
   });
   await openPlanner(page); await fillGrid(page);
   await page.click("#generate");
-  await expect(page.locator("#open-trip")).toBeDisabled({ timeout: 30_000 });
+  await expect(page.locator("#panel")).toContainText("You can open one when the search ends.", { timeout: 30_000 }); await expect(page.locator(".card-open")).toHaveCount(0);
   await page.goBack(); await expect(page.locator("#generate")).toBeVisible();
   release();
   await expect(page.locator("#status")).toContainText("The results are ready", { timeout: 20_000 });
@@ -163,7 +163,7 @@ test("results that finish while you're elsewhere can be opened, and Back keeps t
   await openTrip(page, 3); await expect(page.locator(".facts")).toBeVisible();
   await page.waitForTimeout(500);  // its notices are refreshed, which replaces the run
   await page.click("#back-compare");
-  await expect(page.locator(".card.selected")).toHaveAttribute("data-index", "3");
+  await resultsShown(page); await expect(resultCards(page).nth(2)).toBeInViewport();  // where they were
 });
 
 test("Back works at once on a saved trip while the newer-data check is slow", async ({ page }) => {

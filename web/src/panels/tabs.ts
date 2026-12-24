@@ -11,7 +11,7 @@ const ICONS: Record<Tab, [string, string]> = {
 
 export function layoutOf(view: View): "map" | "page" | "hike" {
   if (view === "hike") return "hike";
-  return view === "explore" || view === "search" || view === "saved" || view === "friends" || view === "before" || view === "chat" ? "page" : "map";
+  return view === "explore" || view === "compare" || view === "search" || view === "saved" || view === "friends" || view === "before" || view === "chat" ? "page" : "map";
 }
 
 export function tabOf(s: State): Tab {

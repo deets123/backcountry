@@ -9,8 +9,8 @@ import type { Candidate, FeedTrip, Level, Run } from "../types";
 import { esc, levelName } from "./common";
 
 export interface CardDay { index: number; line: [number, number][]; /** [meters from the start, feet or unknown] */ profile: [number, number | null][] }
-export interface CardTrip { id: string; name: string; lengthM: number; gainFt: number | null; nights: number; level: Level | null; start: string | null; days: CardDay[]; notes: string[] }
-export interface CardState { canOpen: boolean; /** Left out: no Save on this card. */ save?: { state: "no" | "saving" | "saved"; pct?: number }; /** Trusted HTML: notice chips. */ chips?: string }
+export interface CardTrip { id: string; name: string; lengthM: number; gainFt: number | null; nights: number; level: Level | null; start: string | null; days: CardDay[]; /** What it misses. */ notes: string[]; /** Worth knowing, but nothing missed. */ asides?: string[] }
+export interface CardState { canOpen: boolean; /** Left out: no Save on this card. */ save?: { state: "no" | "saving" | "saved"; pct?: number }; /** Trusted HTML: notice chips. */ chips?: string; /** The color of its line on the map beside the list. */ mark?: string }
 
 export function ofFeed(t: FeedTrip, f: Filters): CardTrip {
   return { id: t.trip_id, name: tidyName(t.name), lengthM: t.length_m, gainFt: t.gain_ft, nights: t.nights, level: t.level, start: t.start.name && t.start.name.split(" | ")[0]!.replaceAll(" @ ", " at "),
@@ -29,7 +29,8 @@ export function ofCandidate(run: Run, c: Candidate): CardTrip {
   const thin = (co: [number, number][]) => { const every = Math.max(1, Math.floor(co.length / LINE_POINTS)); return co.filter((_, i) => i % every === 0 || i === co.length - 1); };
   return { id: String(c.index), name: tripName(run, c), lengthM: c.length_m, gainFt: c.gain_ft, nights: c.plan?.camps.length ?? 0, level: c.level ?? null, start: startName(c),
     days: spans.map((s, i) => ({ index: s.index, line: thin((c.pieces[i]?.points ?? c.geometry.coordinates).map(([lon, lat]) => [lon, lat] as [number, number])), profile: profile(s.start_m, s.end_m) })),
-    notes: [...(c.plan?.violations ?? []), ...(c.road_m >= 0.05 * M_PER_MI ? [`${mi(c.road_m)} mi on roads`] : []), ...(c.repeated_m >= 0.05 * M_PER_MI ? [`${mi(c.repeated_m)} mi walked twice`] : [])] };
+    notes: c.plan?.violations ?? [],
+    asides: [...(c.road_m >= 0.05 * M_PER_MI ? [`${mi(c.road_m)} mi on roads`] : []), ...(c.repeated_m >= 0.05 * M_PER_MI ? [`${mi(c.repeated_m)} mi walked twice`] : [])] };
 }
 
 // The picture is 3 to 2. A tile shows at no more than 200 px on a 350 px card, so it stays sharp on a phone.
@@ -103,8 +104,8 @@ const savePct = (s: NonNullable<CardState["save"]>) => (s.state === "saving" ? `
 
 export function feedCard(t: CardTrip, o: CardState): string {
   const s = o.save, name = o.canOpen ? `<button type="button" class="card-open" data-trip="${esc(t.id)}">${esc(t.name)}</button>` : `<span class="card-name">${esc(t.name)}</span>`;
-  return `<article class="feed-card" data-card="${esc(t.id)}">${feedMap(t)}${feedProfile(t)}<h2>${name}</h2>${o.chips ?? ""}<p class="feed-facts">${facts(t)}</p>
-<p class="note">${t.start ? `Starts at ${esc(t.start)}` : "Start not named in the map data"}</p><ul class="feed-notes">${notes(t)}</ul>${
+  return `<article class="feed-card" data-card="${esc(t.id)}">${feedMap(t)}${feedProfile(t)}<h2>${o.mark ? `<span class="swatch" style="background:${esc(o.mark)}"></span>` : ""}${name}</h2>${o.chips ?? ""}<p class="feed-facts">${facts(t)}</p>
+<p class="note">${t.start ? `Starts at ${esc(t.start)}` : "Start not named in the map data"}</p>${t.asides?.length ? `<p class="note">${esc(t.asides.join(", "))}</p>` : ""}<ul class="feed-notes">${notes(t)}</ul>${
     s ? `<button type="button" class="card-save${s.state === "saved" ? " on" : ""}" data-save-trip="${esc(t.id)}" aria-label="${esc(saveLabel(t, s))}"${s.state === "saving" ? " disabled" : ""}>${MARK}<span>${savePct(s)}</span></button>` : ""}</article>`;
 }
 

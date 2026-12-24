@@ -88,7 +88,7 @@ test("changing the search and leaving it leaves the list alone; a trail picked b
 
 test("one way leads to the planner with what was picked", async ({ page }) => {
   await page.goto("/"); await chip(page, "kind", "day_hike").click(); await chip(page, "miles", "under").click(); await chip(page, "type", "one_way").click(); await expect(panel(page)).toContainText("One-way trips need a finish"); await page.click("#show-trips");
-  await expect(page).toHaveURL(/#\/plan$/); await expect(page.locator('select[name="type"]')).toHaveValue("one_way"); await expect(page.locator('input[name="total"]')).toHaveValue("1-5"); await expect(page.locator('input[name="dayHike"]')).toBeChecked(); await expect(starts(page)).not.toHaveCount(0);
+  await expect(page).toHaveURL(/#\/plan$/); await expect(page.locator('select[name="type"]')).toHaveValue("one_way"); await expect(page.locator('input[name="total"]')).toHaveValue("1-5"); await expect(page.locator('[data-kind="day"]')).toHaveAttribute("aria-pressed", "true"); await expect(starts(page)).not.toHaveCount(0);
 });
 
 for (const [w, size] of [[320, 16], [390, 24]] as const) test(`Search and Explore at ${w} px${size > 16 ? " with large text" : ""}: nothing sideways, and targets big enough`, async ({ page }) => {

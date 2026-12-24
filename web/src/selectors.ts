@@ -57,6 +57,12 @@ export function runBox(run: Run, n: number): Region["bbox"] | null {
   return b ? { west: b[0], south: b[1], east: b[2], north: b[3] } : null;
 }
 
+/** Around every one of a search's trips, with a tenth of a mile to spare. */
+export function resultsBox(run: Run): Box | null {
+  const all = run.candidates.map((c) => tripBox(c, M_PER_MI / 10)).filter((b): b is Box => b !== null);
+  return all.length ? [Math.min(...all.map((b) => b[0])), Math.min(...all.map((b) => b[1])), Math.max(...all.map((b) => b[2])), Math.max(...all.map((b) => b[3]))] : null;
+}
+
 /** What the map shows for the picked day (null: the whole trip), with a tenth of a mile around it. */
 export function dayBox(c: Candidate, day: number | null): Box | null {
   const margin = M_PER_MI / 10;

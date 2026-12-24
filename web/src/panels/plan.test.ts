@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { FormState } from "../request";
 import { createStore, INITIAL } from "../store";
 import type { Trailhead } from "../types";
-import { bindPlan, renderPlan, tapMessage } from "./plan";
+import { bindPlan, plainRefusal, renderPlan, tapMessage } from "./plan";
 
 const NO_SEARCH = { showSearch() {}, async planHere() {}, retryOpen() {} };
 const th = (over: Partial<Trailhead>): Trailhead => ({ id: "x", name: "X", node: 1, source: "yaml", verified: false, in_graph: true,
@@ -48,7 +48,7 @@ describe("bindPlan", () => {
 });
 
 describe("tapMessage", () => {
-  it("tells the user which trail the tapped start is on so they can type its name", () => {
+  it("says which trail the tapped start is on", () => {
     expect(tapMessage("Bear Rocks Trail")).toContain("Bear Rocks Trail");
     expect(tapMessage(null)).toContain("unnamed");
   });
@@ -109,6 +109,30 @@ describe("the day strip", () => {
     sel.value = "hard";
     sel.dispatchEvent(new Event("change"));
     expect(edits.at(-1)!.tripLevel).toBe("hard");
+  });
+});
+
+describe("the planner's own fields", () => {
+  const open = (over: Partial<FormState> = {}, state: object = {}) => {
+    const store = createStore({ ...INITIAL, region: "dolly_sods", form: { ...INITIAL.form, ...over }, trailNames: [{ name: "Red Creek Trail", road: false }, { name: "Forest Road 19", road: true }], trailheads: [th({ id: "bear_rocks", name: "Bear Rocks Trailhead" }), th({ id: "402290253", name: null, source: "data" }), th({ id: "gone", name: "Bear Gone", in_graph: false })], ...state });
+    const root = document.createElement("div"); document.body.replaceChildren(root); const draw = () => { root.innerHTML = renderPlan(store.get()); bindPlan(root, store, { generate() {}, ...NO_SEARCH, backToCompare() {}, editForm: (f, redraw) => { store.set({ form: f }); if (redraw) draw(); } }); }; draw();
+    return { root, form: () => store.get().form, q: <T extends HTMLElement>(s: string) => root.querySelector<T>(s)! };
+  };
+  const type = (i: HTMLInputElement, v: string, event = "change") => { i.value = v; i.dispatchEvent(new Event(event, { bubbles: true })); };
+  it("has everything the form had", () => {
+    const { root } = open({ type: "loop" }); for (const n of ["trailhead", "nights", "total", "daily", "maxGainDay", "type", "direction", "perDay", "tripLevel", "noRoads", "avoidPermit", "campsAtSites"]) expect(root.querySelector(`[name="${n}"]`), n).not.toBeNull();
+    for (const s of ['[data-picker="mustVisit"]', '[data-picker="avoid"]', "[data-camp]", "#generate", '[data-kind="day"]']) expect(root.querySelector(s), s).not.toBeNull(); expect(root.querySelector("textarea")).toBeNull();
+  });
+  it("day hike or backpacking redraws the questions, and keeps the nights for coming back", () => { const p = open({ nights: "3" }); p.q('[data-kind="day"]').click(); expect(p.form().dayHike).toBe(true); expect(p.root.querySelector('[name="nights"], [data-camp], [name="campsAtSites"]')).toBeNull(); p.q('[data-kind="backpacking"]').click(); expect(p.q<HTMLInputElement>('[name="nights"]').value).toBe("3"); });
+  it("has a box for each night's camp, a blank one meaning the app chooses", () => {
+    const p = open({ nights: "3" }); expect(p.root.querySelectorAll("[data-camp]")).toHaveLength(3); type(p.root.querySelectorAll<HTMLInputElement>("[data-camp]")[1]!, " 14 "); expect(p.form().camps).toEqual(["", "14", ""]);
+    type(p.q('[name="nights"]'), "2"); expect([...p.root.querySelectorAll<HTMLInputElement>("[data-camp]")].map((i) => i.value)).toEqual(["", "14"]);
+  });
+  it("camps from an older trip still show, more of them than nights too, and as places on the map", () => { const p = open({ nights: "2", camps: ["6.5", "39.04,-79.38", "12"] }); expect([...p.root.querySelectorAll<HTMLInputElement>("[data-camp]")].map((i) => i.value)).toEqual(["6.5", "39.04,-79.38", "12"]); });
+  it("trails are picked by name; a named trailhead can be included too, but not one off the network", () => {
+    const p = open(), must = p.q<HTMLInputElement>("#pick-mustVisit"); type(must, "red", "input"); p.q("[data-pick]").click(); type(must, "bear", "input"); expect([...p.root.querySelectorAll<HTMLElement>("[data-pick]")].map((b) => b.textContent)).toEqual(["Bear Rocks Trailhead"]); p.q("[data-pick]").click();
+    expect(p.form().mustVisit).toEqual(["Red Creek Trail", "bear_rocks"]); expect([...p.root.querySelectorAll('[data-picker="mustVisit"] .tag')].map((t) => t.textContent)).toEqual(["Red Creek Trail×", "Bear Rocks Trailhead×"]);  // the id is never shown
+    type(p.q("#pick-avoid"), "road", "input"); p.q("[data-pick]").click(); expect(p.form().avoid).toEqual(["Forest Road 19"]);
   });
 });
 
@@ -196,7 +220,7 @@ describe("trip shapes and destinations", () => {
   it("the day hike switch hides nights and miles per day", () => {
     const root = document.createElement("div");
     root.innerHTML = renderPlan({ ...INITIAL, form: { ...INITIAL.form, dayHike: true } });
-    expect(root.querySelector('input[name="dayHike"]')!.hasAttribute("checked")).toBe(true);
+    expect(root.querySelector('[data-kind="day"]')!.getAttribute("aria-pressed")).toBe("true");
     expect(root.querySelector('input[name="nights"]')).toBeNull();
     expect(root.querySelector('input[name="daily"]')).toBeNull();
   });
@@ -280,4 +304,9 @@ describe("signed-in note", () => {
   it("escapes the name", () => {
     expect(renderPlan({ ...INITIAL, me: { beta: true, login: "a@x.com", name: "<b>x" } })).toContain("Signed in as &lt;b&gt;x");
   });
+});
+
+it("a start too far from a junction is refused in plain words, and other refusals stay as they are", () => {
+  expect(plainRefusal("36.14931,-80.98891 is 1,610 ft from the nearest graph node (osm:node/1004); the limit is 656 ft")).toBe("That start is 1,610 ft from the nearest trail junction. Tap within 650 ft of one.");
+  expect(plainRefusal("total must look like 18-26")).toBe("total must look like 18-26");
 });

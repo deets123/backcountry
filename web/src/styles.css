@@ -82,9 +82,7 @@ ul.notices li:last-child { border-bottom: 0; }
 #park-notices summary { font-size: 14px; color: var(--soft); min-height: 44px; padding: 10px 0; }
 
 /* Cards: results, saved trips, friends */
-.cards { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; } .cards .card { flex: 0 0 250px; cursor: pointer; }
 .card { border: 1.5px solid var(--line); border-radius: 18px; padding: 14px; }
-.card.selected { border-color: var(--green); background: var(--lichen); }
 .swatch { display: inline-block; width: 13px; height: 13px; border-radius: 4px; margin-right: 7px; vertical-align: -1px; }
 .saved-list .card, .panel > .card { margin: 0 0 12px; } .saved-list h2 { margin: 0 0 4px; }
 
@@ -219,3 +217,9 @@ svg.feed-profile { display: block; width: 100%; height: 44px; margin-top: 8px; }
 #search .result[aria-current="true"] { border-color: var(--green); background: var(--lichen); } #search-page .link { min-height: 44px; }
 .picker { margin: 12px 0 16px; } .tags { display: flex; flex-wrap: wrap; gap: 8px; } .tags:not(:empty) { margin: 6px 0 8px; } .tag { min-height: 44px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--lichen); font-size: 15px; font-weight: 600; text-align: left; } .tag span { margin-left: 8px; font-size: 18px; }
 .offers { display: grid; gap: 6px; } .offers:not(:empty) { margin-top: 8px; } .offer { min-height: 46px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--paper); text-align: left; }
+/* The planner (panels/plan.ts) and its results */
+#planner section.s-set > h2 { margin-bottom: 4px; } #planner .area-row { margin-bottom: 4px; } #planner .area-row > * { flex: 0 1 auto; margin-right: 14px; } #planner .kinds { margin-top: 8px; } #planner .where { margin: 0; }
+.s-label { margin: 14px 0 0; font-size: 14px; color: var(--soft); } .pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0 10px; }
+#planner .page-bar button.primary { width: 100%; } #planner .page-bar .status { margin: 0 0 4px; } #planner .page-bar .status:empty { display: none; }
+#results .feed-card .swatch { display: none; } #results .x-cards { margin-top: 14px; }
+@media (min-width: 900px) { #results .feed-card .swatch { display: inline-block; } }

@@ -22,10 +22,8 @@ test("plan, compare, open a trip, download its GPX", async ({ page }) => {
   await page.click("#generate");
   await resultsShown(page);
   await expect(page.locator(".status.error")).toHaveCount(0);  // the compare view replaced the plan panel; no error anywhere
-  await resultCards(page).nth(1).click();
-  const name = await page.locator(".card.selected b").first().innerText();
-  await expect(page.locator(".card.selected")).toHaveAttribute("data-index", "2");
-  await openTrip(page);
+  const name = await resultCards(page).nth(1).locator(".card-open").innerText();
+  await openTrip(page, 2);
   await expect(page.locator("h1")).toHaveText(name);
   expect(await openTripId(page)).toMatch(/\/2$/);
   await expect(page.locator("#known-gaps")).toContainText("Not checked by this tool");
@@ -123,7 +121,7 @@ test("one way: pick a suggested finish, plan, and see the shuttle links", async 
   const trailhead = page.locator('select[name="trailhead"]');
   const starts = trailhead.locator("optgroup[label='Other start points from the data'] option");
   await expect(starts).not.toHaveCount(0);
-  await page.check('input[name="dayHike"]');
+  await page.click('[data-kind="day"]');
   await expect(page.locator('input[name="nights"]')).toHaveCount(0);
   await page.fill('input[name="total"]', "0.3-4");
   await page.selectOption('select[name="type"]', "one_way");
@@ -137,4 +135,17 @@ test("one way: pick a suggested finish, plan, and see the shuttle links", async 
   await openTrip(page);
   await expect(page.locator("a", { hasText: "Shuttle drive in Google Maps" })).toHaveAttribute("href", /google\.com\/maps\/dir\/\?api=1&origin=/);
   await expect(page.locator("#panel")).toContainText("Check road conditions");
+});
+
+test("a tap on the map sets the start, named by its trail", async ({ page }) => {
+  await openPlanner(page); await fillGrid(page);
+  type App = { backcountry: { map: { project(lon: number, lat: number): [number, number]; fitBounds(b: [number, number, number, number]): void } } };
+  const ends = await page.evaluate(async () => {  // the test's trails aren't where the area's map opens: go to them
+    const fc = await (await fetch("/api/regions/dolly_sods/trails")).json() as { features: { geometry: { coordinates: [number, number][] } }[] }, pts = fc.features.flatMap((f) => f.geometry.coordinates), lon = pts.map((p) => p[0]), lat = pts.map((p) => p[1]);
+    (window as unknown as App).backcountry.map.fitBounds([Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)]); const c = fc.features[4]!.geometry.coordinates; return [c[0]!, c.at(-1)!];
+  });
+  await page.waitForTimeout(800);
+  const at = await page.evaluate(([a, b]) => { const { map } = (window as unknown as App).backcountry, p = map.project(...a!), q = map.project(...b!); return [p[0] + (q[0] - p[0]) * 0.1, p[1] + (q[1] - p[1]) * 0.1]; }, ends);  // on the trail, close to its junction
+  await page.mouse.click(at[0]!, at[1]!); await expect(page.locator("#status")).toContainText("Start set to the tapped point on "); await expect(page.locator('select[name="trailhead"] option:checked')).toContainText("(map point)");
+  await page.click("#generate"); await expect(page.locator("#results h1")).toContainText("From Map point", { timeout: 30_000 });
 });

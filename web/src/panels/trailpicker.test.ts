@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { bindTrailPicker, setPicked, trailPicker } from "./trailpicker";
+import { bindTrailPicker, setPicked, trailChoices, trailPicker } from "./trailpicker";
 
 const NAMES = ["Red Creek Trail", "Big Stonecoal Trail", "Upper Red Creek Trail", "Boar's Nest Trail", "Dobbin <b>Grade</b>"];
 let root: HTMLElement, changed: ReturnType<typeof vi.fn>, names: string[];
-const draw = (chosen: string[] = []) => { root = document.createElement("div"); document.body.replaceChildren(root); root.innerHTML = trailPicker({ id: "mustVisit", label: "Trails to include", chosen }); changed = vi.fn(); bindTrailPicker(root, "mustVisit", () => names, changed); };
+const draw = (chosen: string[] = []) => { root = document.createElement("div"); document.body.replaceChildren(root); root.innerHTML = trailPicker({ id: "mustVisit", label: "Trails to include", chosen }); changed = vi.fn(); bindTrailPicker(root, "mustVisit", () => trailChoices(names), changed); };
 beforeEach(() => { names = NAMES; draw(); });
 const input = () => root.querySelector<HTMLInputElement>("input")!;
 const type = (v: string) => { input().value = v; input().dispatchEvent(new Event("input", { bubbles: true })); };

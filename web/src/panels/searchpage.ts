@@ -8,7 +8,7 @@ import type { Level } from "../types";
 import { esc, levelName, planNoteRow } from "./common";
 import { type Part, patchParts, setPart } from "./parts";
 import { bindSearch, renderResults, renderSearch, type SearchActions } from "./search";
-import { bindTrailPicker, setPicked, trailPicker } from "./trailpicker";
+import { bindTrailPicker, setPicked, trailChoices, trailPicker } from "./trailpicker";
 
 const chip = (set: string, value: string, label: string, on: boolean, cls = "chip-button") =>
   `<button type="button" class="${cls}" data-set="${set}" data-value="${esc(value)}" aria-pressed="${on}">${label}</button>`;
@@ -97,6 +97,6 @@ export function bindSearchPage(root: ParentNode, get: () => State, a: SearchPage
   });
   box.addEventListener("change", (e) => { const i = e.target as HTMLInputElement; if (i.type === "checkbox" && i.name) change({ [i.name]: i.checked }); });
   bindSearch(box.querySelector(".s-area")!, get, a);
-  bindTrailPicker(box, "mustVisit", () => get().trailNames.filter((t) => !t.road).map((t) => t.name), (mustVisit) => change({ mustVisit }));
-  bindTrailPicker(box, "avoid", () => get().trailNames.map((t) => t.name), (avoid) => change({ avoid }));
+  bindTrailPicker(box, "mustVisit", () => trailChoices(get().trailNames.filter((t) => !t.road).map((t) => t.name)), (mustVisit) => change({ mustVisit }));
+  bindTrailPicker(box, "avoid", () => trailChoices(get().trailNames.map((t) => t.name)), (avoid) => change({ avoid }));
 }

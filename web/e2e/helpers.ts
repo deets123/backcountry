@@ -24,17 +24,16 @@ export async function fillGrid(page: Page) {
   await page.fill('input[name="daily"]', "0.5-4");
   await page.fill('input[name="maxGainDay"]', "");
 }
-export const resultCards = (page: Page) => page.locator(".card");
+export const resultCards = (page: Page) => page.locator("#results .feed-card");
 /** Every result is in, and can be opened. */
 export async function resultsShown(page: Page) {
   await expect(resultCards(page)).toHaveCount(3, { timeout: 30_000 });
-  await expect(page.locator("#open-trip")).toBeEnabled();
+  await expect(page.locator("#results .card-open")).toHaveCount(3, { timeout: 30_000 });
 }
 export async function planGrid(page: Page) {
   await openPlanner(page); await fillGrid(page); await page.click("#generate"); await resultsShown(page);
 }
 /** Opens the nth result (from 1). */
 export async function openTrip(page: Page, n = 1) {
-  if (n > 1) await resultCards(page).nth(n - 1).click();
-  await page.click("#open-trip");
+  await page.locator("#results .card-open").nth(n - 1).click();
 }

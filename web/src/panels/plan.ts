@@ -4,6 +4,7 @@ import { feet, miles } from "../format";
 import type { Finish, Level, Trailhead, TripType } from "../types";
 import { esc, levelName } from "./common";
 import { parkLineHtml } from "./notices";
+import { bindTrailPicker, type Choice, trailChoices, trailPicker } from "./trailpicker";
 import { areaName } from "../selectors";
 
 const TYPES: [TripType, string][] = [["any", "Any"], ["loop", "Loop"], ["lollipop", "Lollipop"], ["out_and_back", "Out and back"],
@@ -116,43 +117,60 @@ export function renderStarts(s: State): string {
 </select></label>`;
 }
 
+/** A box for each night's camp; blank ones are the app's to choose. More than nights only when an older trip pinned more. */
+export function renderPins(f: FormState): string {
+  const nights = f.dayHike ? 0 : nightsOf(f) ?? 0, pinned = f.camps.reduce((n, c, i) => (c.trim() ? i + 1 : n), 0), n = nights ? Math.max(nights, pinned) : 0;
+  return n ? `<p class="s-label">Camps you've already picked</p><div class="pins">${Array.from({ length: n }, (_, i) => `<label>Camp at mile<input data-camp="${i}" value="${esc(f.camps[i] ?? "")}" placeholder="any"></label>`).join("")}</div>` : "";
+}
+
+/** What can be included: this area's trails, and its named trailheads on the network. */
+function includable(s: State): Choice[] {
+  return [...trailChoices(s.trailNames.filter((t) => !t.road).map((t) => t.name)), ...s.trailheads.filter((t) => t.name && t.in_graph).map((t) => ({ value: t.id, label: t.name! }))];
+}
+const shown = (s: State) => (v: string) => s.trailheads.find((t) => t.id === v)?.name ?? v;
+
+function moreOn(f: FormState): string {
+  const n = [f.tripLevel, f.noRoads, f.avoidPermit, !f.dayHike && f.campsAtSites].filter(Boolean).length + f.mustVisit.length + f.avoid.length;
+  return n ? `<span class="note">${n} on</span>` : "";
+}
+
 export function renderPlan(s: State): string {
   const f = s.form;
   const types = TYPES.map(([t, label]) => `<option value="${t}"${f.type === t ? " selected" : ""}>${label}</option>`).join("");
-  return `
-<h1>Plan a trip</h1>
+  const kind = (k: string, on: boolean, name: string, sub: string) => `<button type="button" class="kind-button" data-kind="${k}" aria-pressed="${on}"><b>${name}</b>${sub}</button>`;
+  return `<div id="planner">
+<h1>Plan from a trailhead</h1>
 <p class="where">Planning in <b>${esc(s.region ? areaName(s, s.region) : "no area yet")}</b></p><div class="row area-row"><button type="button" class="link" id="change-area">Change area</button><button type="button" class="link" id="plan-here">Plan in this map area</button></div>
 ${parkLineHtml(s.parkNotices, s.parkNoticesOpen)}
-<div id="th-box">${renderStarts(s)}</div>
-<p class="note">Tap a TH badge or a grey start dot on the map, pick from the list, or tap anywhere on a trail to start there (snapped within 650 ft).</p>
-<label><input type="checkbox" name="dayHike"${f.dayHike ? " checked" : ""}> Day hike</label>
+<section class="s-set"><h2>Start</h2><div id="th-box">${renderStarts(s)}</div>
+<p class="note">Or tap the map: a TH badge, a grey dot, or a trail within 650 ft of a junction.</p></section>
+<section class="s-set"><h2>The trip</h2><div class="kinds">${kind("day", f.dayHike, "Day hike", "Back by night")}${kind("backpacking", !f.dayHike, "Backpacking", "Camp along the way")}</div>
 <div class="row">
   ${f.dayHike ? "" : `<label>Nights<input name="nights" inputmode="numeric" value="${esc(f.nights)}" placeholder="2"></label>`}
   <label>Total miles<input name="total" value="${esc(f.total)}" placeholder="18-26"></label>
 </div>
 <div class="row">
   ${f.dayHike ? "" : `<label>Miles per day<input name="daily" value="${esc(f.daily)}" placeholder="6-11"></label>`}
-  <label>Max gain${f.dayHike ? "" : " per day"} (ft)<input name="maxGainDay" inputmode="numeric" value="${esc(f.maxGainDay)}" placeholder="2500"></label>
+  <label>Most climbing${f.dayHike ? "" : " a day"} (ft)<input name="maxGainDay" inputmode="numeric" value="${esc(f.maxGainDay)}" placeholder="any"></label>
 </div>
 <div class="row">
   <label>Shape<select name="type">${types}</select></label>
-  ${f.type === "one_way" || f.type === "out_and_back" ? "" : `<label>Direction<select name="direction"><option value=""${f.direction ? "" : " selected"}>either</option><option value="cw"${f.direction === "cw" ? " selected" : ""}>clockwise</option><option value="ccw"${f.direction === "ccw" ? " selected" : ""}>counterclockwise</option></select></label>`}
+  ${f.type === "one_way" || f.type === "out_and_back" ? "" : `<label>Direction<select name="direction"><option value=""${f.direction ? "" : " selected"}>Either</option><option value="cw"${f.direction === "cw" ? " selected" : ""}>Clockwise</option><option value="ccw"${f.direction === "ccw" ? " selected" : ""}>Counterclockwise</option></select></label>`}
 </div>
-<div id="finishes-box">${finishesHtml(f, s.finishes)}</div>
-<div id="per-day">${renderPerDay(f, null)}</div>
-<label>Trip level<select name="tripLevel"><option value=""${f.tripLevel ? "" : " selected"}>Any</option>${LEVELS.map((l) => `<option value="${l}"${f.tripLevel === l ? " selected" : ""}>${levelName(l)}</option>`).join("")}</select></label>
+<div id="finishes-box">${finishesHtml(f, s.finishes)}</div></section>
+${f.dayHike ? "" : `<section class="s-set"><h2>Each day</h2><div id="per-day">${renderPerDay(f, null)}</div><div id="pins">${renderPins(f)}</div></section>`}
+<details class="s-set" data-key="plan-more"><summary>More filters <span class="s-count">${moreOn(f)}</span></summary>
+<label>Difficulty<select name="tripLevel"><option value=""${f.tripLevel ? "" : " selected"}>Any</option>${LEVELS.map((l) => `<option value="${l}"${f.tripLevel === l ? " selected" : ""}>${levelName(l)}</option>`).join("")}</select></label>
 <label><input type="checkbox" name="noRoads"${f.noRoads ? " checked" : ""}> No roads at all</label>
 <label><input type="checkbox" name="avoidPermit"${f.avoidPermit ? " checked" : ""}> Avoid trails that need a permit</label>
-<label><input type="checkbox" name="campsAtSites"${f.campsAtSites ? " checked" : ""}> Camps only at known campsites</label>
-<label>Must visit (trail names or trailhead ids, one per line)<textarea name="mustVisit" rows="2">${esc(f.mustVisit.join("\n"))}</textarea></label>
-<label>Avoid (trail names, one per line)<textarea name="avoid" rows="2">${esc(f.avoid.join("\n"))}</textarea></label>
-<label>Pin camps (miles in, or lat,lon; one per line)<textarea name="camps" rows="2">${esc(f.camps.join("\n"))}</textarea></label>
-${s.elevationPending ? `<p class="status">Adding elevation…</p>` : ""}
-${s.error && s.canRetryOpen ? `<button type="button" id="retry-open">Try again</button>` : ""}
-<button class="primary" id="generate"${s.busy || s.areaBusy || s.elevationPending || s.offline ? " disabled" : ""}>${s.busy ? "Searching…" : "Find trips"}</button>
+${f.dayHike ? "" : `<label><input type="checkbox" name="campsAtSites"${f.campsAtSites ? " checked" : ""}> Camp only at mapped campsites</label>`}
+${trailPicker({ id: "mustVisit", label: "Trails and trailheads to include", chosen: f.mustVisit, show: shown(s) })}${trailPicker({ id: "avoid", label: "Trails and roads to avoid", chosen: f.avoid })}</details>
+${s.me?.beta && (s.me.name || s.me.login) ? `<p class="note" id="signed-in">Signed in as ${esc(s.me.name || s.me.login || "")} (Tailscale)</p>` : ""}
+<div class="page-bar">${s.elevationPending ? `<p class="status">Adding elevation…</p>` : ""}${s.planNote ? `<p class="status" id="plan-ended">${esc(s.planNote.text)}</p>` : ""}
 <div class="status${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>
-${s.planNote ? `<p class="status" id="plan-ended">${esc(s.planNote.text)}</p>` : ""}${s.results || s.run?.partial ? `<button class="link" id="back-to-compare">Back to the last results</button>` : ""}
-${s.me?.beta && (s.me.name || s.me.login) ? `<p class="note" id="signed-in">Signed in as ${esc(s.me.name || s.me.login || "")} (Tailscale)</p>` : ""}`;
+${s.error && s.canRetryOpen ? `<button type="button" class="primary quiet" id="retry-open">Try again</button>` : ""}
+<button class="primary" id="generate"${s.busy || s.areaBusy || s.elevationPending || s.offline ? " disabled" : ""}>${s.busy ? "Searching…" : "Find trips"}</button>
+${s.results || s.run?.partial ? `<button class="link" id="back-to-compare">Back to the last results</button>` : ""}</div></div>`;
 }
 
 /** Redraw only the one-way finishes (they arrive after the start or miles change), leaving the rest alone. */
@@ -161,10 +179,16 @@ export function patchFinishes(root: HTMLElement, s: State): void {
   if (box) box.innerHTML = finishesHtml(s.form, s.finishes);
 }
 
-/** Status line after a map tap: names the trail so the user can type it under must-visit or avoid. */
+/** The engine's refusal of a tapped start, in a hiker's words. */
+export function plainRefusal(message: string): string {
+  const far = /is ([\d,]+) ft from the nearest graph node/.exec(message);
+  return far ? `That start is ${far[1]} ft from the nearest trail junction. Tap within 650 ft of one.` : message;
+}
+
+/** Status line after a map tap: which trail the start is on. */
 export function tapMessage(trailName: string | null): string {
   const on = trailName ? `on ${trailName}` : "on an unnamed trail or road";
-  return `Start set to the tapped point ${on}. Type a trail name under "must visit" or "avoid" to use it.`;
+  return `Start set to the tapped point ${on}.`;
 }
 
 export interface PlanActions {
@@ -175,10 +199,9 @@ export interface PlanActions {
 
 // Checkboxes and selects that change the form's layout redraw the panel (their change fires at once, so nothing
 // is lost); typed fields never do, or a tap on the next button could land on a replaced one.
-const REDRAW = new Set(["dayHike", "type"]);
+const REDRAW = new Set(["type"]);
 
 export function bindPlan(root: HTMLElement, store: Store, actions: PlanActions): void {
-  const lines = (v: string) => v.split("\n").map((x) => x.trim()).filter(Boolean);
   // The latest form: ours after an edit (the app records edits without re-rendering this panel), or the store's
   // when something else changed it since (a map tap sets the trailhead without redrawing the form).
   let form = store.get().form;
@@ -226,13 +249,23 @@ export function bindPlan(root: HTMLElement, store: Store, actions: PlanActions):
       const name = el.getAttribute("name")!;
       const f = { ...latest() } as unknown as Record<string, unknown>;
       if (el instanceof HTMLInputElement && el.type === "checkbox") f[name] = el.checked;
-      else if (name === "mustVisit" || name === "avoid" || name === "camps") f[name] = lines(el.value);
       else f[name] = el.value;
       edit(f as unknown as FormState, REDRAW.has(name));
       if (name === "perDay" || name === "nights" || name === "daily" || name === "maxGainDay") refresh();
+      if (name === "nights") refreshPins();
+      count();
       if (name === "total" && store.get().destination) refreshStarts();
     });
   };
+  const count = () => { const at = root.querySelector(".s-count"); if (at) at.innerHTML = moreOn(form); };
+  const refreshPins = () => { const box = root.querySelector("#pins"); if (box) box.innerHTML = renderPins(latest()); };
+  root.querySelector("#pins")?.addEventListener("change", () => edit({ ...latest(), camps: [...root.querySelectorAll<HTMLInputElement>("[data-camp]")].map((i) => i.value.trim()) }));
+  root.querySelectorAll<HTMLElement>("[data-kind]").forEach((b) => b.addEventListener("click", () => {
+    const dayHike = b.dataset.kind === "day";
+    if (latest().dayHike !== dayHike) edit({ ...form, dayHike, nights: dayHike || nightsOf(form) ? form.nights : "2" }, true);
+  }));
+  bindTrailPicker(root, "mustVisit", () => includable(store.get()), (mustVisit) => { edit({ ...latest(), mustVisit }); count(); }, (v) => shown(store.get())(v));
+  bindTrailPicker(root, "avoid", () => trailChoices(store.get().trailNames.map((t) => t.name)), (avoid) => { edit({ ...latest(), avoid }); count(); });
   const refreshStarts = () => {
     const box = root.querySelector<HTMLElement>("#th-box");
     if (!box) return;

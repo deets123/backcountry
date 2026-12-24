@@ -89,7 +89,7 @@ describe("a planner's trip on the same card", () => {
   it("has its days, its misses, its road miles and what's walked twice", () => {
     const c = trip(19, [7, 13], { road_m: 1609.344, repeated_m: 3218.7 }); c.plan!.ok = false; c.plan!.violations = ["Day 1: 7.0 mi is over your 6.0 mi"];
     const t = ofCandidate(runOf(c), c); expect(t).toMatchObject({ nights: 2, gainFt: 6000, level: "moderate", start: "Bear Rocks Trailhead" }); expect(t.days.map((d) => d.index)).toEqual([1, 2, 3]);
-    expect(t.notes).toEqual(["Day 1: 7.0 mi is over your 6.0 mi", "1.0 mi on roads", "2.0 mi walked twice"]);
+    expect(t.notes).toEqual(["Day 1: 7.0 mi is over your 6.0 mi"]); expect(t.asides).toEqual(["1.0 mi on roads", "2.0 mi walked twice"]);
     expect(t.days[0]!.profile[0]![1]).toBe(3281); expect(t.days[1]!.profile[0]![0]).toBeCloseTo(7 * 1609.344, 0); expect(t.days.flatMap((d) => d.profile).length).toBeLessThanOrEqual(130);
     const own = new Set(c.geometry.coordinates.map(String)); for (const p of t.days.flatMap((d) => d.line)) expect(own.has(String(p))).toBe(true);
   });
