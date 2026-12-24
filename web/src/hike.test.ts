@@ -43,6 +43,11 @@ describe("ending it", () => {
     [{ walkedM: NaN }, "How far you got must be more than 0 and at most 18.0 miles."]])("refuses %o", (over, error) => {
     expect(finishHike(hike(), saved(), end(over))).toEqual({ error });
   });
+  it("refuses days that haven't come, which the hike log would refuse too", () => {
+    const at = (over: object) => finishHike(hike(), saved(), end(over), "2026-10-11");
+    expect(at({ startedOn: "2036-10-09", finishedOn: "2036-10-11" })).toEqual({ error: "The start can't be in the future." });
+    expect(at({ finishedOn: "2026-10-12" })).toEqual({ error: "The finish can't be in the future." }); expect("body" in at({})).toBe(true);
+  });
   it("records are kept, replaced by id, and removed", () => {
     localStorage.clear();
     const s = hikeStore(localStorage), r = finishHike(hike(), saved(), end()) as HikeRecord;

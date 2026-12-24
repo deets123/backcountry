@@ -80,6 +80,8 @@ export interface RefreshDeps {
   getRunNotices(runId: string, n: number): Promise<RunNotices>;
   /** Stores the refreshed run with a saved trip (notices are a dated snapshot, not a change to the route). */
   put?(rec: SavedTrip): Promise<void>;
+  /** The trip as stored now: a camp may have moved, or the trip gone, while the answer was on its way. */
+  get?(id: string): Promise<SavedTrip | undefined>;
 }
 
 /** A trip's notices re-matched against the park's current data. Returns the run with the candidate's notices replaced
@@ -94,7 +96,11 @@ export async function refreshNotices(run: Run, n: number, rec: SavedTrip | null,
   const savedKeys = new Set((rec?.run.candidates[n - 1]?.notices ?? []).map(noticeKey));
   const noticesNew = rec ? r.notices.filter((x) => x.kind !== "unknown" && !savedKeys.has(noticeKey(x))).map(noticeKey) : [];
   // the offline copy never says "Checking…": only a live view polls
-  if (rec && deps.put) await deps.put({ ...rec, run: { ...updated, search: { ...updated.search, notices_pending: false } } });
+  const now = rec && deps.get ? await deps.get(rec.id) : rec;
+  if (now && deps.put) {
+    await deps.put({ ...now, run: { ...now.run, search: { ...now.run.search, notices_pending: false },
+      candidates: now.run.candidates.map((c, i) => (i === n - 1 ? { ...c, notices: r.notices } : c)) } });
+  }
   return { run: updated, noticesNew, pending: r.pending };
 }
 

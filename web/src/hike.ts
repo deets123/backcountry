@@ -22,9 +22,11 @@ export function startHike(tripId: string, now: Date, uuid: string): Hike {
   return { id: uuid, tripId, startedOn: localDate(now), progress: { ...NO_PROGRESS }, keepAwake: false };
 }
 
-export function finishHike(h: Hike, rec: SavedTrip, end: { startedOn: string; finishedOn: string; walkedM: number | null }): HikeRecord | { error: string } {
+export function finishHike(h: Hike, rec: SavedTrip, end: { startedOn: string; finishedOn: string; walkedM: number | null }, today = localDate(new Date())): HikeRecord | { error: string } {
   if (!DATE.test(end.startedOn) || !DATE.test(end.finishedOn)) return { error: "Pick the day you started and the day you finished." };
   if (end.finishedOn < end.startedOn) return { error: "The finish can't be before the start." };
+  if (end.startedOn > today) return { error: "The start can't be in the future." };  // the hike log refuses it too
+  if (end.finishedOn > today) return { error: "The finish can't be in the future." };
   const length = rec.run.candidates[rec.index - 1]!.length_m, walked = end.walkedM;
   if (walked !== null && !(walked > 0 && walked <= length + 0.05 * M_PER_MI)) {
     return { error: `How far you got must be more than 0 and at most ${(length / M_PER_MI).toFixed(1)} miles.` };

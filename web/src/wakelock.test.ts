@@ -31,7 +31,13 @@ describe("keeping the screen on", () => {
     expect(late.release).toHaveBeenCalled();
   });
   it("says when it's refused or can't be done", async () => {
-    const no = setup(async () => { throw new Error("low battery"); }); await no.lock.on(); expect(no.states.at(-1)).toBe("off");
+    const no = setup(async () => { throw new Error("low battery"); }); await no.lock.on(); expect(no.states.at(-1)).toBe("refused");
     const states: string[] = []; await createWakeLock({} as Navigator, document, (s) => states.push(s)).on(); expect(states).toEqual(["unsupported"]);
+  });
+  it("says when the phone takes it away while the page is in front", async () => {
+    const { lock, made, states, show } = setup();
+    await lock.on(); (made[0] as unknown as EventTarget).dispatchEvent(new Event("release")); expect(states.at(-1)).toBe("refused");
+    await show("hidden"); await show("visible"); expect(states.at(-1)).toBe("on");
+    await lock.off(); (made[1] as unknown as EventTarget).dispatchEvent(new Event("release")); expect(states.at(-1)).toBe("off");
   });
 });

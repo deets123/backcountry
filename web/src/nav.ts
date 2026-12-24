@@ -146,7 +146,13 @@ export async function openRoute(r: Route, d: OpenDeps): Promise<void> {
   if (r.page === "explore") return d.showExplore();
   if (r.page === "results") return d.results() ? d.showResults() : d.showExplore();
   if (r.page === "saved") return d.showSaved();
-  if (r.page === "hike") { if (!(await d.resumeHike())) d.showExplore(); return; }
+  if (r.page === "hike") { 
+    if (await d.resumeHike()) return;
+    const { error } = store.get();
+    d.showExplore();
+    if (error) store.set({ error });  // why it didn't open
+    return;
+  }
   if (r.page === "friends" || r.page === "friend-trip") {
     if (!(await d.inBeta())) return d.showExplore();
     if (r.page === "friends") return d.showFriends();

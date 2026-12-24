@@ -15,9 +15,12 @@ const mi = (m: number) => (m / M_PER_MI).toFixed(1);
 const grouped = (n: number) => Math.round(n).toLocaleString("en-US");
 const here = (s: State) => (s.gps.mode === "on" && s.gps.track.on ? s.gps.track : null);
 
+/** Too long since the last position to act on it: the phone may have been in a pocket for hours. */
+export const isOld = (s: State, now: number): boolean => s.gps.mode === "on" && now - s.gps.at >= OLD_MS;
+
 function dayPill(s: State, c: Candidate): string {
   const t = here(s), days = tripDays(c).length;
-  if (days === 1) return "Day hike";
+  if (days === 1) return "Whole trip";  // a day hike, or a longer trip whose days weren't planned
   return t ? `<i style="background:${dayColor(t.day)}"></i>Day ${t.day} of ${t.days}` : `${days} days`;
 }
 
@@ -26,12 +29,13 @@ function nowHtml(s: State, c: Candidate, now: number): string {
   if (g.mode === "error") return `<p class="go small error">${esc(g.message)}</p>`;
   if (g.mode !== "on") return `<p class="go small">Finding your location…</p>`;
   const t = g.track, minutes = Math.floor((now - g.at) / 60_000), notes: string[] = [];
-  if (now - g.at >= OLD_MS) notes.push(`Last position ${minutes} minutes ago.`);
+  if (isOld(s, now)) notes.push(`Last position ${minutes} minutes ago.`);
   if (t.rough) notes.push(`Your position is rough: within ${grouped(g.fix.accuracyM * FT_PER_M)} ft.`);
   const extra = notes.length ? `<p class="note" id="hike-fix">${notes.join(" ")}</p>` : "";
   if (!t.on) return `<p class="go small">Off the route: the nearest point on it is ${mi(t.offM)} mi away.</p>${extra}`;
   const end = t.day < t.days ? `to ${esc(t.endLabel)}` : c.kind === "one_way" ? "to the finish" : "back to the start";
-  const climb = t.climbFt === null ? "Climbing left today unknown." : `${grouped(t.climbFt)} ft of climbing left today.`;
+  const today = t.days > 1 ? " today" : "";
+  const climb = t.climbFt === null ? `Climbing left${today} unknown.` : `${grouped(t.climbFt)} ft of climbing left${today}.`;
   const day = tripDays(c)[t.day - 1]!;
   return `${t.atCamp ? `<p class="note">At Camp ${t.atCamp}</p>` : ""}<p class="go">${mi(t.toEndM)} mi ${end}</p>
 <p>${climb} Mile ${mi(t.alongM)} of ${mi(c.length_m)}.</p>${extra}
@@ -49,17 +53,19 @@ function passHtml(s: State, c: Candidate): string {
 function camp(s: State, c: Candidate, now: number): { text: string; hidden: boolean; disabled: boolean } {
   const t = here(s), nights = c.plan?.camps.length ?? 0;
   const n = s.hike ? tonightsCamp(s.hike, new Date(now), nights, t?.day ?? 1) : null;
-  return { text: n ? `Camp here tonight (Camp ${n})` : "", hidden: n === null, disabled: !t || t.atCamp !== null };
+  return { text: n ? `Camp here tonight (Camp ${n})` : "", hidden: n === null, disabled: !t || t.atCamp !== null || t.rough || isOld(s, now) };
 }
 
-const awakeNote = (s: State) => (s.awake === "unsupported" ? "This browser can't keep the screen on. " : "") + "Location stops when the phone locks.";
+const awakeNote = (s: State) => (s.awake === "unsupported" ? "This browser can't keep the screen on. "
+  : s.awake === "refused" ? "Your phone didn't allow keeping the screen on. " : "") + "Location stops when the phone locks.";
 
 function endHtml(s: State, now: number): string {
-  const h = s.hike!;
+  const h = s.hike!, p = h.progress, unsure = p.sure === false || p.jumpM !== undefined || p.furthestM === 0;
   return `<section id="hike-end"><h2>Did you finish the trip?</h2>
 <div class="row"><label>Started<input type="date" name="started" value="${h.startedOn}"></label><label>Finished<input type="date" name="finished" value="${localDate(new Date(now))}"></label></div>
 <button type="button" class="primary" id="end-finished">Finished</button>
-<label>How far you got, in miles<input type="number" name="walked" inputmode="decimal" min="0" step="0.1" value="${mi(h.progress.furthestM)}"></label>
+<label>How far you got, in miles<input type="number" name="walked" inputmode="decimal" min="0" step="0.1" value="${unsure ? "" : mi(p.furthestM)}"></label>${
+    unsure ? `<p class="note">The app isn't sure how far you got.</p>` : ""}
 <button type="button" class="primary quiet" id="end-early">Stopped early</button>
 <div class="row"><button type="button" class="link" id="end-cancel">Keep hiking</button><button type="button" class="link" id="end-discard">Don't record it</button></div></section>`;
 }

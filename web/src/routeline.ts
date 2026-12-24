@@ -44,11 +44,13 @@ export class RouteLine {
 
   private toLonLat(x: number, y: number): [number, number] { return [this.lon0 + x / this.kx, this.lat0 + y / (RAD * R)]; }
 
-  /** The nearest point on each pass of the line by here, in walking order: one, or more where it comes back. */
-  passes(lon: number, lat: number): Snap[] {
+  /** The nearest point on each pass of the line by here, in walking order: one, or more where it comes back. With
+   * `from` and `to`, only that stretch of the line is looked at. */
+  passes(lon: number, lat: number, from = -Infinity, to = Infinity): Snap[] {
     const px = (lon - this.lon0) * this.kx, py = (lat - this.lat0) * RAD * R;
     const cands: Snap[] = [];
     for (let i = 1; i < this.xs.length; i++) {
+      if (this.cum[i]! * this.scale < from || this.cum[i - 1]! * this.scale > to) continue;
       const ax = this.xs[i - 1]!, ay = this.ys[i - 1]!, dx = this.xs[i]! - ax, dy = this.ys[i]! - ay;
       const len2 = dx * dx + dy * dy;
       const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;

@@ -38,6 +38,17 @@ describe("the hike page", () => {
     expect(text(state(track({ rough: true }), {}, 0, 137.16))).toContain("Your position is rough: within 450 ft.");
     expect(text(state(track(), {}, 12 * 60_000))).toContain("Last position 12 minutes ago."); expect(text(state(track(), {}, 90_000))).not.toContain("Last position");
   });
+  it("sets no camp from an old or rough position", () => {
+    const off = (s: State) => dom(s).querySelector<HTMLButtonElement>("#camp-tonight")!.disabled;
+    expect(off(state())).toBe(false); expect(off(state(track(), {}, 3 * 60_000))).toBe(true); expect(off(state(track({ rough: true })))).toBe(true);
+  });
+  it("leaves the miles to the user when it can't be sure how far they got", () => {
+    const h = state().hike!;
+    for (const progress of [{ anchorM: 0, furthestM: 0 }, { anchorM: 0, furthestM: 0, jumpM: 5 * MI }])
+      expect(dom(state(track(), { ending: true, hike: { ...h, progress } })).querySelector<HTMLInputElement>("[name=walked]")!.value).toBe("");
+    const el = dom(state(track(), { ending: true, hike: { ...h, progress: { anchorM: 11 * MI, furthestM: 5 * MI, sure: false } } }));
+    expect(el.querySelector<HTMLInputElement>("[name=walked]")!.value).toBe(""); expect(el.textContent).toContain("The app isn't sure how far you got");
+  });
   it("asks which way on trail walked twice", () => {
     const s = state(track({ otherM: 14 * MI })), el = dom(s), pass = vi.fn();
     expect(text(s)).toContain("The route comes through here twice."); expect(el.querySelector("[data-pass]")!.textContent).toBe("I'm at mile 14.0 (Day 3)");
@@ -50,11 +61,12 @@ describe("the hike page", () => {
   it("names tonight's camp, and offers none on a day hike", () => {
     expect(dom(state(track({ day: 2 }))).querySelector("#camp-tonight")!.textContent).toBe("Camp here tonight (Camp 1)");
     expect(dom(state(track({ atCamp: 1, day: 2 }))).querySelector<HTMLButtonElement>("#camp-tonight")!.disabled).toBe(true);
-    const s = state(track({ day: 1, days: 1 }), { run: runOf(trip(6, null)) }); expect(dom(s).querySelector<HTMLElement>("#camp-tonight")!.hidden).toBe(true); expect(text(s)).toContain("Day hike");
+    const s = state(track({ day: 1, days: 1 }), { run: runOf(trip(6, null)) }); expect(dom(s).querySelector<HTMLElement>("#camp-tonight")!.hidden).toBe(true); expect(text(s)).toContain("Whole trip"); expect(text(s)).toContain("ft of climbing left. Mile"); expect(text(s)).not.toMatch(/Day hike|today/);
   });
   it("keeps the screen on only when asked, and says when it can't", () => {
     expect(dom(state()).querySelector<HTMLInputElement>("#keep-awake")!.checked).toBe(false);
     expect(text(state(track(), { awake: "unsupported" }))).toContain("This browser can't keep the screen on.");
+    expect(text(state(track(), { awake: "refused" }))).toContain("Your phone didn't allow keeping the screen on.");
   });
   it("ending asks how it went, with the dates filled in", () => {
     const s = state(track(), { ending: true, hike: { ...state().hike!, startedOn: "2026-10-07", progress: { anchorM: 0, furthestM: 9.04 * MI } } }), el = dom(s), end = vi.fn();

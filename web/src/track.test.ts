@@ -83,3 +83,34 @@ describe("the day and what's ahead", () => {
     expect(on(track(c, at(c, 2), NO_PROGRESS).track)).toMatchObject({ day: 1, days: 1, climbFt: null, endLabel: "Back at Bear Rocks Trailhead" });
   });
 });
+
+describe("how far they got", () => {
+  const noisy = (seed: number) => { const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; return () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd()); };
+  /** 10 mi loop whose last mile runs 20 m beside its first. */
+  const loop = () => {
+    const c = trip(10, [5]), M = MI / 111195.08, w = 4 * M;
+    const pts: [number, number][] = [[0, 0], [1, 0], [3, 0], [3, 2], [1, 2], [1, 0.02]].map(([y, x]) => [-79.4 + x! * M / Math.cos((39 * Math.PI) / 180), 39 + y! * M]);
+    return { ...c, geometry: { type: "LineString" as const, coordinates: [...pts, [-79.4 + 0.0124 * M / Math.cos((39 * Math.PI) / 180), 39] as [number, number]] }, w };
+  };
+  it("a noisy trailhead isn't the end of a loop", () => {
+    const c = loop(), g = noisy(3), len = c.length_m / MI;
+    let p: Progress = NO_PROGRESS;
+    for (let m = 0.01; m < 2; m += 0.01) {
+      const f = at(c, m, g() * 30); p = track(c, { ...f, lat: f.lat + (g() * 30) / 111195.08, accuracyM: 30 }, p).progress;
+      expect(p.furthestM / MI, `at ${m.toFixed(2)} of ${len}`).toBeLessThan(m + 0.3);
+    }
+  });
+  it("turning back with the phone locked doesn't count the way they didn't walk", () => {
+    const c = outAndBack(12, [6]);
+    const { last } = walk(c, range(0.1, 5, 0.1)), car = track(c, at(c, 0.02), last.p);
+    expect(on(car.track).otherM).not.toBeNull();
+    let p = car.progress; for (const m of [0.02, 0.015, 0.01]) p = track(c, at(c, m), p).progress;
+    expect(p.furthestM / MI).toBeCloseTo(5, 1); expect(p.sure).toBe(false);
+  });
+  it("one stray position far ahead changes nothing; staying there does", () => {
+    const c = trip(12, [6]), p = { anchorM: 2 * MI, furthestM: 2 * MI }, stray = track(c, at(c, 8), p).progress;
+    expect(stray).toMatchObject(p);
+    expect(track(c, at(c, 2.1), stray).progress).toEqual({ anchorM: expect.closeTo(2.1 * MI, 0), furthestM: expect.closeTo(2.1 * MI, 0) });
+    expect(track(c, at(c, 8.01), stray).progress.furthestM / MI).toBeCloseTo(8, 1);
+  });
+});

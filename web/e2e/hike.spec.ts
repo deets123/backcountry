@@ -114,7 +114,9 @@ test("location refused says how to fix it, and the hike can still be ended", asy
 test("stopping early records how far, and the record can be removed", async ({ page, context }) => {
   page.on("dialog", (d) => d.accept());
   await start(page, context, 0.4);
-  await page.click("#end-hike"); await expect(page.locator("[name=walked]")).not.toHaveValue("0.0");
+  await page.click("#end-hike"); await expect(page.locator("[name=walked]")).toHaveValue("");  // one position isn't enough to say
+  await page.click("#end-cancel"); await standAt(page, context, 0.42); await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("backcountry.hike")!) as { progress: { furthestM: number } }).progress.furthestM)).toBeGreaterThan(0);
+  await page.click("#end-hike"); await expect(page.locator("[name=walked]")).toHaveValue(/^[1-9]/);
   await page.fill("[name=finished]", "2020-01-01"); await page.click("#end-early");
   await expect(page.locator("#status")).toContainText("The finish can't be before the start.");
   await expect(page.locator("[name=finished]")).toHaveValue("2020-01-01");  // the redraw keeps what was typed
@@ -142,3 +144,68 @@ for (const [width, height] of [[320, 640], [844, 340]] as const) {
     await page.click("#end-cancel"); await page.locator("#keep-awake").check(); await expect(page.locator("#keep-awake")).toBeChecked();
   });
 }
+
+// --- what the review of this page found ---
+const stored = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("backcountry.hike") ?? "null") as { tripId: string } | null);
+
+test("the phone failing to read the trip never loses the hike", async ({ page, context }) => {
+  await start(page, context);
+  await page.addInitScript(() => {
+    const real = IDBObjectStore.prototype.get, w = window as unknown as { failReads: number }; w.failReads = Number(sessionStorage.getItem("fail") ?? 0);
+    IDBObjectStore.prototype.get = function (k) { if (w.failReads-- > 0) throw new DOMException("lost", "UnknownError"); return real.call(this, k); };
+  });
+  await page.evaluate(() => sessionStorage.setItem("fail", "1")); await page.reload();
+  await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");  // tried again by itself
+  await page.evaluate(() => sessionStorage.setItem("fail", "50")); await page.reload();
+  await expect(page.locator("#panel")).toContainText("Your hike is kept"); expect(await stored(page)).not.toBeNull();
+  await page.evaluate(() => { (window as unknown as { failReads: number }).failReads = 0; });
+  await page.click("#resume-hike"); await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");
+});
+
+test("a camp moved while park notices load stays moved", async ({ page, context }) => {
+  await start(page, context, 0.3);
+  let release = () => {}; const held = new Promise<void>((r) => { release = r; }); let asked = 0;
+  await page.route(/\/api\/runs\/[^/]+\/notices/, async (route) => { asked++; await held; await route.fulfill({ json: { pending: false, notices: [] } }); });
+  await page.reload(); await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect(page.locator("#camp-tonight")).toBeEnabled(); await page.click("#camp-tonight"); await expect(page.locator("#status")).toContainText("Camp 1 is now at mile");
+  release(); await page.waitForTimeout(500); await page.reload();
+  await expect(page.locator("#hike-now")).toContainText("At Camp 1");
+});
+
+test("coming back after hours says how old the position is at once, and sets no camp from it", async ({ page, context }) => {
+  await page.clock.install();
+  await start(page, context, 0.3);
+  await page.evaluate(() => { navigator.geolocation.watchPosition = () => 1; });  // no new fix yet
+  await page.clock.setSystemTime(Date.now() + 5 * 3600_000);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator("#hike-fix")).toContainText(/Last position (29|30)\d minutes ago/); await expect(page.locator("#camp-tonight")).toBeDisabled();
+});
+
+test("a search that finishes in the background leaves the hike page alone, and its results are kept", async ({ page, context }) => {
+  await start(page, context);
+  await page.click("#hike-back"); await page.click("#back-compare");
+  let release = () => {}; const held = new Promise<void>((r) => { release = r; });
+  await page.route(/\/api\/plans\/[0-9a-f]+$/, async (route) => { await held; await route.continue().catch(() => {}); });
+  await page.goto("/#/explore"); await expect(page.locator("#generate")).toBeEnabled();
+  await page.click("#generate"); await page.click("#resume-hike"); await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");
+  release(); await page.waitForTimeout(3000);
+  await expect(page).toHaveURL(/#\/hike$/); await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");
+});
+
+test("a slow server doesn't pull someone back to a page they left", async ({ page, context }) => {
+  await start(page, context);
+  await page.route("**/api/regions", async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue(); });
+  await page.reload(); await expect(page.locator("#hike-day")).toHaveText("Day 1 of 2");
+  await page.click("#hike-back"); await page.click("#back-compare"); await page.click('[data-tab="saved"]').catch(() => {});
+  await page.waitForTimeout(3500);
+  await expect(page).toHaveURL(/#\/saved$/); await expect(page.locator(".saved-trip")).toBeVisible();
+  await page.click('[data-tab="explore"]'); await expect(page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option")).not.toHaveCount(0);
+});
+
+test("a hike ended in one tab is over in the other", async ({ page, context }) => {
+  await start(page, context);
+  const other = await context.newPage(); await other.goto("/"); await expect(other.locator("#hike-day")).toHaveText("Day 1 of 2");
+  await other.click("#end-hike"); await other.click("#end-finished"); await expect(other.locator(".hiked")).toBeVisible();
+  await expect(page.locator("#hike-day")).toHaveCount(0); await standAt(page, context, 0.8); await page.waitForTimeout(300);
+  expect(await stored(page)).toBeNull();
+});
