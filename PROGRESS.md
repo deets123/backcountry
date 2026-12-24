@@ -1561,6 +1561,7 @@ Only the web app changed.
   "Not sent yet" for good (it now goes to the first person to sign in); a hike removed while it was being sent could stay in the
   server's log when the upload's answer was lost (the removal now waits for the upload to end);
   closing the app while a removal was being sent lost it (it is now noted on the phone first).
+  Deleting a trip had that last flaw too, from before this milestone, and could leave the trip shared with friends; fixed the same way.
 - The offline browser test failed at random (on GitHub too): it removed its tile stand-ins while the new cards were using them.
 
 **Interim, on purpose**

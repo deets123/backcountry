@@ -69,6 +69,11 @@ describe("a delete the server missed", () => {
     expect(up.d.del).toHaveBeenCalledWith("r-1");
     expect(up.gone.size).toBe(0);
   });
+  it("is remembered before the server answers, so closing the app then can't leave the trip shared", async () => {
+    let answer!: () => void; const { d, gone } = deps({ del: vi.fn(() => new Promise<void>((r) => { answer = r; })) });
+    const deleting = recordDelete("r-1", d); expect(gone.has("r-1")).toBe(true);
+    answer(); expect(await deleting).toBe(true); expect(gone.size).toBe(0);
+  });
   it("counts \"not on the server\" as done", async () => {
     const { d, gone } = deps({ del: vi.fn(async () => { throw new ApiError("No trip", 404); }) });
     expect(await recordDelete("r-1", d)).toBe(true);

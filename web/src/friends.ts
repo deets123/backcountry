@@ -62,9 +62,8 @@ async function sendDelete(id: string, deps: SyncDeps): Promise<boolean> {
 /** After a delete on this phone. False when the server didn't hear it: it's remembered and sent at the next start,
  * so a deleted trip can't stay shared with friends. */
 export async function recordDelete(id: string, deps: SyncDeps): Promise<boolean> {
-  if (await sendDelete(id, deps)) return true;
-  deps.deletes.add(id);
-  return false;
+  deps.deletes.add(id);  // before asking: the app may be closed before the answer
+  return sendDelete(id, deps);
 }
 
 /** A reviewed update saved the trip under a new plan: the new one replaces the old in My trips. */
