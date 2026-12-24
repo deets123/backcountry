@@ -3,17 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#1b5e20" />
+    <meta name="theme-color" content="#14513F" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <title>Backcountry</title>
   </head>
   <body>
     <div id="map" aria-label="Map"></div>
-    <aside id="sheet" class="sheet sheet-half" aria-label="Trip planner">
+    <aside id="sheet" class="sheet sheet-half" aria-label="Trips">
       <button id="sheet-handle" class="sheet-handle" aria-label="Expand or collapse the panel"></button>
       <div id="panel" class="panel"></div>
     </aside>
+    <nav id="tabs" aria-label="Main"></nav>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

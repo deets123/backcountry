@@ -27,6 +27,7 @@ test("save a trip, go offline, reopen it, see where I am, move a camp, delete it
   await expect(page.locator("#saved-line")).toContainText("Saved for offline", { timeout: 60_000 });
   await expect(page.locator("#incomplete")).toHaveCount(0);
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null);
+  await page.goto("/#/saved");
   const tileUrl = await page.evaluate(async () => {
     const name = (await caches.keys()).find((n) => n.startsWith("trip-"))!;
     return (await (await caches.open(name)).keys())[0]!.url;
@@ -36,10 +37,10 @@ test("save a trip, go offline, reopen it, see where I am, move a camp, delete it
   await context.unroute(TILES);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator("#offline-note")).toContainText("Offline: showing saved trips");
+  await expect(page.locator("#offline-note")).toContainText("Offline. Saved trips still work");
   expect(await page.evaluate(async (u) => (await fetch(u)).ok, tileUrl)).toBe(true);
   await page.click("[data-open]");
-  await expect(page.locator("h1")).toContainText("Candidate 1");
+  await expect(page.locator(".facts")).toBeVisible();
   await expect(page.locator("#known-gaps")).toBeVisible();
 
   // GPS: a fix on day 1 of the route.
@@ -58,7 +59,9 @@ test("save a trip, go offline, reopen it, see where I am, move a camp, delete it
   await expect(page.locator("#reset-camps")).toBeVisible();
   expect(await page.locator(".days").innerText()).not.toBe(before);
   await expect(page.locator(".note").filter({ hasText: "Camps moved by you on this phone" })).toHaveCount(1);
-  await page.reload();
+  await page.click("#back-compare");
+  await expect(page.locator(".saved-trip")).toContainText("camps moved by you");
+  await page.reload();  // and it's on the phone, not only on the screen
   await expect(page.locator(".saved-trip")).toContainText("camps moved by you");
 
   // Delete it: record and tiles are gone.
@@ -99,7 +102,7 @@ test("a slow save stays with its own trip, Cancel works mid-save, and the offlin
   await page.click("#back-compare");
   await page.locator(".card").nth(1).click();
   await page.click("#open-trip");
-  await expect(page.locator("h1")).toContainText("Candidate 2");
+  await expect(page).toHaveURL(/\/2$/);
   await expect(page.locator("#panel")).toContainText("Another trip is being saved");
   await expect(page.locator("#status")).toContainText("for offline.", { timeout: 60_000 });
   await expect(page.locator("#saved-line")).toHaveCount(0);
@@ -107,10 +110,11 @@ test("a slow save stays with its own trip, Cancel works mid-save, and the offlin
 
   // Offline: the saved trip opens without a false "not saved" note; satellite says it isn't saved.
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null);
+  await page.goto("/#/saved");
   await context.setOffline(true);
   await page.reload();
   await page.click("[data-open]");
-  await expect(page.locator("h1")).toContainText("Candidate 1");
+  await expect(page).toHaveURL(/\/1$/);
   // Inside the saved area there is no note. (On a tall phone screen, the first fit to the trip's width also
   // shows land above and below the saved box; a note there is true, so only the inside view is asserted.)
   await page.evaluate(() => {
@@ -121,6 +125,7 @@ test("a slow save stays with its own trip, Cancel works mid-save, and the offlin
   });
   await page.waitForTimeout(500);
   await expect(page.locator("#map-note")).toHaveCount(0);
-  await page.selectOption("#basemap", "satellite");
-  await expect(page.locator("#map-note")).toContainText("Satellite imagery isn't saved for offline use");
+  await page.selectOption("#basemap", "topo");  // both maps are saved with the trip
+  await page.waitForTimeout(300);
+  await expect(page.locator("#map-note")).toHaveCount(0);
 });

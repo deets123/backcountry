@@ -62,7 +62,7 @@ describe("chat across runs", () => {
     expect(renderChat({ ...INITIAL, run, chat: [{ role: "assistant", text: "", proposal, status: "open", runId: "r1" }] })).toContain('data-run="0"');
   });
   it("says that camps moved on the map aren't what the chat sees", () => {
-    expect(renderChat({ ...INITIAL, run, view: "trip", campsM: [1000, 2000] })).toContain("Chat uses the engine's camps, not the ones you moved.");
+    expect(renderChat({ ...INITIAL, run, view: "trip", campsM: [1000, 2000] })).toContain("Chat uses the planned camps, not the ones you moved.");
     expect(renderChat({ ...INITIAL, run, view: "trip", campsM: null })).not.toContain("not the ones you moved");
   });
 });
@@ -74,5 +74,21 @@ describe("the chat log", () => {
     expect(html).toContain("this trip");
     expect(html).toContain("From an earlier result");
     expect(html).not.toContain('data-run="0"');
+  });
+});
+
+describe("a half-typed message", () => {
+  const panel = (html: string) => { const el = document.createElement("div"); el.innerHTML = html; return el; };
+  const box = (el: HTMLElement) => el.querySelector<HTMLInputElement>("#chat-input")!;
+  const actions = { sendChat: () => {}, runProposal: () => {}, dismissProposal: () => {} };
+  it("survives a redraw, stays with its own trip, and is cleared once sent", () => {
+    const s = { ...INITIAL, run: { ...run, run_id: "draft-1" } as Run }, other = { ...s, run: { ...run, run_id: "draft-2" } as Run };
+    const first = panel(renderChat(s)); bindChat(first, actions);
+    box(first).value = 'make "day 2" shorter'; box(first).dispatchEvent(new Event("input"));
+    expect(box(panel(renderChat(other))).value).toBe("");
+    const again = panel(renderChat(s)); bindChat(again, actions);
+    expect(box(again).value).toBe('make "day 2" shorter');
+    again.querySelector<HTMLElement>("#chat-send")!.click();
+    expect(box(panel(renderChat(s))).value).toBe("");
   });
 });

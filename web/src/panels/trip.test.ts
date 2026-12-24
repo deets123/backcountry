@@ -15,21 +15,39 @@ function run(c: Partial<Candidate>): Run {
     known_gaps: ["water: map features only; whether water is present is unknown", "permits: not checked"], diff: null };
 }
 
+const shown = (html: string) => { const el = document.createElement("div"); el.innerHTML = html; return el.textContent!.replace(/\s+/g, " "); };
+
 describe("renderTrip", () => {
+  it("names the trip and its start, with miles, climbing and difficulty first", () => {
+    const start = { name: "Start", desc: "trailhead bear_rocks (Bear Rocks Trailhead)", lat: 39, lon: -79, dist_m: 0, ele: null, kind: "start" as const };
+    const t = shown(renderTrip({ ...INITIAL, run: run({ waypoints: [start], level: "hard" }), selected: 1, view: "trip" }));
+    expect(t).toContain("Bear Rocks loop Loop from Bear Rocks Trailhead"); expect(t).toContain("climbing2,023 ft"); expect(t).toContain("difficultyHard");
+    expect(t).not.toMatch(/candidate/i);
+  });
+  it("says climbing and difficulty are unknown rather than leaving them out", () => {
+    const t = shown(renderTrip({ ...INITIAL, run: run({ gain_ft: null, level: null }), selected: 1, view: "trip" }));
+    expect(t).toContain("climbingUnknown"); expect(t).toContain("difficultyUnknown");
+  });
+  it("shows only the picked day's stops", () => {
+    const plan = { nights: 1, daily_min_m: 1, daily_max_m: 2, max_gain_ft: null, ok: true, penalty: 0, notes: [], violations: [], camps: [],
+      days: [1, 2].map((i) => ({ index: i, start_m: (i - 1) * 15000, end_m: i * 15000, length_m: 15000, gain_ft: 1, loss_ft: 1, start_label: "", end_label: "" })) };
+    const html = renderTrip({ ...INITIAL, run: run({ plan }), selected: 1, view: "trip", day: 2 });
+    expect(html).toContain('data-index="2"'); expect(html).not.toContain('data-index="1"');
+  });
   it("works without a day plan and always shows known gaps and downloads", () => {
     const html = renderTrip({ ...INITIAL, run: run({}), selected: 1, view: "trip" });
     expect(html).toContain("Days weren't planned"); expect(html).toContain('id="known-gaps"'); expect(html).toContain("permits: not checked");
-    expect(html).toContain('href="/api/runs/r1/candidates/1.gpx"'); expect(html).toContain("18.64 mi"); expect(html).not.toMatch(/\bsafe\b/i);
+    expect(html).toContain('href="/api/runs/r1/candidates/1.gpx"'); expect(html).toContain("18.64 mi"); expect(html).toContain("18.6 mi"); expect(html).not.toMatch(/\bsafe\b/i);
   });
   it("renders days, camps and violations verbatim", () => {
-    const html = renderTrip({ ...INITIAL, selected: 1, view: "trip", run: run({ plan: {
+    const html = renderTrip({ ...INITIAL, selected: 1, view: "trip", day: 1, run: run({ plan: {
       nights: 1, daily_min_m: 1, daily_max_m: 2, max_gain_ft: 2500, ok: false, penalty: 1, notes: ["note A"],
       violations: ["Day 2: 12.4 mi is over the 11.00 mi daily max"],
       days: [{ index: 1, start_m: 0, end_m: 15000, length_m: 15000, gain_ft: 1000, loss_ft: 100, start_label: "Start", end_label: "Camp 1" },
              { index: 2, start_m: 15000, end_m: 30000, length_m: 15000, gain_ft: null, loss_ft: null, start_label: "Camp 1", end_label: "End" }],
       camps: [{ index: 1, dist_m: 15000, lat: 39, lon: -79, on_source: "osm:way/1", on_name: "Red Creek Trail", nearby: [], note: "camp_location: unverified",
         pinned: true, site: null, nearest_water: { source: "osm:way/2", kind: "stream crossing", name: "Red Creek", distance_m: 61 } }] } }) });
-    expect(html).toContain("Day 1"); expect(html).toContain("9.32 mi"); expect(html).toContain("1,000 ft"); expect(html).toContain("unknown");
+    expect(html).toContain("Day 1"); expect(html).toContain("9.3 mi, 1,000 ft up, 100 ft down"); expect(html).toContain("unknown");
     expect(html).toContain("Constraint not met: Day 2: 12.4 mi is over the 11.00 mi daily max"); expect(html).toContain("note A");
     expect(html).toContain("Camp 1"); expect(html).toContain("pinned by you"); expect(html).toContain("Red Creek Trail"); expect(html).toContain("Location unverified");
     expect(html).toContain("200 ft"); expect(html).toContain("presence unknown"); expect(html).toContain('href="/api/runs/r1/candidates/1.gpx?day=2"');
@@ -41,14 +59,14 @@ function saved(over: Partial<SavedTrip> = {}): SavedTrip {
   const r = run({ geometry: { type: "LineString", coordinates: [[-79.4, 39], [-79.4, 39.01]] } });
   return { id: "r1-1", savedAt: "2026-10-14T12:00:00Z", startName: "Bear Rocks Trailhead", run: r, index: 1, campsM: null,
     gpx: { whole: "<gpx/>", days: [] }, trails: { type: "FeatureCollection", attribution: "", features: [] }, box: [-79.41, 38.99, -79.39, 39.02],
-    tiles: { cache: "trip-r1-1", total: 760, saved: 760, missingByZoom: {} }, bytes: 16_000_000, persisted: true, complete: true, problems: [], ...over };
+    tiles: { cache: "trip-r1-1", total: 760, saved: 760, missingByZoom: {}, basemaps: ["topo", "satellite"] }, bytes: 16_000_000, persisted: true, complete: true, problems: [], ...over };
 }
 
 describe("renderTrip, offline parts", () => {
   it("offers to save with an estimate, and shows progress while saving", () => {
     const r = run({ geometry: { type: "LineString", coordinates: [[-79.4, 39], [-79.4, 39.01]] } });
     const html = renderTrip({ ...INITIAL, run: r, view: "trip" });
-    expect(html).toMatch(/id="save-offline">Save for offline \(about \d+ map tiles, \d+ MB\)/);
+    expect(html).toMatch(/id="save-offline">Save for offline<small>about \d+ map tiles, \d+ MB<\/small>/);
     const busy = renderTrip({ ...INITIAL, run: r, view: "trip", saving: { id: "r1-1", done: 312, total: 760, failed: 2 } });
     expect(busy).toContain("Saving map tiles: 312 / 760 · 2 failed"); expect(busy).toContain('id="save-cancel"');
   });
@@ -92,6 +110,11 @@ describe("renderTrip, review fixes", () => {
     expect(renderTrip({ ...INITIAL, run: ok.run, view: "trip", saved: [ok], savedId: ok.id, tilesMissing: true })).toContain("Save again");
     expect(renderTrip({ ...INITIAL, run: t.run, view: "trip", saved: [t], savedId: t.id, offline: true })).not.toContain('id="save-offline"');
   });
+  it("offers Save again for a trip saved before aerial imagery was", () => {
+    const old = saved({ tiles: { cache: "trip-r1-1", total: 760, saved: 760, missingByZoom: {} } });
+    expect(renderTrip({ ...INITIAL, run: old.run, view: "trip", saved: [old], savedId: old.id })).toContain('id="save-offline">Save again');
+    expect(renderTrip({ ...INITIAL, run: old.run, view: "trip", saved: [old], savedId: old.id, offline: true })).not.toContain('id="save-offline"');
+  });
   it("keeps the junction checkbox's state", () => {
     const r = run({ ...geo, waypoints: [{ name: "J", desc: "j", lat: 39, lon: -79.4, dist_m: 1, ele: null, kind: "junction" }] });
     expect(renderTrip({ ...INITIAL, run: r, view: "trip", junctions: true })).toContain('id="junctions" checked');
@@ -123,15 +146,13 @@ describe("levels in the trip view", () => {
       days: days as never, camps: [] } }) });
 
   it("days show level, miles, gain and reasons", () => {
-    const html = withDays([day(1, 0, 4.6 * M, rating()), day(2, 4.6 * M, 30000, rating({ level: "hard", reasons: ["steep", "scramble (tagged)"] }))]);
-    expect(html).toContain('Day 1 · <span class="lvl lvl-easy">Easy</span> · 4.60 mi · +720 ft');
-    expect(html).toContain('<span class="lvl lvl-hard">Hard</span> · 14.04 mi · +720 ft · steep, scramble (tagged)');
+    const t = shown(withDays([day(1, 0, 4.6 * M, rating()), day(2, 4.6 * M, 30000, rating({ level: "hard", reasons: ["steep", "scramble (tagged)"] }))]));
+    expect(t).toMatch(/Day 1 ?4\.6 mi, 720 ft up, 300 ft down.*Easy/); expect(t).toMatch(/14\.0 mi, 720 ft up.*Hard: steep, scramble \(tagged\)/);
   });
-  it("unknown level says Level unknown", () => {
-    const html = withDays([day(1, 0, 15000, rating({ level: null, effort: null })), day(2, 15000, 30000, null)], { level: null });
-    expect(html).toContain('Day 1 · <span class="lvl">Level unknown</span>');
-    expect(html).toContain("Level unknown: no elevation data for this day.");
-    expect(html).not.toContain("Day 2 · <span");  // no rating stored (a trip saved before levels): no level shown at all
+  it("unknown level says so, and a day saved before levels says nothing", () => {
+    const t = shown(withDays([day(1, 0, 15000, rating({ level: null, effort: null })), day(2, 15000, 30000, null)], { level: null }));
+    expect(t).toContain("Difficulty unknown"); expect(t).toContain("There is no elevation data for this day.");
+    expect(t.match(/Difficulty unknown/g)).toHaveLength(1);
   });
   it("details list the steep stretch and terrain unknown share", () => {
     const html = withDays([day(1, 0, 15000, rating({ level: "hard", reasons: ["steep"], effort: 151.6,
@@ -151,7 +172,7 @@ describe("levels in the trip view", () => {
   });
   it("a day hike shows its level", () => {
     const html = renderTrip({ ...INITIAL, selected: 1, view: "trip", run: run({ level: "moderate", rating: rating({ level: "moderate", reasons: ["steep"] }) }) });
-    expect(html).toContain('Level: <span class="lvl lvl-moderate">Moderate</span> · steep');
+    expect(shown(html)).toContain("Moderate: steep");
   });
 });
 
@@ -182,39 +203,6 @@ describe("shuttle", () => {
   });
   it("a loop has no shuttle links", () => {
     expect(renderTrip({ ...INITIAL, run: run({ kind: "loop", waypoints: wps }), selected: 1, view: "trip" })).not.toContain("Shuttle drive");
-  });
-});
-
-describe("Before you go", () => {
-  const UNKNOWN = "Everything else (water, conditions, permits and closures the sources don't list): unknown.";
-  const notice = (kind: "permit" | "unknown" | "info", text: string, matched = false) => ({
-    kind, text, applies_to: matched ? "trail: Angels Landing Trail" : null, matched,
-    source: matched ? { name: "OpenStreetMap", ref: null, as_of: "2026-10-26", checked_at: null } : null, links: [] as string[],
-  });
-  it("shows the block before the days, with the unknown line, and marks new notices", () => {
-    const permit = notice("permit", "Permit to hike Angels Landing Trail, 0.4 mi of this trip.", true);
-    const r = run({ notices: [permit, notice("unknown", UNKNOWN)] });
-    const html = renderTrip({ ...INITIAL, run: r, selected: 1, view: "trip", noticesNew: ["permit|Permit to hike Angels Landing Trail, 0.4 mi of this trip."] });
-    expect(html.indexOf("<h2>Before you go</h2>")).toBeGreaterThan(0);
-    expect(html.indexOf("<h2>Before you go</h2>")).toBeLessThan(html.indexOf("<h2>Days</h2>"));
-    expect(html).toContain("new since you saved");
-    expect(html).toContain(UNKNOWN.replace("'", "&#39;"));  // escaped like every other source text
-    expect(html).not.toContain("Checking park notices…");
-  });
-  it("says it is checking while the park's notices are pending", () => {
-    const r = run({ notices: [notice("unknown", UNKNOWN)] });
-    r.search.notices_pending = true;
-    expect(renderTrip({ ...INITIAL, run: r, selected: 1, view: "trip" })).toContain("Checking park notices…");
-  });
-  it("escapes notice text", () => {
-    const html = renderTrip({ ...INITIAL, run: run({ notices: [notice("info", "<script>x</script>")] }), selected: 1, view: "trip" });
-    expect(html).not.toContain("<script>x</script>");
-    expect(html).toContain("&lt;script&gt;");
-  });
-  it("says when a trip was saved before notices existed", () => {
-    const html = renderTrip({ ...INITIAL, run: run({}), selected: 1, view: "trip" });
-    expect(html).toContain("<h2>Before you go</h2>");
-    expect(html).toContain("weren't checked when this trip was planned");
   });
 });
 

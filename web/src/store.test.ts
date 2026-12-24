@@ -37,4 +37,17 @@ describe("store", () => {
     s.set({ status: "a" }); off(); s.set({ status: "b" });
     expect(n).toBe(1);
   });
+  // Before the redesign every phone stored "topo" without anyone choosing it, so that value is ignored once.
+  it("starts on aerial, ignores a base map stored before the redesign, and keeps one chosen after it", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("backcountry.v1", JSON.stringify({ region: "dolly_sods", basemap: "topo" }));
+    const s = createStore(loadPersisted(storage));
+    expect(s.get().basemap).toBe("satellite");
+    expect(s.get().region).toBe("dolly_sods");
+    persist(s, storage);
+    s.set({ basemap: "topo" });
+    expect(loadPersisted(storage).basemap).toBe("topo");
+    storage.setItem("backcountry.v1", JSON.stringify({ look: 2, basemap: "hybrid" }));  // USGS retired that layer in November 2026
+    expect(loadPersisted(storage).basemap).toBeUndefined();
+  });
 });

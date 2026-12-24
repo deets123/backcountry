@@ -1,28 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { profilePath, profileSvg } from "./profile";
+import { MI, trip } from "./fixtures/trip";
+import { dayProfileSvg } from "./profile";
+import { tripDays } from "./stops";
 
-describe("profile", () => {
-  it("builds a path across the width with the high point at the top", () => {
-    const d = profilePath([0, 100, 200], [1000, 1100, 1000], 200, 100, 10);
-    expect(d.startsWith("M10.0,")).toBe(true);
-    const ys = [...d.matchAll(/[ML](\d+(?:\.\d+)?),(\d+(?:\.\d+)?)/g)].map((m) => Number(m[2]));
-    expect(Math.min(...ys)).toBeCloseTo(10, 0);
-    expect(Math.max(...ys)).toBeCloseTo(90, 0);
+const ys = (svg: string) => [...svg.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+
+describe("dayProfileSvg", () => {
+  const c = trip(10, [5]);
+  c.profile = { d_m: [0, 2 * MI, 5 * MI, 8 * MI, 10 * MI], z_m: [1000, 1200, 1100, 1600, 1000] };
+  const [one, two] = tripDays(c);
+  it("draws the day across the full width in its own color, with its lowest and highest points in feet", () => {
+    const svg = dayProfileSvg(c, two!);
+    const xs = ys(svg).map(([x]) => x);
+    expect(Math.min(...xs)).toBeCloseTo(0); expect(Math.max(...xs)).toBeCloseTo(340);
+    expect(svg).toContain("#F0703A"); expect(svg).toContain("3,281 to 5,249 ft");
   });
-  it("marks camps and labels axes in miles and feet", () => {
-    const svg = profileSvg({ d_m: [0, 1609.344, 3218.688], z_m: [1000, 1100, 1000] },
-      [{ index: 1, start_m: 0, end_m: 1609.344, length_m: 1609.344, gain_ft: 1, loss_ft: 0, start_label: "Start", end_label: "Camp 1" },
-       { index: 2, start_m: 1609.344, end_m: 3218.688, length_m: 1609.344, gain_ft: 0, loss_ft: 1, start_label: "Camp 1", end_label: "End" }]);
-    expect(svg).toContain("<svg"); expect(svg).toContain("Camp 1"); expect(svg).toContain("mi"); expect(svg).toContain("ft");
-    expect(svg).not.toMatch(/\bm\b/);
+  it("keeps one height scale for the whole trip, so days can be compared", () => {
+    const top = (svg: string) => Math.min(...ys(svg).map(([, y]) => y));
+    expect(top(dayProfileSvg(c, one!))).toBeGreaterThan(top(dayProfileSvg(c, two!)) + 10);  // day 1's top is lower: higher y
   });
-  it("says unknown instead of drawing when elevation is missing", () => {
-    expect(profileSvg(null, null)).toContain("unknown");
-    expect(profileSvg({ d_m: [0, 10], z_m: [1, null] }, null)).toContain("unknown");
+  it("starts and ends a day on the line even when no sample falls there", () => {
+    const d = trip(10, [4]); d.profile = { d_m: [0, 10 * MI], z_m: [1000, 2000] };
+    expect(dayProfileSvg(d, tripDays(d)[0]!)).toContain("3,281 to 4,593 ft");  // 1,000 m to 1,400 m
   });
-  it("marks the user's position when given", () => {
-    const svg = profileSvg({ d_m: [0, 1000, 2000], z_m: [1000, 1100, 1000] }, null, 600, 140, 500);
-    expect(svg).toContain('class="you"'); expect(svg).toContain(">you<");
-    expect(profileSvg({ d_m: [0, 1000], z_m: [1, 2] }, null)).not.toContain('class="you"');
+  it("says elevation is unknown when any height is missing", () => {
+    expect(dayProfileSvg({ ...c, profile: { d_m: [0, 10 * MI], z_m: [1, null] } }, one!)).toContain("Elevation unknown");
+    expect(dayProfileSvg({ ...c, profile: null }, one!)).toContain("Elevation unknown");
+  });
+  it("marks a position inside the day only", () => {
+    expect(dayProfileSvg(c, one!, 2 * MI)).toContain('class="you"'); expect(dayProfileSvg(c, one!, 7 * MI)).not.toContain('class="you"');
   });
 });

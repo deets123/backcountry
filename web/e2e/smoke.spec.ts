@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+/** The open trip's name, worked out by the page itself: the heading must be the picked trip's. */
+const openTrip = (page: import("@playwright/test").Page) => page.evaluate(() => {
+  const s = (window as unknown as { backcountry: { store: { get(): { run: { run_id: string }; selected: number } } } }).backcountry.store.get();
+  return `${s.run.run_id}/${s.selected}`;
+});
+
 test("plan, compare, open a trip, download its GPX", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#map canvas")).toBeVisible();
@@ -16,12 +22,14 @@ test("plan, compare, open a trip, download its GPX", async ({ page }) => {
   await expect(page.locator(".card")).toHaveCount(3, { timeout: 30_000 });
   await expect(page.locator(".status.error")).toHaveCount(0);  // the compare view replaced the plan panel; no error anywhere
   await page.locator(".card").nth(1).click();
-  await expect(page.locator(".card.selected")).toContainText("Candidate 2");
+  const name = await page.locator(".card.selected b").first().innerText();
+  await expect(page.locator(".card.selected")).toHaveAttribute("data-index", "2");
   await page.click("#open-trip");
-  await expect(page.locator("h1")).toContainText("Candidate 2");
+  await expect(page.locator("h1")).toHaveText(name);
+  expect(await openTrip(page)).toMatch(/\/2$/);
   await expect(page.locator("#known-gaps")).toContainText("Not checked by this tool");
   await expect(page.locator(".days")).toContainText("Day 1");
-  const [download] = await Promise.all([page.waitForEvent("download"), page.click('a[href$="/candidates/2.gpx"]')]);
+  const [download] = (await page.click("#to-files"), await Promise.all([page.waitForEvent("download"), page.click('a[href$="/candidates/2.gpx"]')]));
   expect(download.suggestedFilename()).toMatch(/candidate_2\.gpx$/);
   const text = (await (await download.createReadStream()).toArray()).join("");  // chunks stringify as UTF-8
   expect(text).toContain("<trk>");
@@ -54,11 +62,13 @@ test("every view opens scrolled to its top", async ({ page }) => {
   await page.click("#generate");
   await expect(page.locator(".card")).toHaveCount(3, { timeout: 30_000 });
   await page.click("#open-trip");
-  await expect(page.locator("h1")).toContainText("Candidate 1");
-  // Before you go: the test server has no NPS key, so the block says so and ends with the unknown line
+  await expect(page.locator(".facts")).toBeVisible();
+  // Before you go: the test server has no NPS key, so the page says so and ends with the unknown line
+  await page.click("#open-before");
   await expect(page.getByRole("heading", { name: "Before you go" })).toBeVisible();
   await expect(page.getByText("Park notices from the National Park Service aren't set up on this server.")).toBeVisible();
   await expect(page.getByText("Everything else (water, conditions, permits and closures the sources don't list): unknown.")).toBeVisible();
+  await page.click("#close-before");
   await page.locator("#panel").evaluate((el) => { el.scrollTop = el.scrollHeight; });  // thumb scrolled to the bottom buttons
   expect(await page.locator("#panel").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await page.click("#replan");
@@ -112,7 +122,7 @@ test("set day 1 easy in the day strip and generate", async ({ page }) => {
   await page.click("#generate");
   await expect(page.locator(".card")).toHaveCount(3, { timeout: 30_000 });
   await page.click("#open-trip");
-  await expect(page.locator(".days .day-row").first().locator(".lvl")).toBeVisible();  // a level chip (unknown without a DEM)
+  await expect(page.locator(".day .why").first()).toContainText(/Easy|Moderate|Hard|Strenuous|Difficulty unknown/);  // unknown without a DEM
 });
 
 test("search for a place and open it", async ({ page }) => {
@@ -142,7 +152,7 @@ test("one way: pick a suggested finish, plan, and see the shuttle links", async 
   await finish.click();
   await expect(page.locator("[data-finish].on")).toHaveCount(1);
   await page.click("#generate");
-  await expect(page.locator(".card").first()).toContainText("one way", { timeout: 30_000 });
+  await expect(page.locator(".card").first()).toContainText("one way", { timeout: 30_000, ignoreCase: true });
   await page.click("#open-trip");
   await expect(page.locator("a", { hasText: "Shuttle drive in Google Maps" })).toHaveAttribute("href", /google\.com\/maps\/dir\/\?api=1&origin=/);
   await expect(page.locator("#panel")).toContainText("Check road conditions");
