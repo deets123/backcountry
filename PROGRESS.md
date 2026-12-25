@@ -1832,6 +1832,12 @@ Known limits: two-digit years ("12/17/26") aren't read; an undated closure whose
 that doesn't start "The/This closure" is kept. Some ended closures are still shown, the safe direction: "expires on April 30, 2026", "through Sunday, April
 19, 2026", "until the end of April 2026", "April 28 - May 3, 2026".
 
+## Trip titles and waypoints use a start's first name (2026-12-25; branch `start-names`)
+
+A place the data names several ways was shown with every name joined ("Doyles River Falls | Doyles River Parking |
+Browns Gap to ..."). Trip titles, waypoints and day labels now use its first name, as trip names already did; the
+run's `start.name` keeps all the data's names. The CLI's own output files are unchanged.
+
 ## Redesign milestone 5: Stats (2026-12-25; branch `stats`)
 
 Design: `docs/superpowers/specs/2026-12-23-redesign-design.md`. Plan: `docs/superpowers/plans/2026-12-24-redesign-m5-stats.md`.

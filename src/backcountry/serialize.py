@@ -103,12 +103,17 @@ def trip_title(kind: str, start_text: str, finish_text: str | None = None) -> tu
     return f"{start_text} to {start_text} ({kind})", f"{start_text} ({kind})"
 
 
+def first_name(name: str | None) -> str | None:
+    """A place the data names several ways ("Doyles River Falls | Doyles River Parking"): its first name, not all."""
+    return name.split(" | ")[0] if name else name
+
+
 def named_start(start: dict) -> str | None:
     """The start's own name for a trip name: a trailhead's or the data's, not "map point ..." or "an unnamed start point"."""
     name = start.get("name")
     if not name or name == "an unnamed start point" or name.startswith("map point "):
         return None
-    return name.split(" | ")[0]  # a place the data names several ways: its first name, not all of them
+    return first_name(name)
 
 
 def candidate_payload(i: int, c, start_text: str, osm_retrieved_at: str, finish_text: str | None = None,
@@ -169,8 +174,9 @@ def run_payload(run_id: str, region, result, raw, tg, generated_at: str, diff: s
         "run_id": run_id, "region": region.id, "request": result.request.to_dict(), "generated_at": generated_at,
         "start": result.start,
         "search": {k: v for k, v in report.items() if k != "candidates"},
-        "candidates": [candidate_payload(i, c, result.start.get("name") or result.start["how"], tg.retrieved_at,
-                                         (report.get("finish") or {}).get("name") or (report.get("finish") or {}).get("how"),
+        "candidates": [candidate_payload(i, c, first_name(result.start.get("name")) or result.start["how"], tg.retrieved_at,
+                                         first_name((report.get("finish") or {}).get("name"))
+                                         or (report.get("finish") or {}).get("how"),
                                          named_start(result.start), (report.get("destination") or {}).get("name"))
                        for i, c in enumerate(report["candidates"], 1)],
         "data_sources": data_sources(region, raw, result),
