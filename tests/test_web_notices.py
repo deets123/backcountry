@@ -1098,3 +1098,18 @@ def test_until_for_a_closures_start_isnt_its_end(quote):
     ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
     ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
     assert ok is not None, why
+
+
+@pytest.mark.parametrize("page, quote", [
+    ("The road is closed until April 19, 2026. The closure has been extended until further notice.",
+     "The road is closed until April 19, 2026."),
+    ("Update: extended until further notice. The road is closed until April 19, 2026.",
+     "The road is closed until April 19, 2026."),
+    ("The road is closed. The closure was expected to last until April 19, 2026. It has been extended until further notice.",
+     "The road is closed."),
+    ("The road is closed until April 19, 2026. Work continues into June 2027.", "The road is closed until April 19, 2026."),
+])
+def test_a_paragraph_that_says_the_closure_goes_on_keeps_it(page, quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why

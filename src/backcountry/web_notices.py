@@ -473,10 +473,14 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
         # its own end dates have passed; or it gives none and the very next sentence, in the same paragraph, is a
         # closure that ended and plainly the same one ("The closure will limit access on FR 19." then "The closure is
         # anticipated to remain in place until April 19, 2026.")
+        # Either way, nothing in its paragraph may say it goes on or point later ("...has been extended until further
+        # notice.", "Work continues into June 2027.").
         after = _next_sentence(page["text"], raw_at.end()) if raw_at else ""
-        if closure_ended(quote, month) or (
+        para = (page["text"][:raw_at.start()].rsplit("\n", 1)[-1] + quote + " " + after) if raw_at else quote
+        trip = tuple(map(int, month.split("-")))
+        if (closure_ended(quote, month) or (
                 not end_dates(quote) and not _GOES_ON.search(quote) and re.match(r"(The|This) closure\b", after)
-                and closure_ended(after, month)):
+                and closure_ended(after, month))) and not _GOES_ON.search(para) and not _later_date(para, trip):
             return None, "a closure that ended before the trip"
     lines = lead.split("\n")
     line = lines[-1]

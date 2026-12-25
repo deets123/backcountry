@@ -1730,6 +1730,8 @@ until April 19, 2026", shown in December with no page date. Your call: the bette
   April 19, 2026" is kept; an "or" with no date ("or completion of repairs") counts as not ended, like "until".
   And nothing in the quote may point later: any date from the trip's month on, or any year after the trip's, keeps it
   ("closed April 19-22, 2026 and May 19-22, 2027").
+- And nothing in the quote's paragraph, before or after it, may say it goes on or point later ("The closure has been
+  extended until further notice.", "Work continues into June 2027.").
 - Start, "since", "effective" and posting dates are never ends; anything saying "until further notice", "each year",
   "annually", "seasonal", "indefinitely", "extended", "or longer/later", "at least", "at the earliest", "no earlier
   than" or "not before" is never dropped by its dates.
@@ -1750,6 +1752,4 @@ each is now a test.
 
 Known limits: two-digit years ("12/17/26") aren't read; an undated closure whose ending is stated two sentences later
 is kept. Some ended closures are still shown, the safe direction: "expires on April 30, 2026", "through Sunday, April
-19, 2026", "until the end of April 2026", "April 28 - May 3, 2026". "The road is closed. The closure was expected to
-last until April 19, 2026. It has been extended until further notice." still loses its first sentence (the extension
-is two sentences on).
+19, 2026", "until the end of April 2026", "April 28 - May 3, 2026".
