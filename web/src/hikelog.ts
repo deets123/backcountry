@@ -1,6 +1,7 @@
 // What someone has hiked, as one list: the server's hike log, joined with what this phone hasn't sent yet. Every total on
 // the Stats page is added up from this list, so the totals and the list can't disagree. A hike only this phone has is worked
 // out from its saved trip by the server's own rules (src/backcountry/hikes.py); hikelog.test.ts holds the two together.
+import { ApiError } from "./api";
 import { LEVEL_ORDER, rateStretch, tripLevel } from "./difficulty";
 import { cumulativeFeet, interp } from "./elevation";
 import { FT_PER_M } from "./format";
@@ -106,3 +107,77 @@ export function totalsOf(all: StatHike[]): StatTotals {
   return { hikes: hikes.length, lengthM: sum((h) => h.length_m), gainFt: sum((h) => h.gain_ft ?? 0), gainUnknown: hikes.filter((h) => h.gain_ft === null).length, nights: sum((h) => h.nights),
     areas: new Set(hikes.map((h) => h.region)).size, longestDayM: days.length ? days.reduce((a, b) => Math.max(a, b)) : null, hardest, notCounted: all.length - hikes.length };
 }
+
+/** Someone's hike log as the server last gave it, and when. */
+export interface HikeLog { login: string | null; hikes: LoggedHike[]; at: string }
+interface LogState { log: HikeLog | null; logState: "loading" | "failed" | null; /** The server's own words, when it answered but couldn't. */ logProblem: string | null }
+
+export interface LogDeps {
+  get(): LogState; set(patch: Partial<LogState>): void;
+  /** The server's list, and whose it is. */
+  getHikes(): Promise<{ login: string | null; hikes: LoggedHike[] }>;
+  /** Whose log to show: who is signed in, or with no server who was last. Undefined while it isn't known. */
+  login(): string | null | undefined;
+  /** Who was signed in last, for when the asking fails before that's known. */
+  last(): string | null | undefined;
+  /** Hikes removed here that the server hasn't heard about yet. */
+  pendingDeletes(login: string | null): string[];
+  read(login: string | null): Promise<HikeLog | null>; keep(log: HikeLog): Promise<void>;
+  now(): string;
+}
+
+/** Fetches the hike log and keeps the last copy. What's changed here always wins over an answer asked for before it. */
+export function createLog(d: LogDeps) {
+  let turn = 0, running: Promise<void> | null = null, keeping: Promise<void> = Promise.resolve();
+  const keep = (log: HikeLog) => { keeping = keeping.then(() => d.keep(log)).catch(() => { /* it's shown all the same */ }); return keeping; };
+  const without = (log: HikeLog): HikeLog => { const gone = d.pendingDeletes(log.login); return gone.length ? { ...log, hikes: log.hikes.filter((h) => !gone.includes(h.hike_id)) } : log; };
+
+  /** Someone's last copy, until the answer is here. Another person's list goes at once. */
+  async function showCopy(login: string | null) {
+    const { log } = d.get();
+    if (log?.login === login) return;
+    if (log) d.set({ log: null });
+    const copy = await d.read(login).catch(() => null), now = d.login();
+    if (copy && !d.get().log && (now === undefined || now === login)) d.set({ log: without(copy) });
+  }
+
+  async function ask(): Promise<void> {
+    for (;;) {
+      const asked = turn, login = d.login();
+      if (login !== undefined) await showCopy(login);
+      d.set({ logState: "loading", logProblem: null });
+      try {
+        const answer = await d.getHikes();
+        if (turn !== asked || d.login() !== answer.login) continue;  // changed since, or someone else's: once more
+        const log = without({ ...answer, at: d.now() });
+        d.set({ log, logState: null });
+        return await keep(log);
+      } catch (e) {
+        const now = d.login(), whose = now === undefined ? d.last() : now;
+        if (whose !== undefined) await showCopy(whose);
+        return d.set({ logState: "failed", logProblem: e instanceof ApiError && e.status === 0 ? null : (e as Error).message });
+      }
+    }
+  }
+
+  function change(login: string | null | undefined, fn: (hikes: LoggedHike[]) => LoggedHike[]) {
+    turn++;
+    const { log } = d.get();
+    if (!log || (login !== undefined && log.login !== login)) return;
+    const next = { ...log, hikes: fn(log.hikes) };
+    d.set({ log: next });
+    void keep(next);
+  }
+
+  return {
+    /** Asks the server. One at a time: asked during one, that one's answer is for both. */
+    load(): Promise<void> { return running ??= ask().finally(() => { running = null; }); },
+    /** A hike changed on this phone: an answer on its way may not know about it. */
+    changed(): void { turn++; },
+    /** The server took a hike: this is how it has it. */
+    took(h: LoggedHike, login: string | null): void { change(login, (hikes) => [h, ...hikes.filter((x) => x.hike_id !== h.hike_id)]); },
+    /** A hike was removed on this phone. */
+    dropped(id: string): void { change(undefined, (hikes) => hikes.filter((x) => x.hike_id !== id)); },
+  };
+}
+export type HikeLogKeeper = ReturnType<typeof createLog>;

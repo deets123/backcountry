@@ -3,11 +3,12 @@ import { ApiError } from "./api";
 import { hikeStore, sentNote, type HikeRecord } from "./hike";
 import { lastLogin, removeHike, syncHikes, type HikeSync } from "./hikesync";
 import { storedDeletes } from "./friends";
+import type { LoggedHike } from "./types";
 
 const rec = (id: string): HikeRecord => ({ hike_id: id, tripId: "r1-1", sent: false, by: "me@x.com", body: { run_id: "r1", candidate: 1, started_on: "2026-10-09", finished_on: "2026-10-11", walked_m: null, day_ends_m: null } });
 let who: string | null | undefined;
 let d: HikeSync & { put: ReturnType<typeof vi.fn>; del: ReturnType<typeof vi.fn> };
-beforeEach(() => { who = "me@x.com"; localStorage.clear(); d = { hikes: hikeStore(localStorage), login: () => who, deletes: (l) => storedDeletes(localStorage, `t:${l}`), put: vi.fn(async () => ({})), del: vi.fn(async () => ({})) }; });
+beforeEach(() => { who = "me@x.com"; localStorage.clear(); d = { hikes: hikeStore(localStorage), login: () => who, deletes: (l) => storedDeletes(localStorage, `t:${l}`), put: vi.fn(async () => ({}) as LoggedHike), del: vi.fn(async () => ({})) }; });
 const offline = () => { throw new ApiError("no", 0); };
 
 describe("sending hikes", () => {
@@ -41,6 +42,16 @@ describe("sending hikes", () => {
   it("one removed in another tab while its upload's answer was lost is removed there too", async () => {
     d.hikes.add(rec("a")); d.put.mockImplementationOnce(async () => { d.hikes.remove("a"); offline(); });
     await syncHikes(d); expect(d.del).toHaveBeenCalledWith("a");
+  });
+});
+
+describe("what the server answers", () => {
+  it("is passed on, once the record says it's sent, with whose it is", async () => {
+    const got: unknown[] = []; d.put.mockImplementation(async (id: string) => ({ hike_id: id })); d.took = (h, login) => { got.push([h.hike_id, login, d.hikes.records().find((r) => r.hike_id === h.hike_id)!.sent]); };
+    d.hikes.add(rec("a")); d.hikes.add(rec("b")); await syncHikes(d); expect(got).toEqual([["a", "me@x.com", true], ["b", "me@x.com", true]]);
+  });
+  it("isn't for a hike removed meanwhile", async () => {
+    let got = 0; d.took = () => { got++; }; d.hikes.add(rec("a")); d.put.mockImplementationOnce(async () => { d.hikes.remove("a"); return { hike_id: "a" }; }); await syncHikes(d); expect(got).toBe(0);
   });
 });
 

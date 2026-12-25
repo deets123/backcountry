@@ -1,5 +1,5 @@
 import { acceptFriend, ApiError, areaStatus, cancelPlan, cancelRequest, chat, copyFriendTrip, declineFriend, deleteMyTrip, difficulty, getFinishes,
-  deleteHike, putHike, getFriends, getFriendTrip, getFriendTrips, getMe, getMyTrips, getRun, putMyTrip, requestFriend, setTripVisible, unfriend, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
+  deleteHike, putHike, getFriends, getFriendTrip, getFriendTrips, getMe, getMyTrips, getRun, putMyTrip, requestFriend, setTripVisible, unfriend, getHikes, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
   getFeedPage, openArea, openFeedTrip, search, startFeed, startPlan, updateCheck, updateTrip } from "./api";
 import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
@@ -8,9 +8,11 @@ import { type Filters, filterToDrop, filtersKey, toFeedRequest, toForm } from ".
 import { initBeta, recordDelete, recordReplace, recordSave, storedDeletes, visibleAfterUpdate, type SyncDeps } from "./friends";
 import type { Fix } from "./gps";
 import { finishHike, hikedText, hikeStore, startHike, walked, type Hike } from "./hike";
+import { createLog } from "./hikelog";
 import { createMap, type TripMap } from "./map";
 import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
 import { refreshLevels } from "./offline/levels";
+import { keepLog, readLog } from "./offline/logcopy";
 import { saveTrip, tripId } from "./offline/save";
 import { createNav, openRoute, parseRoute } from "./nav";
 import { afterFailedPlan, runPlanJob, startInPlace } from "./planjob";
@@ -45,7 +47,7 @@ import { track } from "./track";
 import { startName, tripName } from "./tripname";
 import { createWakeLock } from "./wakelock";
 import { M_PER_MI } from "./format";
-import type { ChatMessage, Destination, GenerateRequest, RecentArea, Region, Run, TrailFeatureCollection, Trailhead } from "./types";
+import type { ChatMessage, Destination, GenerateRequest, Me, RecentArea, Region, Run, TrailFeatureCollection, Trailhead } from "./types";
 
 const DRAG_SNAP_M = 150; // a dropped camp must land this close to the route line
 
@@ -63,15 +65,16 @@ const LIVE_KEYS = new Set<keyof State>(["gps", "saving", "awake", "following"]);
 const HIKE_TICK_MS = 20_000; // how old the last position is, while the hike page is open
 const PLAN_LIMIT_MS = 120_000;
 const RECONNECT_MS = 15_000;
+const LOG_TIMEOUT_MS = 15_000;
 const BOOT_TIMEOUT_MS = 5000; // with saved trips on the phone, don't wait longer than this for the server
 const BOOT_TIMEOUT_NO_SAVED_MS = 15_000; // without them, still don't leave a blank screen for ever
 
 export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, handle: HTMLElement, tabs: HTMLElement, storage: Storage = localStorage) {
-  const hikes = hikeStore(storage);
+  const hikes = hikeStore(storage), last = lastLogin(storage);
   const win = doc.defaultView;
   // From the first moment the page the address names, when it can be shown before anything has loaded.
   const at = parseRoute(win?.location.hash ?? "")?.page, first: View = at === "plan" || at === "search" || at === "saved" ? at : "explore";
-  const store: Store = createStore({ ...loadPersisted(storage), hike: hikes.current(), hikes: hikes.records(), view: first });
+  const store: Store = createStore({ ...loadPersisted(storage), hike: hikes.current(), hikes: hikes.records(), who: last.get(), view: first });
   persist(store, storage);
   const geo = win?.navigator.geolocation;
   let map: TripMap | null = null;
@@ -93,10 +96,23 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
 
   const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips, getTrip, deletes: storedDeletes(storage) };
 
-  const last = lastLogin(storage);
   const signedIn = (): string | null | undefined => { const { me } = store.get(); return me ? me.login : undefined; };
   const hikeSync: HikeSync = { hikes, put: putHike, del: deleteHike, login: signedIn,
-    deletes: (login) => storedDeletes(storage, `backcountry.pendingHikeDeletes${login === null ? "" : `:${login}`}`) };
+    deletes: (login) => storedDeletes(storage, `backcountry.pendingHikeDeletes${login === null ? "" : `:${login}`}`),
+    took: (h, login) => { showHikes(); hikeLog.took(h, login); } };
+  /** The hike log, for Stats and Saved. The answer doesn't say whose it is, so that is asked with it: on a shared phone it
+   * may be someone else since the app was opened. */
+  const hikeLog = createLog({ get: store.get, set: store.set, read: readLog, keep: keepLog, now: () => new Date().toISOString(), last: last.get,
+    login: () => { const now = signedIn(); return now === undefined && store.get().offline ? last.get() : now; },
+    pendingDeletes: (login) => hikeSync.deletes(login).list(),
+    getHikes: async () => {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), LOG_TIMEOUT_MS);
+      try {
+        const [me, { hikes }] = await Promise.all([getMe(ctl.signal), getHikes(ctl.signal)]);
+        if (me.login !== signedIn()) setMe(me);
+        return { login: me.login, hikes };
+      } catch (e) { throw ctl.signal.aborted ? new ApiError("The server didn't answer.", 0) : e; } finally { clearTimeout(timer); }
+    } });
   let sending: Promise<void> | null = null, again = false;
   function showHikes() {
     const now = hikes.records();
@@ -105,21 +121,26 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   /** Sends finished hikes the server doesn't have. One at a time; asked during one, it goes round once more. */
   function sendHikes() {
     if (sending) { again = true; return; }
-    sending = syncHikes(hikeSync).then(showHikes, () => { /* tried again later */ })
+    sending = syncHikes(hikeSync).then((sent) => { showHikes(); if (sent) void hikeLog.load(); }, () => { /* tried again later */ })
       .finally(() => { sending = null; if (again) { again = false; sendHikes(); } });
   }
-  win?.addEventListener("online", () => { if (store.get().me) sendHikes(); else startBeta(); });
+  win?.addEventListener("online", () => { if (store.get().me) { sendHikes(); void hikeLog.load(); } else startBeta(); });
 
   /** Who is signed in; before the server says, who was last. */
   const byWhom = () => { const now = signedIn(); return now === undefined ? last.get() : now; };
 
+  function setMe(me: Me) {
+    const before = signedIn(), { log } = store.get();
+    store.set({ me, who: me.login, ...(log && log.login !== me.login ? { log: null } : {}),
+      ...(before !== undefined && before !== me.login ? { myTrips: null, friends: null, friendTrips: null } : {}) });  // someone else on this phone now
+    last.set(me.login);
+    sendHikes();
+    void hikeLog.load();
+  }
+
   /** Who is signed in and, in beta mode, the start-up sync: when the server first answers, at boot or later. */
   function startBeta() {
-    initBeta({ getMe, setMe: (me) => {
-      store.set({ me });
-      last.set(me.login);
-      sendHikes();
-    }, sync, after: async (sent) => { if (sent) await refreshSaved(); await refreshMyTrips(); } })
+    initBeta({ getMe, setMe, sync, after: async (sent) => { if (sent) await refreshSaved(); await refreshMyTrips(); } })
       .catch(() => { /* the note stays hidden */ });
   }
   const inBeta = () => store.get().me?.beta === true;
@@ -331,6 +352,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     const hike = hikes.current(), s = store.get();
     if (s.hike && hike?.id !== s.hike.id && s.view === "hike") nav.up(() => store.set({ hike, hikes: hikes.records(), view: "trip", ending: false }));
     else if (hike?.id !== s.hike?.id || e.key === "backcountry.hikes") store.set({ hike, hikes: hikes.records() });
+    if (e.key === "backcountry.hikes") { hikeLog.changed(); void hikeLog.load(); }
   });
 
   // The keyboard covers the bottom of the page on phones that don't make the page shorter for it.
@@ -736,7 +758,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       await actions.saveRun(s.run, i);
     },
     cancelSave() { saveAbort?.abort(); },
-    async showSaved() { await refreshSaved(); if (store.get().savedFilter === "friends") void refreshFriends(); void refreshMyTrips(); store.set({ view: "saved", status: "", error: null }); },
+    async showSaved() { await refreshSaved(); if (store.get().savedFilter === "friends") void refreshFriends(); void refreshMyTrips(); void hikeLog.load(); store.set({ view: "saved", status: "", error: null }); },
     // --- friends (private beta) ---
     async showFriends() {
       store.set({ view: "friends", status: "", error: null, friendTrip: null });
@@ -932,6 +954,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     async removeHike(id: string) {
       if (!win?.confirm("Remove this hike from your record?")) return;
       const done = removeHike(id, hikeSync);  // gone here at once; the server hears of it now or later
+      hikeLog.dropped(id);
       store.set({ hikes: hikes.records() });
       await done;
     },
@@ -1272,6 +1295,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         await startNav(moved());
         store.set({ status: "", error: (e as Error).message, canRetryOpen: true });  // Try again re-connects
       }
+      if (unreachable) void hikeLog.load();  // the last copy
     }
   }
   watchFeed();  // the first page can be Explore: nothing has changed yet that would start it

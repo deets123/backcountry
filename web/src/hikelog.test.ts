@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { ApiError } from "./api";
 import fixture from "./fixtures/hikelog.json";
-import { fromPhone, hikesOf, totalsOf } from "./hikelog";
+import { createLog, fromPhone, hikesOf, totalsOf, type HikeLog } from "./hikelog";
 import type { HikeRecord } from "./hike";
 import type { SavedTrip } from "./offline/db";
 import type { HikeLogAnswer, LoggedHike, Run } from "./types";
@@ -92,5 +93,68 @@ describe("one list", () => {
   });
   it("a hike goes with its trip to an updated copy on this phone", () => {
     const c = named("as planned"), h = hikesOf(list.hikes, [record(c, { sent: true, tripId: "newer-1" })], []).find((x) => x.hike_id === c.answer.hike_id)!; expect(h.tripId).toBe("newer-1");
+  });
+});
+
+describe("asking the server for them", () => {
+  const [one, two] = [list.hikes[0]!, list.hikes[1]!], ids = (s: { log: HikeLog | null }) => s.log?.hikes.map((h) => h.hike_id) ?? null;
+  let state: { log: HikeLog | null; logState: "loading" | "failed" | null; logProblem: string | null };
+  let who: string | null | undefined, copies: Map<string | null, HikeLog>, deletes: string[], asks: { answer(hikes: LoggedHike[], login?: string | null): void; fail(e: Error): void }[], shown: (string[] | null)[], log: ReturnType<typeof createLog>;
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  beforeEach(() => {
+    state = { log: null, logState: null, logProblem: null }; who = "me@x.com"; copies = new Map(); deletes = []; asks = []; shown = [];
+    log = createLog({ get: () => state, set: (p) => { state = { ...state, ...p }; if ("log" in p) shown.push(ids(state)); }, login: () => who, last: () => "me@x.com", now: () => "2026-12-24T10:00:00Z", pendingDeletes: () => deletes,
+      getHikes: () => new Promise((yes, no) => { asks.push({ answer: (hikes, login = who ?? null) => yes({ login, hikes }), fail: no }); }), read: async (l) => copies.get(l) ?? null, keep: async (l) => { copies.set(l.login, l); } });
+  });
+  const kept = (hikes: LoggedHike[], login: string | null = "me@x.com"): HikeLog => ({ login, hikes, at: "2026-12-20T10:00:00Z" });
+
+  it("shows the last copy first, then the answer, and keeps that", async () => {
+    copies.set("me@x.com", kept([one])); const done = log.load(); await settle(); expect(ids(state)).toEqual([one.hike_id]); expect(state.logState).toBe("loading");
+    asks[0]!.answer([one, two]); await done; expect(ids(state)).toEqual([one.hike_id, two.hike_id]); expect(state).toMatchObject({ logState: null, log: { at: "2026-12-24T10:00:00Z" } }); expect(copies.get("me@x.com")!.hikes).toHaveLength(2);
+  });
+  it("asks once when asked twice", async () => { const a = log.load(), b = log.load(); await settle(); expect(asks).toHaveLength(1); asks[0]!.answer([]); await Promise.all([a, b]); expect(asks).toHaveLength(1); expect(ids(state)).toEqual([]); });
+  it("a hike removed while the list is on its way never comes back, whichever is first", async () => {
+    copies.set("me@x.com", kept([one, two])); const done = log.load(); await settle();
+    deletes = [one.hike_id]; log.dropped(one.hike_id); expect(ids(state)).toEqual([two.hike_id]);
+    asks[0]!.answer([one, two]); await settle(); expect(asks).toHaveLength(2);  // asked before the removal: asked again
+    deletes = []; asks[1]!.answer([two]); await done; expect(ids(state)).toEqual([two.hike_id]);
+    expect(shown.slice(shown.findIndex((x) => x?.length === 1)).flat()).not.toContain(one.hike_id); expect(copies.get("me@x.com")!.hikes).toHaveLength(1);
+  });
+  it("one the server hasn't been told about is left out of its answer, and of the copy", async () => {
+    deletes = [one.hike_id]; copies.set("me@x.com", kept([one, two])); const done = log.load(); await settle(); expect(ids(state)).toEqual([two.hike_id]);
+    asks[0]!.answer([one, two]); await done; expect(ids(state)).toEqual([two.hike_id]); expect(copies.get("me@x.com")!.hikes).toHaveLength(1);
+  });
+  it("a change the server took while the list was on its way isn't shown undone", async () => {
+    const newer = { ...one, started_on: "2026-09-04" }, done = log.load(); await settle(); asks[0]!.answer([one, two]); await done;
+    const again = log.load(); await settle(); log.took(newer, "me@x.com"); expect(state.log!.hikes[0]!.started_on).toBe("2026-09-04");
+    asks[1]!.answer([one, two]); await settle(); expect(state.log!.hikes[0]!.started_on).toBe("2026-09-04"); asks[2]!.answer([newer, two]); await again; expect(state.log!.hikes[0]!.started_on).toBe("2026-09-04");
+  });
+  it("one it took that wasn't in the list is added, but a list that isn't known isn't made up from it", async () => {
+    log.took(one, "me@x.com"); expect(state.log).toBeNull();
+    const done = log.load(); await settle(); asks[0]!.answer([two]); await done; log.took(one, "me@x.com"); expect(ids(state)!.sort()).toEqual([one.hike_id, two.hike_id].sort());
+    log.took({ ...one, hike_id: "kims" }, "kim@x.com"); expect(ids(state)).toHaveLength(2);
+  });
+  it("someone else signing in while it's on its way sees only their own", async () => {
+    copies.set("me@x.com", kept([one])); copies.set("kim@x.com", kept([two], "kim@x.com")); const done = log.load(); await settle(); expect(ids(state)).toEqual([one.hike_id]); shown = [];
+    who = "kim@x.com"; asks[0]!.answer([one], "me@x.com"); await settle(); expect(ids(state)).toEqual([two.hike_id]); asks[1]!.answer([]); await done;
+    expect(ids(state)).toEqual([]); expect(shown.flat()).not.toContain(one.hike_id); expect(copies.get("me@x.com")!.hikes).toHaveLength(1);
+  });
+  it("the answer says whose it is: another person's is never kept as mine", async () => {
+    const done = log.load(); await settle(); who = "kim@x.com"; asks[0]!.answer([two], "kim@x.com"); await done; expect(state.log).toMatchObject({ login: "kim@x.com" }); expect(copies.has("me@x.com")).toBe(false);
+  });
+  it("online, nobody's copy shows until the server says who is signed in; with no server, the last person's does", async () => {
+    who = undefined; copies.set("me@x.com", kept([one])); const done = log.load(); await settle(); expect(state.log).toBeNull();
+    asks[0]!.fail(new ApiError("Can't reach it", 0)); await done; expect(ids(state)).toEqual([one.hike_id]); expect(state).toMatchObject({ logState: "failed", logProblem: null });
+  });
+  it("a failed ask keeps the list, with its date; without one it says so and is never an empty log", async () => {
+    let done = log.load(); await settle(); asks[0]!.fail(new ApiError("no", 0)); await done; expect(state).toEqual({ log: null, logState: "failed", logProblem: null });
+    copies.set("me@x.com", kept([one])); done = log.load(); await settle(); asks[1]!.fail(new ApiError("no", 0)); await done; expect(state).toMatchObject({ log: { at: "2026-12-20T10:00:00Z" }, logState: "failed" });
+  });
+  it("a log the server can't read is said in its own words", async () => {
+    const done = log.load(); await settle(); asks[0]!.fail(new ApiError("Your hike log can't be read right now.", 503)); await done; expect(state).toEqual({ log: null, logState: "failed", logProblem: "Your hike log can't be read right now." });
+  });
+  it("a phone that can't keep a copy still shows the list", async () => {
+    log = createLog({ get: () => state, set: (p) => { state = { ...state, ...p }; }, login: () => who, last: () => who, now: () => "x", pendingDeletes: () => [], getHikes: async () => ({ login: "me@x.com", hikes: [one] }), read: async () => { throw new Error("no database"); }, keep: async () => { throw new Error("full"); } });
+    await log.load(); expect(ids(state)).toEqual([one.hike_id]); expect(state.logState).toBeNull();
   });
 });

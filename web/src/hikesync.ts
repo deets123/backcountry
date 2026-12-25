@@ -4,15 +4,18 @@
 import { ApiError } from "./api";
 import type { SyncDeps } from "./friends";
 import type { HikeStore } from "./hike";
+import type { LoggedHike } from "./types";
 
 export interface HikeSync {
   hikes: HikeStore;
-  put(id: string, body: object): Promise<unknown>;
+  put(id: string, body: object): Promise<LoggedHike>;
   del(id: string): Promise<unknown>;
   /** Who is signed in: null with beta mode off, undefined while the server hasn't said. */
   login(): string | null | undefined;
   /** Someone's hikes removed here that the server hasn't heard about yet. */
   deletes(login: string | null): SyncDeps["deletes"];
+  /** The server took a hike, and has it like this. */
+  took?(h: LoggedHike, login: string | null): void;
 }
 
 /** Who was signed in last, for marking what's recorded with no signal: null is beta mode off, undefined is nobody known yet. */
@@ -49,9 +52,10 @@ export async function syncHikes(d: HikeSync): Promise<number> {
     const now = () => d.hikes.records().find((x) => x.hike_id === r.hike_id);  // as it is after the answer: its trip may have a new id
     try {
       uploading.add(r.hike_id);
-      try { await d.put(r.hike_id, r.body); } finally { uploading.delete(r.hike_id); }
+      let answer: LoggedHike;
+      try { answer = await d.put(r.hike_id, r.body); } finally { uploading.delete(r.hike_id); }
       const kept = now();
-      if (kept) { d.hikes.update({ ...kept, sent: true }); sent++; }
+      if (kept) { d.hikes.update({ ...kept, sent: true }); sent++; d.took?.(answer, login); }
       else await sendDelete(r.hike_id, d, login);  // removed while it was on its way
     } catch (e) {
       // it will never take this one: the trip is gone there, or something about the hike won't do

@@ -2,7 +2,7 @@
 import type { DifficultyAnswer, DifficultyBody } from "./offline/levels";
 import type { UpdateAnswer, UpdateCheck } from "./panels/update";
 import type { ApiErrorBody, AreaOpened, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, AreaStatus, ChatAnswer, FeaturesInView, FeedPage, FeedRequest, Finish, GenerateRequest, ParkNotices, PlanJob, RecentArea, Region,
-  Run, RunNotices, SearchResult, TrailFeatureCollection, Trailhead, HikeLogAnswer } from "./types";
+  Run, RunNotices, SearchResult, TrailFeatureCollection, Trailhead, HikeLogAnswer, LoggedHike } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public field?: string) {
@@ -32,8 +32,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /** Who is signed in (private beta); { beta: false } when the server runs locally. */
-export function getMe(): Promise<Me> {
-  return request<Me>("/api/me");
+export function getMe(signal?: AbortSignal): Promise<Me> {
+  return request<Me>("/api/me", { signal });
 }
 
 export interface RegionList { regions: Region[]; recent_areas: RecentArea[] }
@@ -184,5 +184,5 @@ export function openFeedTrip(id: string, tripId: string): Promise<Run> { return 
 
 // --- the hike log ---
 export function getHikes(signal?: AbortSignal): Promise<HikeLogAnswer> { return request("/api/hikes", { signal }); }
-export function putHike(id: string, body: object): Promise<unknown> { return request(`/api/hikes/${seg(id)}`, json("PUT", body)); }
+export function putHike(id: string, body: object): Promise<LoggedHike> { return request(`/api/hikes/${seg(id)}`, json("PUT", body)); }
 export function deleteHike(id: string): Promise<unknown> { return request(`/api/hikes/${seg(id)}`, { method: "DELETE" }); }
