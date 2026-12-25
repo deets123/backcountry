@@ -146,9 +146,11 @@ Answer:
 {"hike_id": "…", "name": "Red Creek and Big Stonecoal loop", "region": "dolly_sods", "region_name": "Dolly Sods",
  "kind": "loop", "level": "hard", "started_on": "2026-10-09", "finished_on": "2026-10-11", "nights": 2, "complete": true,
  "length_m": 35657.2, "gain_ft": 2984.2, "days": [{"index": 1, "length_m": 11885.7, "gain_ft": 412.6, "profile": [[0, 3950]]}],
- "trip": {"run_id": "…", "candidate": 2, "available": true}}
+ "walked_m": null, "day_ends_m": null, "trip": {"run_id": "…", "candidate": 2, "available": true, "length_m": 35657.2}}
 ```
 
+- `walked_m` and `day_ends_m` are as they were sent, and `trip.length_m` is the whole trip's length. A PUT replaces a hike
+  whole, so a change to its dates sends them back, or moved camps would be undone. (Added 2026-12-25 for Stats.)
 - `nights` is the difference between the dates, not the plan's nights.
 - When they stopped early, `length_m`, `gain_ft` and `days` cover only what they walked, and `complete` is false.
 - `level` describes the days as they were walked. Walked as planned, it is the trip's own level. When they stopped
