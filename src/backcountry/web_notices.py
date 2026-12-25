@@ -336,10 +336,28 @@ def end_dates(text: str) -> list[tuple[int, int]]:
     out = [(int(m.group(3)), _MONTH_NUM[m.group(1).lower()[:3]]) for m in _RANGE_DATE.finditer(text)
            if re.search(r"\bclos(ed|ure)( from| on)?[\s:,]*$", text[:m.start()], re.I)]
     for m in _END_WORD.finditer(text):
+        if not _ends_the_closure(text[:m.start()]):
+            continue
         d = _date_at(text[m.end():])
-        if d or m.group(1).lower() == "until":  # "until repairs are complete": an end with no date never passes
+        if d or m.group(1).lower() in ("until", "or"):  # "until/or repairs are complete": an undated end never passes
             out.append(d or (9999, 12))
     return out
+
+
+_CLOSURE_WORD = re.compile(r"\bclos(ed|ure|ing)\b", re.I)
+# words that start another clause, so a date after them ends something else ("closed due to storms that continued
+# through April 19, 2026")
+_OTHER_CLAUSE = re.compile(r"\b(due|because|caused|after|following|that|which|when|while|since|by)\b", re.I)
+
+
+def _ends_the_closure(before: str) -> bool:
+    """An end word belongs to the closure when it comes within 10 words after "closed"/"closure", with no other clause
+    in between ("closed from 3/1/2026 through...", "The closure is anticipated to remain in place until...")."""
+    found = list(_CLOSURE_WORD.finditer(before))
+    if not found:
+        return False
+    between = before[found[-1].end():]
+    return len(between.split()) <= 10 and not _OTHER_CLAUSE.search(between)
 
 
 def closure_ended(text: str, month: str) -> bool:

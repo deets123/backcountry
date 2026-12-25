@@ -1724,6 +1724,9 @@ until April 19, 2026", shown in December with no page date. Your call: the bette
   (not "the April 19-22, 2026 storms"); an "until" with no date ("until repairs are complete") counts as not ended.
   Each closure the quote names needs its own passed end ("FR 19 was closed until April 19, 2026. FR 75 remains closed."
   is kept), and "until April 30, 2027 or May 15, 2027" is judged by both dates.
+  An end word counts only when it belongs to the closure: within 10 words after "closed"/"closure"/"closing" with no
+  other clause between ("due", "because", "after", "that", "which"...), so "closed due to storms that continued through
+  April 19, 2026" is kept; an "or" with no date ("or completion of repairs") counts as not ended, like "until".
 - Start, "since", "effective" and posting dates are never ends; anything saying "until further notice", "each year",
   "annually", "seasonal", "indefinitely", "extended", "or longer/later", "at least", "at the earliest", "no earlier
   than" or "not before" is never dropped by its dates.

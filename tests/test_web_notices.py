@@ -1057,3 +1057,15 @@ def test_a_closure_with_only_a_minimum_length_is_kept(quote):
     ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
     ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
     assert ok is not None, why
+
+
+@pytest.mark.parametrize("quote", [
+    "The road remains closed due to storms that continued through April 19, 2026.",
+    "The road is closed because flooding lasted until April 2026.",
+    "The trail is closed after a fire that burned through March 2026.",
+    "The road is closed through April 2026 or completion of repairs, whichever is later.",
+])
+def test_an_end_date_must_belong_to_the_closure(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
