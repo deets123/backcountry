@@ -474,13 +474,16 @@ def test_a_hike_that_stopped_early_still_says_how_long_the_trip_is(app, client):
     assert h["length_m"] == 12000.0 and h["trip"]["length_m"] == 30000.0
 
 
-def test_the_web_apps_fixture_matches_what_the_server_answers():
-    from hikelog_fixture import FIXTURE, build
+def test_the_web_apps_fixture_matches_what_the_server_answers(client, grid):
+    from hikelog_fixture import FIXTURE, KEEP, build
     from test_resplit_fixture import _rounded
 
     assert FIXTURE.exists(), "run `uv run python tests/hikelog_fixture.py`"
-    now = json.loads(json.dumps(build()))
-    assert _rounded(json.loads(FIXTURE.read_text())) == _rounded(now)
+    stored = json.loads(FIXTURE.read_text())
+    now = json.loads(json.dumps(build(stored["run"])))
+    assert _rounded(stored) == _rounded(now)
+    planned = client.post("/api/regions/dolly_sods/generate", json={"trailhead": str(grid.ids["g00"]), "total": "2.4-5.1"})
+    assert set(KEEP) <= set(planned.json()["candidates"][0])  # trips still look like the ones in the file
     cases = {c["name"]: c["answer"] for c in now["cases"]}
     assert len(cases) == 6 and cases["no elevation"]["gain_ft"] is None and cases["as planned"]["gain_ft"] > 300
     assert len(cases["camps moved"]["days"]) == 3 and len(cases["stopped 50 m past a camp"]["days"]) == 1

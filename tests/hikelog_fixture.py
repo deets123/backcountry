@@ -67,16 +67,24 @@ def _cases(c: dict) -> list[tuple[str, int, dict, str, str]]:
     ]
 
 
-def build() -> dict:
+def plan_run() -> dict:
+    """The trips. Only for writing the fixture: the grid has loops that are equally good, and which of them the search
+    puts first differs between computers. The test starts from the trips in the file."""
     trip = {"total": "4-6", "nights": 2, "daily": "0.5-3"}
     with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
         client = _client(Path(a), elevation=True)
         run = _plan(client, **trip)
         found = [run["candidates"][0], _plan(_client(Path(b), elevation=False), **trip)["candidates"][0],
                  _plan(client, total="2.4-3")["candidates"][0]]
-        run = {"run_id": RUN_ID, "region": run["region"], "request": run["request"], "search": {},
-               "difficulty_rules": run["difficulty_rules"],
-               "candidates": [{k: c[k] for k in KEEP} | {"index": i + 1} for i, c in enumerate(found)]}
+    return {"run_id": RUN_ID, "region": run["region"], "request": run["request"], "search": {},
+            "difficulty_rules": run["difficulty_rules"],
+            "candidates": [{k: c[k] for k in KEEP} | {"index": i + 1} for i, c in enumerate(found)]}
+
+
+def build(run: dict) -> dict:
+    """The fixture for these trips: what the server answers for a hike of each kind, and its whole list."""
+    with tempfile.TemporaryDirectory() as tmp:
+        client = _client(Path(tmp), elevation=False)  # the trips have their own elevation
         client.app.state.runs.save(run | {"start": {}})
         cases = []
         for i, (name, n, walk, started, finished) in enumerate(_cases(run["candidates"][0])):
@@ -90,5 +98,5 @@ def build() -> dict:
 
 
 if __name__ == "__main__":
-    FIXTURE.write_text(json.dumps(build(), separators=(",", ":")) + "\n")
+    FIXTURE.write_text(json.dumps(build(plan_run()), separators=(",", ":")) + "\n")
     print(f"wrote {FIXTURE} ({FIXTURE.stat().st_size // 1000} kB)")
