@@ -36,7 +36,7 @@ export function hikesNow(s: State): StatHike[] {
   const m = hikesMemo?.of;
   if (m && m.log === s.log && m.hikes === s.hikes && m.saved === s.saved && m.who === s.who) return hikesMemo!.out;
   const log = s.log && s.log.login === s.who ? s.log.hikes : null, mine = s.hikes.filter((r) => r.by === undefined || r.by === s.who);
-  const out = hikesOf(log, mine, s.saved);
+  const out = hikesOf(log, mine, s.saved, s.log?.at);
   hikesMemo = { of: { log: s.log, hikes: s.hikes, saved: s.saved, who: s.who }, out };
   return out;
 }

@@ -88,6 +88,23 @@ describe("an answer arriving while it's open", () => {
   it("is drawn afresh when it isn't the page shown", () => { root.innerHTML = "<p>x</p>"; expect(patchStats(root, state())).toBe(false); });
 });
 
+describe("the skyline on the page", () => {
+  it("is under the miles, one picture to a screen reader, with its heights in words", () => {
+    draw(state({ log: log([dayHike, planned]) })); const sky = root.querySelector(".sky")!; expect(sky.getAttribute("role")).toBe("img"); expect(sky.getAttribute("aria-label")).toBe("Elevation of every hike, end to end"); expect(sky.querySelectorAll("svg")).toHaveLength(2); expect(text(root.querySelector(".sky-note"))).toMatch(/^[\d,]+ to [\d,]+ ft$/);
+    draw(state({ log: log([]) })); expect(root.querySelector(".sky")!.innerHTML).toBe("");
+  });
+  it("opens at the newest; an update keeps the place, or stays at the newest", () => {
+    const s = state({ log: log([planned]) }); draw(state({ logState: "loading" })); const sky = root.querySelector(".sky")!; bindStats(root, () => s, {} as StatsActions);
+    Object.defineProperty(sky, "clientWidth", { configurable: true, get: () => 100 }); Object.defineProperty(sky, "scrollWidth", { configurable: true, get: () => [100, 500, 600, 700][sky.childElementCount] });
+    patchStats(root, s); expect(sky.scrollLeft).toBe(500);
+    sky.scrollLeft = 40; patchStats(root, { ...s, log: log([dayHike, planned]) }); expect(sky.scrollLeft).toBe(40);
+    sky.scrollLeft = 500; patchStats(root, { ...s, log: log([dayHike, noFeet, planned]) }); expect(sky.scrollLeft).toBe(700);
+  });
+  it("tapping a hike in it shows that one in the list", () => {
+    const s = state({ log: log([dayHike, planned]) }); draw(s); bindStats(root, () => s, {} as StatsActions); const row = root.querySelectorAll<HTMLElement>(".st-hike")[1]!; row.scrollIntoView = vi.fn(); root.querySelector(".sky-hike svg")!.dispatchEvent(new MouseEvent("click", { bubbles: true })); expect(row.scrollIntoView).toHaveBeenCalled();
+  });
+});
+
 describe("its buttons", () => {
   const actions = () => ({ openLogged: vi.fn(), showSaved: vi.fn(), askLog: vi.fn(), removeHike: vi.fn() }) as unknown as StatsActions & Record<string, ReturnType<typeof vi.fn>>;
   it("open a trip, lead to Saved, and ask again, also after the page was redrawn", () => {

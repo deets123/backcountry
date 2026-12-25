@@ -15,7 +15,7 @@ describe("sending hikes", () => {
   it("sends each once, oldest first, and says how many", async () => {
     d.hikes.add(rec("a")); d.hikes.add(rec("b"));
     expect(await syncHikes(d)).toBe(2); expect(d.put.mock.calls).toEqual([["a", rec("a").body], ["b", rec("b").body]]);
-    expect(await syncHikes(d)).toBe(0); expect(d.put).toHaveBeenCalledTimes(2); expect(d.hikes.records().map((r) => r.sent)).toEqual([true, true]);
+    expect(await syncHikes(d)).toBe(0); expect(d.put).toHaveBeenCalledTimes(2); expect(d.hikes.records().map((r) => r.sent)).toEqual([true, true]); expect(Date.now() - Date.parse(d.hikes.records()[0]!.sentAt!)).toBeLessThan(5000);
   });
   it("tries again after no signal or a server error, with the same id", async () => {
     d.hikes.add(rec("a")); d.put.mockImplementationOnce(offline).mockImplementationOnce(() => { throw new ApiError("oops", 500); });

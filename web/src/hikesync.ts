@@ -58,7 +58,7 @@ export async function syncHikes(d: HikeSync): Promise<number> {
       try { answer = await d.put(r.hike_id, r.body); } finally { uploading.delete(r.hike_id); }
       const kept = now();
       if (kept) {
-        if (same(kept, r)) d.hikes.update({ ...kept, sent: true });  // else it was changed meanwhile, and that is sent next
+        if (same(kept, r)) d.hikes.update({ ...kept, sent: true, sentAt: new Date().toISOString() });  // else it was changed meanwhile, and that is sent next
         sent++; d.took?.(answer, login);
       }
       else await sendDelete(r.hike_id, d, login);  // removed while it was on its way

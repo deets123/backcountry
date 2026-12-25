@@ -1111,6 +1111,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // What the user opened stays open when the same page is redrawn (park notices arriving, a save finishing).
     const open = s.view === shownView ? [...panel.querySelectorAll<HTMLElement>("details[data-key][open]")].map((d) => d.dataset.key) : [];
     const strip = s.view === shownView ? panel.querySelector(".day-nav")?.scrollLeft ?? 0 : 0;
+    const was = s.view === shownView ? panel.querySelector(".sky") : null, sky = was?.firstChild && was.scrollLeft + was.clientWidth < was.scrollWidth - 2 ? was.scrollLeft : null;  // else at the newest, where it opens
     const hiking = s.hike && s.view !== "hike" ? `<button class="nav-row hiking" id="resume-hike"><span>On a hike: <b>${esc(hikeName(s))}</b></span><span aria-hidden="true">›</span></button>` : "";
     // a half-filled End hike form is kept too: the page is redrawn when notices or map notes arrive
     const formOf = () => panel.querySelector<HTMLElement>("#hiked-save")?.dataset.trip ?? panel.querySelector<HTMLElement>("#edit-save")?.dataset.hike ?? "";  // each one's form is its own
@@ -1140,6 +1141,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     doc.body.dataset.view = s.view;
     tabs.hidden = !showTabs(s.view);
     tabs.innerHTML = renderTabs(s);
+    if (sky !== null) panel.querySelector(".sky")!.scrollLeft = sky;
     if (strip) panel.querySelector(".day-nav")!.scrollLeft = strip;
     else if (s.view !== shownView) showPickedDay();
     if (s.view === "chat") panel.scrollTop = panel.scrollHeight;  // the newest message

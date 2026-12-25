@@ -7,6 +7,7 @@ import { hikesNow } from "../selectors";
 import type { State } from "../store";
 import { esc, followStart, levelName } from "./common";
 import { patchParts, setPart, type Part } from "./parts";
+import { skyline, skylineNote } from "./skyline";
 
 const mi = (m: number) => (m / M_PER_MI).toFixed(1), ft = (x: number) => `${Math.round(x).toLocaleString("en-US")} ft`;
 const count = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
@@ -81,7 +82,8 @@ function typed(form: HTMLElement): HikeEnd {
 /** The hikes under the totals: none while they aren't known, but the ones on this phone when the server can't be asked. */
 const listed = (s: State) => (kindOf(s) === "asking" ? [] : hikesNow(s));
 const listTitle = (s: State) => (listed(s).length ? `<h2>${kindOf(s) === "unknown" ? "On this phone" : "Your hikes"}</h2>` : "");
-const PARTS: Part[] = [["st-head", head], ["st-totals", totals], ["st-title", listTitle], ["x-say", say]];
+const sky = (s: State) => (kindOf(s) === "hikes" ? skyline(hikesNow(s)) : ""), skyNote = (s: State) => (kindOf(s) === "hikes" ? esc(skylineNote(hikesNow(s))) : "");
+const PARTS: Part[] = [["st-head", head], ["sky", sky], ["sky-note", skyNote], ["st-totals", totals], ["st-title", listTitle], ["x-say", say]];
 const row = (s: State, h: StatHike) => `<section class="st-hike" data-hike="${esc(h.hike_id)}" tabindex="-1"><div class="st-about">${about(s, h)}</div><div class="st-form">${s.editHike === h.hike_id ? form(h) : ""}</div></section>`;
 
 function say(s: State): string {
@@ -89,7 +91,7 @@ function say(s: State): string {
 }
 
 export function renderStats(s: State): string {
-  return `<div id="stats"><div class="st-head" role="status">${head(s)}</div><div class="st-totals">${totals(s)}</div><div class="st-title">${listTitle(s)}</div><div class="st-list">${listed(s).map((h) => row(s, h)).join("")}</div>
+  return `<div id="stats"><div class="st-head" role="status">${head(s)}</div><div class="sky" role="img" aria-label="Elevation of every hike, end to end">${sky(s)}</div><p class="note sky-note">${skyNote(s)}</p><div class="st-totals">${totals(s)}</div><div class="st-title">${listTitle(s)}</div><div class="st-list">${listed(s).map((h) => row(s, h)).join("")}</div>
 <div class="x-say" role="status">${say(s)}</div><p class="note">${PLANNED}</p></div>`;
 }
 
@@ -115,7 +117,9 @@ export function patchStats(root: HTMLElement, s: State): boolean {
   if (!box || !list) return false;
   const top = root.getBoundingClientRect().top, first = list.firstElementChild;
   const reading = first && first.getBoundingClientRect().top < top ? [...list.children].find((el) => el.getBoundingClientRect().bottom > top) : null, was = reading?.getBoundingClientRect().top ?? 0;
+  const strip = box.querySelector<HTMLElement>(".sky")!, place = strip.scrollLeft, newest = place + strip.clientWidth >= strip.scrollWidth - 2;
   patchParts(box, PARTS, s);
+  strip.scrollLeft = newest ? strip.scrollWidth : place;
   patchList(list, s);
   if (reading?.isConnected) root.scrollTop += reading.getBoundingClientRect().top - was;
   return true;
@@ -124,7 +128,8 @@ export function patchStats(root: HTMLElement, s: State): boolean {
 export interface StatsActions { openLogged(id: string): void; showSaved(): void; askLog(): void; editHike(id: string | null): void; saveHike(id: string, end: HikeEnd): void; removeHike(id: string): void }
 
 export function bindStats(root: HTMLElement, get: () => State, a: StatsActions): void {
-  const box = root.querySelector<HTMLElement>("#stats");
+  const box = root.querySelector<HTMLElement>("#stats"), strip = box?.querySelector<HTMLElement>(".sky");
+  if (strip) strip.scrollLeft = strip.scrollWidth;  // it opens at the newest
   // one listener for the page: its parts come and go under it
   box?.addEventListener("click", (e) => {
     const at = (q: string) => (e.target as Element).closest<HTMLElement>(q), open = at("[data-logged]"), to = at("[data-to]"), edit = at("[data-edit]"), gone = at("[data-remove-hike]"), save = at("#edit-save");

@@ -87,10 +87,10 @@ function fromServer(h: LoggedHike, r: HikeRecord | undefined, saved: SavedTrip[]
 }
 
 /** Every hike, newest first. `log` is null while the server's list isn't known; once it is, a hike it no longer has was
- * removed on another device. The phone's own record of one is never deleted for that. */
-export function hikesOf(log: LoggedHike[] | null, records: HikeRecord[], saved: SavedTrip[]): StatHike[] {
+ * removed on another device, unless it was sent after that list was made (`at`). The phone's own record is never deleted for that. */
+export function hikesOf(log: LoggedHike[] | null, records: HikeRecord[], saved: SavedTrip[], at = ""): StatHike[] {
   const there = new Set(log?.map((h) => h.hike_id)), mine = new Map(records.map((r) => [r.hike_id, r]));
-  const here = records.filter((r) => !there.has(r.hike_id) && (log === null || r.sent !== true)).map((r) => fromPhone(r, saved.find((t) => t.id === r.tripId)));
+  const here = records.filter((r) => !there.has(r.hike_id) && (log === null || r.sent !== true || (at !== "" && (r.sentAt ?? "") > at))).map((r) => fromPhone(r, saved.find((t) => t.id === r.tripId)));
   return [...here, ...(log ?? []).map((h) => fromServer(h, mine.get(h.hike_id), saved))]
     .sort((a, b) => (a.started_on === b.started_on ? 0 : a.started_on < b.started_on ? 1 : -1) || (a.finished_on === b.finished_on ? 0 : a.finished_on < b.finished_on ? 1 : -1));
 }
@@ -171,7 +171,11 @@ export function createLog(d: LogDeps) {
 
   return {
     /** Asks the server. One at a time: asked during one, that one's answer is for both. */
-    load(): Promise<void> { return running ??= ask().finally(() => { running = null; }); },
+    load(): Promise<void> {
+      const login = d.login();
+      if (running && login !== undefined) void showCopy(login);  // it may only now be known who is signed in
+      return running ??= ask().finally(() => { running = null; });
+    },
     /** A hike changed on this phone: an answer on its way may not know about it. */
     changed(): void { turn++; },
     /** The server took a hike: this is how it has it. */

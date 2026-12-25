@@ -87,6 +87,9 @@ describe("one list", () => {
   it("one removed on another device isn't listed, unless the server's list isn't known", () => {
     const r = record(named("day hike"), { sent: true }); expect(hikesOf([], [r], all)).toEqual([]); expect(hikesOf(null, [r], all)).toMatchObject([{ hike_id: r.hike_id, note: "" }]);
   });
+  it("one sent after that list was made is still listed: the app may have closed before the copy was kept", () => {
+    const r = record(named("day hike"), { sent: true, sentAt: "2026-12-24T10:00:00Z" }); expect(hikesOf([], [r], all, "2026-12-24T09:59:00Z")).toMatchObject([{ hike_id: r.hike_id, note: "" }]); expect(hikesOf([], [r], all, "2026-12-24T10:01:00Z")).toEqual([]);
+  });
   it("a trip saved here goes by the name it has here; others lose what the old names said about ids", () => {
     const old = { ...named("as planned").answer, name: "trailhead bear_rocks (Bear Rocks Trailhead) to trailhead bear_rocks (Bear Rocks Trailhead) (loop)" };
     expect(hikesOf([old], [], [])[0]!.name).toBe("Loop from Bear Rocks Trailhead"); expect(hikesOf([old], [], all)[0]!.name).toBe("Col 0 and Row 2 loop");
@@ -148,6 +151,10 @@ describe("asking the server for them", () => {
   it("online, nobody's copy shows until the server says who is signed in; with no server, the last person's does", async () => {
     who = undefined; copies.set("me@x.com", kept([one])); const done = log.load(); await settle(); expect(state.log).toBeNull();
     asks[0]!.fail(new ApiError("Can't reach it", 0)); await done; expect(ids(state)).toEqual([one.hike_id]); expect(state).toMatchObject({ logState: "failed", logProblem: null });
+  });
+  it("the copy shows as soon as it's known who is signed in, while the list is still on its way", async () => {
+    who = undefined; copies.set("me@x.com", kept([one])); const done = log.load(); await settle(); expect(state.log).toBeNull();
+    who = "me@x.com"; void log.load(); await settle(); expect(ids(state)).toEqual([one.hike_id]); expect(asks).toHaveLength(1); asks[0]!.answer([two]); await done; expect(ids(state)).toEqual([two.hike_id]);
   });
   it("a failed ask keeps the list, with its date; without one it says so and is never an empty log", async () => {
     let done = log.load(); await settle(); asks[0]!.fail(new ApiError("no", 0)); await done; expect(state).toEqual({ log: null, logState: "failed", logProblem: null });

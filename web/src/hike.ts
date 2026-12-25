@@ -12,6 +12,8 @@ export interface HikeRecord {
   hike_id: string; tripId: string;
   /** Whether the server's hike log has it; "refused": it won't take it, so it stays on this phone. */
   sent: boolean | "refused";
+  /** When the server took it. */
+  sentAt?: string;
   /** The server's words when it refused it, unless the trip is simply gone there. */
   why?: string;
   /** Who was signed in (null: beta mode off; missing: nobody known yet). Only they send or remove it on the server. */

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import hikelog from "../src/fixtures/hikelog.json" with { type: "json" };
 import { mapTiles, markHiked, openTrip, ownHikes, planGrid, saveOne } from "./helpers";
 
 test.beforeEach(({ context }) => mapTiles(context));
@@ -94,4 +95,26 @@ test("a hike from another device is under Hiked in Saved, can be fixed here, and
   await page.reload(); await page.click('[data-filter="hiked"]'); await expect(page.locator(".saved-trip")).toContainText("Hiked Aug 1 to Aug 2, 2026");
   await toStats(page); await page.click("[data-edit]"); await page.fill('.edit-hike [name="started"]', "2026-08-03"); await page.click("#edit-save"); await expect.poll(async () => (await server(page, id))!.started_on).toBe("2026-08-03");
   await page.click("[data-remove-hike]"); await expect(page.locator("h1")).toHaveText("No hikes yet"); await expect.poll(() => server(page, id)).toBeUndefined(); await page.click("#to-saved"); await expect(page.locator(".saved-trip")).toHaveCount(0); await page.click('[data-filter="all"]'); await expect(page.locator(".saved-trip")).not.toContainText("Hiked Aug");
+});
+
+const list = hikelog.list as { hikes: { hike_id: string; started_on: string; finished_on: string }[] };
+/** The server's list as it would be with these hikes: the test server's own trips have no elevation. */
+const answers = (page: Page, hikes: object[]) => page.route("**/api/hikes", (route) => route.fulfill({ json: { hikes, totals: {} } }));
+const strip = (page: Page) => page.locator(".sky").evaluate((el) => ({ left: Math.round(el.scrollLeft), max: el.scrollWidth - el.clientWidth }));
+
+test("the skyline fills the width, scrolls once it's longer, opens at the newest and keeps its place", async ({ page }) => {
+  await answers(page, list.hikes.slice(0, 2)); await page.goto("/#/stats"); await expect(page.locator(".sky-hike")).toHaveCount(2); expect(await strip(page)).toEqual({ left: 0, max: 0 }); const both = (await page.locator(".sky-hike").last().boundingBox())!; expect(Math.round(both.x + both.width)).toBe(390);
+  const many = Array.from({ length: 5 }, (_, y) => list.hikes.map((h, i) => ({ ...h, hike_id: `${y}-${i}`, started_on: `${2026 - y}${h.started_on.slice(4)}`, finished_on: `${2026 - y}${h.finished_on.slice(4)}`, length_m: 30000 }))).flat();
+  await page.unroute("**/api/hikes"); await answers(page, many); await page.reload(); await expect(page.locator(".sky-hike")).toHaveCount(30); const at = await strip(page); expect(at.max).toBeGreaterThan(3000); expect(at.left).toBe(at.max);
+  expect(await page.evaluate(() => { const p = document.querySelector("#panel")!; return document.documentElement.scrollWidth <= innerWidth && p.scrollWidth <= p.clientWidth; })).toBe(true);
+  await page.locator(".sky").evaluate((el) => { el.scrollLeft = 700; }); await page.evaluate(() => (window as unknown as { backcountry: { store: { set(p: object): void } } }).backcountry.store.set({ offline: true })); await expect(page.locator("#offline-note")).toBeVisible(); expect((await strip(page)).left).toBe(700);
+  await page.unroute("**/api/hikes"); await answers(page, many.slice(1)); await page.click('[data-tab="stats"]'); await expect(page.locator(".sky-hike")).toHaveCount(29); expect((await strip(page)).left).toBe(700);
+  await page.locator(".sky-hike").nth(3).click({ position: { x: 5, y: 170 }, force: true }); const picked = (await page.locator(".sky-hike").nth(3).getAttribute("data-to"))!; await expect(page.locator(`.st-hike[data-hike="${picked}"]`)).toBeInViewport();
+});
+
+test("300 hikes open and scroll without a pause", async ({ page }) => {
+  const many = Array.from({ length: 300 }, (_, i) => { const h = list.hikes[i % 6]!, y = 2026 - Math.floor(i / 30); return { ...h, hike_id: `h${i}`, started_on: `${y}${h.started_on.slice(4)}`, finished_on: `${y}${h.finished_on.slice(4)}` }; });
+  await answers(page, many); await page.goto("/#/saved"); await expect(page.locator("h1")).toHaveText("Saved trips"); await page.waitForTimeout(500);
+  const took = await page.evaluate(async () => { const t = performance.now(); document.querySelector<HTMLElement>('[data-tab="stats"]')!.click(); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); return Math.round(performance.now() - t); });
+  await expect(page.locator(".st-hike")).toHaveCount(300); test.info().annotations.push({ type: "ms to open 300 hikes", description: String(took) }); console.log(`300 hikes opened in ${took} ms`); expect(took).toBeLessThan(1000);
 });
