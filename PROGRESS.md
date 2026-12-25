@@ -1733,7 +1733,7 @@ until April 19, 2026", shown in December with no page date. Your call: the bette
 - And nothing in the quote's paragraph, before or after it, may say it goes on or point later ("The closure has been
   extended until further notice.", "Work continues into June 2027.").
 - Start, "since", "effective" and posting dates are never ends; anything saying "until further notice", "each year",
-  "annually", "seasonal", "indefinitely", "extended", "or longer/later", "at least", "at the earliest", "no earlier
+  "annually", "seasonal", "every/next winter", "thereafter", "recurring", "again", "indefinitely", "extended", "or longer/later", "at least", "at the earliest", "no earlier
   than" or "not before" is never dropped by its dates.
 - An undated closure sentence is dropped only when the rest of its paragraph starts "The closure" or "This closure"
   and has ended by all the rules above (the live case: "The closure will limit access on FR 19…" then "The closure is

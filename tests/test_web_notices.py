@@ -1113,3 +1113,14 @@ def test_a_paragraph_that_says_the_closure_goes_on_keeps_it(page, quote):
     ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
     ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
     assert ok is not None, why
+
+
+@pytest.mark.parametrize("quote", [
+    "The road is closed through April 19, 2026 and every winter thereafter.",
+    "The road is closed through April 19, 2026 and will close again next winter.",
+    "This is a recurring closure; the road is closed through April 19, 2026.",
+])
+def test_a_closure_that_comes_back_is_kept(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
