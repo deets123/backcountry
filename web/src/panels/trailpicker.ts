@@ -1,5 +1,6 @@
 // Picks trails by name from the ones this area has, as removable tags. Used on Search and in the planner.
 import { esc } from "./common";
+import { setPart } from "./parts";
 
 const MAX_OFFERS = 8;
 type Id = "mustVisit" | "avoid";
@@ -22,12 +23,12 @@ export function trailPicker(o: { id: Id; label: string; chosen: string[]; show?:
 const boxOf = (root: ParentNode, id: Id) => root.querySelector<HTMLElement>(`[data-picker="${id}"]`);
 const chosenIn = (box: HTMLElement) => JSON.parse(box.dataset.chosen!) as string[];
 
-/** Shows these as picked, leaving what's being typed alone. */
+/** Shows these as picked, by the names known now, leaving what's being typed alone. */
 export function setPicked(root: ParentNode, id: Id, chosen: string[], show: Show = same): void {
-  const box = boxOf(root, id), now = JSON.stringify(chosen);
-  if (!box || box.dataset.chosen === now) return;
-  box.dataset.chosen = now;
-  box.querySelector(".tags")!.innerHTML = tags(chosen, show);
+  const box = boxOf(root, id);
+  if (!box) return;
+  box.dataset.chosen = JSON.stringify(chosen);
+  setPart(box.querySelector(".tags")!, tags(chosen, show));
 }
 
 /** `choices` is asked each time: an area's trails can still be on their way when the page is drawn. */

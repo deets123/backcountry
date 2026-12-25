@@ -22,7 +22,7 @@ import { bindCompare, patchCompare, renderCompare, startLabel } from "./panels/c
 import { bindExplore, patchExplore, renderExplore } from "./panels/explore";
 import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
-import { bindPlan, patchFinishes, patchPlan, plainRefusal, renderPlan, tapMessage } from "./panels/plan";
+import { bindPlan, patchPlan, plainRefusal, renderPlan, tapMessage } from "./panels/plan";
 import { bindSaved, renderSaved } from "./panels/saved";
 import { bindFriends, bindFriendTrip, friendRoutes, friendTitle, openFriendTripPatch, renderFriends, renderFriendTrip, routeKey, tripOnMap } from "./panels/friends";
 import { knownAreas, openSearchResult, type Target } from "./panels/search";
@@ -55,10 +55,10 @@ const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", 
   "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination",
   "me", "myTrips", "friends", "friendTrips", "friendTrip", "day",
   "savedFilter", "cardOpen", "hikedForm", "hikes", "ending", "awake", "following",
-  "feed", "filters", "asked", "savingCard", "planNote", "pickingArea", "areaBusy", "trailNames", "parkNotices"];
+  "feed", "filters", "asked", "savingCard", "planNote", "pickingArea", "areaBusy", "trailNames", "parkNotices", "finishes"];
 // These draw only the pages that show them: an answer or a sent hike arriving must not touch a form elsewhere.
 const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { chat: ["chat"], chatBusy: ["chat"], chatError: ["chat"], hikes: ["saved", "trip"],
-  feed: ["explore"], asked: ["explore"], savingCard: ["explore"], planNote: ["explore", "search", "plan"], filters: ["search"], pickingArea: ["search"], trailNames: ["search"], areaBusy: ["search", "plan"], parkNotices: ["plan"] };
+  feed: ["explore"], asked: ["explore"], savingCard: ["explore"], planNote: ["explore", "search", "plan"], filters: ["search"], pickingArea: ["search"], trailNames: ["search"], areaBusy: ["search", "plan"], parkNotices: ["plan"], finishes: ["plan"] };
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving", "awake", "following"]); // updated in place (patchTrip, patchHike)
 const HIKE_TICK_MS = 20_000; // how old the last position is, while the hike page is open
 const PLAN_LIMIT_MS = 120_000;
@@ -87,7 +87,6 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let areaTrails: TrailFeatureCollection | null = null;  // the open area's; a saved trip shows its own instead
   let drawnTrails: string | null = null;  // whose lines are on the map
   let live: AbortController | null = null;  // the search still holding the server, until it has really stopped
-  let picked = false;  // something was picked on Search since the planner last had its choices
   let tapped: string | null = null;  // the card on Explore that was tapped last: it's the one that opens
   let planning = false;  // a trip search is running
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
@@ -161,7 +160,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     try {
       const finishes = await getFinishes(s.region, f.trailhead.trim(), f.total.trim(), s.destination?.ref);
       if (ask === finishAsk) store.set({ finishes });
-    } catch (e) { if (ask === finishAsk) store.set({ finishes: [], error: (e as Error).message }); }
+    } catch (e) { if (ask === finishAsk) store.set({ finishes: "failed", error: (e as Error).message }); }
   }
 
   /** The open area's park notices (closures, permits, fees): fetched when an area opens, asked again every 5 s while the
@@ -396,9 +395,14 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (here) { map?.setInset(panelCovers()); map?.fitBounds([b.west, b.south, b.east, b.north]); }
       void loadParkNotices(id);
       try {
-        const dest = store.get().destination;
-        const [ths, trails] = await Promise.all([getTrailheads(id, dest?.ref), getTrails(id)]);
-        if (seq !== openSeq || store.get().region !== id) return;  // the user opened something else meanwhile
+        let dest = store.get().destination;
+        let [ths, trails] = await Promise.all([getTrailheads(id, dest?.ref), getTrails(id)]);
+        const mine = () => seq === openSeq && store.get().region === id;  // else the user opened something else meanwhile
+        while (mine() && store.get().destination?.ref !== dest?.ref) {  // a trip's settings brought another place: the starts are listed for that one
+          dest = store.get().destination;
+          ths = await getTrailheads(id, dest?.ref);
+        }
+        if (!mine()) return;
         store.set({ trailheads: ths, trailNames: trailNamesOf(trails), ...(said ? { status: "" } : {}) });
         loadedRegion = id;
         areaTrails = trails; drawnTrails = null;
@@ -448,7 +452,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     },
     clearPlace() { store.set({ destination: null, finishes: null }); map?.setDestination(null); },
     // --- Search and Explore ---
-    setFilters(filters: Filters) { picked = true; store.set({ filters }); },
+    setFilters(filters: Filters) { store.set({ filters, picked: true }); },
     pickArea(on: boolean) { store.set({ pickingArea: on, searchQuery: "", searchResults: null, searchError: null }); },
     /** Search, from Explore: with the choices its list was made from, unless another area has been picked since. */
     toSearch() {
@@ -516,13 +520,13 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     /** The planner, with what was just picked on Search. */
     toPlanner() {
       const s = store.get();
-      const carry = picked || s.filters.type === "one_way";
-      if (carry) store.set({ form: toForm(s.filters, s.form) });
-      picked = false;
+      const carry = s.picked || s.filters.type === "one_way";
+      if (carry) store.set({ form: toForm(s.filters, s.form), picked: false });
       actions.toPlan();
       if (carry && s.filters.levels.length > 1) store.set({ status: "The planner takes one difficulty. Pick it below." });
       if (store.get().form.type === "one_way") void loadFinishes();
     },
+    findFinishes() { store.set({ error: null }); void loadFinishes(); },
     planHere() {
       if (!lastView) return Promise.resolve(store.set({ error: "Move the map to the area first." }));
       return actions.openTarget({ box: lastView.view });
@@ -573,7 +577,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         const { view, run } = store.get();
         if (!onPlanner(view)) store.set({ planNote: { text: msg, results: false } });
         // the run from before this plan stays, and so does the page they went to
-        store.set(onTrip(view) || view === "explore" ? { busy: false } : onPlanner(view) ? afterFailedPlan(run, s.run, msg) : { ...afterFailedPlan(run, s.run, msg), view });
+        store.set(onTrip(view) || view === "explore" ? { busy: false, ...(run?.partial ? { run: s.run } : {}) } : onPlanner(view) ? afterFailedPlan(run, s.run, msg) : { ...afterFailedPlan(run, s.run, msg), view });
       } finally { clearTimeout(timer); if (abort === mine) planning = false; if (live === mine) live = null; }
     },
     openTrip(i: number, from?: Run) {
@@ -621,12 +625,14 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!run) return store.set({ view: "plan" });
       const d = run.search.destination, ref = run.request.destination;
       const destination = d && ref ? { ref, name: d.name, center: d.center } : null;
-      store.set({ view: "plan", status: "", error: null });
-      // a saved trip or a friend's copy from another area (not always in this phone's lists: its route's bounds do)
-      const other = run.region !== s.region ? actions.pickRegion(run.region, runBox(run, s.selected) ?? undefined, destination) : null;
-      // filled in at once, not when the area has come: by then they may be somewhere else
-      store.set({ form: fromRun(run), destination, finishes: null });
-      if (other) return other;
+      const here = run.region === s.region, trip = { form: fromRun(run), destination, finishes: null };
+      // in one change: the page loads its area when it isn't here yet, and the starts are listed for this trip's place
+      store.set({ view: "plan", status: "", error: null, ...(here ? trip : {}) });
+      if (!here) {  // a saved trip or a friend's copy from another area (not always in this phone's lists: its route's bounds do)
+        const opened = actions.pickRegion(run.region, runBox(run, s.selected) ?? undefined, destination);
+        store.set(trip);  // filled in at once, not when the area has come: by then they may be somewhere else
+        return opened;
+      }
       map?.setDestination(destination);
       if (run.request.type === "one_way") void loadFinishes();
       if (destination) {
@@ -688,8 +694,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // would replace the Generate button under the user's finger and lose the tap).
     editForm(form: FormState, redraw = false) {
       const before = store.get().form;
-      if (redraw) store.set({ form });
-      else { editingInPanel = true; try { store.set({ form }); } finally { editingInPanel = false; } }
+      const mine = { form, picked: false };  // set here since, so what was picked on Search before no longer replaces it
+      if (redraw) store.set(mine);
+      else { editingInPanel = true; try { store.set(mine); } finally { editingInPanel = false; } }
       if (form.type === "one_way" && (form.trailhead !== before.trailhead || form.total !== before.total || before.type !== "one_way")) {
         void loadFinishes();
       }
@@ -1163,7 +1170,6 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       watchFeed();
       if (usesArea(s.view) || (s.view === "trip" && !s.savedId && s.run?.region === s.region)) needArea();  // a trip's map shows the trails around it
     }
-    if (s.finishes !== prev.finishes && s.view === "plan" && !(changed.length || formChanged)) patchFinishes(panel, s);  // in place
     if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);
     if (s.day !== prev.day && s.view !== "hike") map?.setDay(s.day);
     const wasOpen = openTripId(prev), isOpen = openTripId(s);

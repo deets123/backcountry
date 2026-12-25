@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FormState } from "../request";
-import { createStore, INITIAL } from "../store";
+import { createStore, INITIAL, type State } from "../store";
 import type { Trailhead } from "../types";
-import { bindPlan, plainRefusal, renderPlan, tapMessage } from "./plan";
+import { bindPlan, patchPlan, plainRefusal, renderPlan, tapMessage } from "./plan";
 
-const NO_SEARCH = { showSearch() {}, async planHere() {}, retryOpen() {} };
+const NO_SEARCH = { showSearch() {}, async planHere() {}, retryOpen() {}, findFinishes() {} };
 const th = (over: Partial<Trailhead>): Trailhead => ({ id: "x", name: "X", node: 1, source: "yaml", verified: false, in_graph: true,
   lat: 39, lon: -79, component: "C0", ...over });
 
@@ -310,4 +310,26 @@ describe("signed-in note", () => {
 it("a start too far from a junction is refused in plain words, and other refusals stay as they are", () => {
   expect(plainRefusal("36.14931,-80.98891 is 1,610 ft from the nearest graph node (osm:node/1004); the limit is 656 ft")).toBe("That start is 1,610 ft from the nearest trail junction. Tap within 650 ft of one.");
   expect(plainRefusal("total must look like 18-26")).toBe("total must look like 18-26");
+});
+
+describe("what arrives while the planner is open", () => {
+  const start = th({ id: "123456789", name: "Bear Rocks Trailhead", source: "data", to_destination_m: 900 });
+  const open: State = { ...INITIAL, region: "zion", form: { ...INITIAL.form, type: "one_way", trailhead: "a", mustVisit: ["123456789", "Red Creek Trail"] } };
+  const finish = { id: "f1", name: "Grotto Trailhead", node: 1, lat: 37, lon: -113, source: "data" as const, verified: false, length_m: 9000, gain_ft: 300, loss_ft: 3100, straight_line_m: 5000 };
+  const run = { run_id: "r1", candidates: [] } as never;
+  // Everything the page is drawn from except the form itself, which has the page drawn again.
+  const late: [string, Partial<State>][] = [["the starts, and with them an included trailhead's name", { trailheads: [start] }], ["the area's name", { regions: [{ id: "zion", name: "Zion", bbox: { south: 1, west: 1, north: 2, east: 2 } } as never] }],
+    ["the place", { destination: { ref: "node/7", name: "Lion's Head", center: [-79, 39] }, trailheads: [start] }], ["the finishes", { finishes: [finish] }], ["no finishes", { finishes: [] }], ["finishes that couldn't be looked up, with why", { finishes: "failed", error: "It broke." }],
+    ["who is signed in", { me: { beta: true, login: "a@x.com", name: "Ann" } }], ["the park's notices", { parkNotices: { configured: true, park: { code: "zion", name: "Zion" }, pending: true, stale: false, error: null, checked_at: null, notices: [] } as never }],
+    ["how it's going", { status: "Loading trails…", error: "No.", busy: true, areaBusy: true, elevationPending: true, canRetryOpen: true }], ["results", { results: run, planNote: { text: "Ready.", results: true } }]];
+  it.each(late)("%s: reads as it would on a page drawn afresh", (_, arrives) => {
+    const page = document.createElement("div"), afresh = document.createElement("div"), now = { ...open, ...arrives };
+    page.innerHTML = renderPlan(open); const before = page.innerHTML; expect(patchPlan(page, now)).toBe(true); afresh.innerHTML = renderPlan(now);
+    expect(page.innerHTML).toBe(afresh.innerHTML); expect(page.innerHTML).not.toBe(before);
+  });
+  it("finishes that couldn't be looked up aren't called missing, and can be asked for again", () => {
+    const root = document.createElement("div"), again = vi.fn(), state: State = { ...open, finishes: "failed" }; root.innerHTML = renderPlan(state); const box = root.querySelector("#finishes-box")!;
+    expect(box.textContent).toContain("Couldn't look up where a one-way trip can finish."); expect(box.textContent).not.toMatch(/No finishing trailhead|Finding where/);
+    bindPlan(root, createStore(state), { generate() {}, ...NO_SEARCH, findFinishes: again, backToCompare() {}, editForm() {} }); box.querySelector<HTMLElement>("#finishes-again")!.click(); expect(again).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,7 +1,7 @@
 // Search and Explore against the real feed on the synthetic grid. The server keeps one feed for each person and here
 // everyone is the same one, so these run one after another, and no other file opens a feed.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { starts } from "./helpers";
+import { fillGrid, starts, toPlanner } from "./helpers";
 
 test.describe.configure({ mode: "default" });
 test.beforeEach(async ({ context }) => {
@@ -202,4 +202,28 @@ test("what's typed in the planner counts even when the whole page was redrawn me
   await page.goto("/#/plan"); await expect(starts(page)).not.toHaveCount(0); const total = page.locator('input[name="total"]'); await total.click(); await total.fill(""); await page.keyboard.type("21-25");
   await page.evaluate(() => { const { store } = (window as unknown as Win).backcountry, s = store.get(); store.set({ form: { ...s.form, noRoads: true } }); });  // a change from elsewhere draws the form again
   await expect(total).toHaveValue("21-25"); await expect(total).toBeFocused(); await page.keyboard.press("Tab"); expect(await form(page)).toMatchObject({ total: "21-25", noRoads: true });
+});
+
+// --- PR 27's review ---
+for (const loading of [false, true]) test(`Change the settings on a saved trip to a place lists the starts that reach it${loading ? ", even with the area's plain list on its way" : ""}`, async ({ page }) => {
+  await page.route(/\/trips\/[0-9a-f]+\/open$/, async (route) => { const run = await (await route.fetch()).json(); await route.fulfill({ json: { ...run, request: { ...run.request, destination: "node/7" }, search: { ...run.search, destination: { name: "Lion's Head", kind: "peak", center: [-79.37, 39.02], note: null } } } }); });
+  await page.route(/\/trailheads\?destination=/, async (route) => { const body = await (await route.fetch({ url: route.request().url().replace(/\?.*/, "") })).json() as { trailheads: object[] }; await route.fulfill({ json: { trailheads: body.trailheads.map((t) => ({ ...t, to_destination_m: 100 })) } }); });
+  await dayHikes(page); await cards(page).first().locator(".card-save").click(); await expect(cards(page).first().locator(".card-save")).toHaveClass(/\bon\b/, { timeout: 60_000 });
+  let lines = 0; await page.route(/\/api\/regions\/dolly_sods\/trails$/, async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue(); lines++; });  // the trail lines come last, as on a phone's signal
+  await page.goto("about:blank"); await page.goto(loading ? "/#/search" : "/#/saved"); if (loading) { await expect(page.locator("#change-area")).toContainText("Dolly"); await page.click('[data-tab="saved"]'); }
+  await page.click("[data-open]"); await page.click("#replan"); await expect(panel(page)).toContainText("Going to Lion's Head"); await expect(starts(page)).not.toHaveCount(0);
+  await expect.poll(() => lines, { timeout: 9000 }).toBeGreaterThan(0); await page.waitForTimeout(800); await expect(starts(page)).not.toHaveCount(0); await expect(panel(page)).not.toContainText("No start reaches it");
+});
+
+test("a search that fails while they're on Explore leaves no half-finished results behind", async ({ page }) => {
+  await dayHikes(page); let fail = false;
+  await page.route(/\/api\/plans\/[0-9a-f]+$/, async (route) => { if (route.request().method() !== "GET") return route.continue(); const job = await (await route.fetch()).json(); await route.fulfill({ json: fail ? { ...job, status: "failed", run: null, message: "It broke." } : { ...job, status: "searching", run: job.run ? { ...job.run, partial: true } : null } }); });
+  await toPlanner(page); await expect(starts(page)).not.toHaveCount(0); await page.click('[data-kind="backpacking"]'); await fillGrid(page); await page.click("#generate"); await expect(panel(page)).toContainText("Still looking for better trips", { timeout: 30_000 });
+  await page.click('[data-tab="explore"]'); await expect(cards(page)).toHaveCount(4); fail = true; await expect(page.locator("#plan-note")).toContainText("It broke.", { timeout: 20_000 }); await page.click("#plan-note");
+  await expect(page.locator("#plan-ended")).toContainText("It broke."); await expect(page.locator("#generate")).toBeEnabled(); await expect(page.locator("#back-to-compare")).toHaveCount(0);
+});
+
+test("what was picked on Search reaches the planner after a reload too, once", async ({ page }) => {
+  await page.goto("/"); await chip(page, "kind", "day_hike").click(); await chip(page, "miles", "over").click(); await page.reload(); await expect(chip(page, "kind", "day_hike")).toHaveAttribute("aria-pressed", "true"); await page.click("#to-planner");
+  expect(await form(page)).toMatchObject({ dayHike: true, total: "10-20" }); await page.fill('input[name="total"]', "12-14"); await page.locator('input[name="total"]').blur(); await page.reload(); await page.click("#change-area"); await page.click("#to-planner"); expect(await form(page)).toMatchObject({ dayHike: true, total: "12-14" });
 });

@@ -1768,6 +1768,13 @@ failing test first. The critical one: opened again while a list was still fillin
 - leaving a slow search for another could end the new one, with a false reason;
 - "Change the settings" could bring someone back who had moved on.
 
+**PR 27 review** (Codex and a second Claude reviewer). Six findings, all fixed, each with a test that failed first:
+- the planner missed what arrived late: a park's notices, who is signed in, one-way finishes that couldn't be looked up, and the name of an
+  included trailhead. A test now compares the updated page with one drawn afresh for each of these, so another can't go missing unseen;
+- "No start reaches it" was said of a saved trip's place when the area's plain list came last, also when it was on its way already;
+- a planner search that failed while they were on Explore left half-finished results that could never be opened;
+- choices made on Search didn't reach the planner after a reload. The latest choice wins: editing the planner drops what was picked before.
+
 **Known gaps**
 - Not tried on a real phone.
 - A trip saved from an earlier search shows as not saved when a new search finds it again: the server gives it a new id.

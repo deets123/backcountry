@@ -60,3 +60,9 @@ it("keeps the search on the phone: what is picked, what was searched for, and th
   localStorage.setItem("backcountry.v1", JSON.stringify({ region: "zion", form: {}, destination: { ref: 3 } }));  // from before Search, or damaged
   const old = loadPersisted(); expect(old.asked).toBeUndefined(); expect(old.destination).toBeUndefined(); expect(old.filters).toBeUndefined();
 });
+
+it("remembers that something was picked on Search until the planner has it", () => {
+  const store = createStore(), stop = persist(store); expect(store.get().picked).toBe(false);
+  store.set({ picked: true }); expect(loadPersisted().picked).toBe(true); store.set({ picked: false }); expect(createStore(loadPersisted()).get().picked).toBe(false); stop();
+  localStorage.setItem("backcountry.v1", JSON.stringify({ region: "zion", picked: "yes" })); expect(createStore(loadPersisted()).get().picked).toBe(false);
+});

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openPlanner, pickStart, fillGrid, planGrid, resultsShown, resultCards, openTrip } from "./helpers";
+import { openPlanner, pickStart, starts, fillGrid, planGrid, resultsShown, resultCards, openTrip } from "./helpers";
 
 /** The open trip's name, worked out by the page itself: the heading must be the picked trip's. */
 const openTripId = (page: import("@playwright/test").Page) => page.evaluate(() => {
@@ -158,4 +158,22 @@ test("a park's closures and permits show in the planner whenever they arrive, an
   });
   await openPlanner(page); await expect(page.locator("#park-notices")).toContainText(/closure/i, { timeout: 9000 }); await page.locator("#park-notices summary").click(); await expect(page.locator("#park-notices")).toContainText("West Rim closed for rockfall.");
   await pickStart(page); await page.locator('input[name="total"]').fill("20-24"); await page.evaluate(() => (window as unknown as { backcountry: { store: { set(p: object): void } } }).backcountry.store.set({ status: "x" })); await expect(page.locator("#park-notices")).toHaveAttribute("open", ""); await expect(page.locator('input[name="total"]')).toHaveValue("20-24");
+});
+
+test("one way: finishes that couldn't be looked up say so, and can be asked for again", async ({ page }) => {
+  let dead = true; await page.route(/\/finishes\?/, (route) => (dead ? route.fulfill({ status: 500, json: { error: "It broke." } }) : route.continue()));
+  await openPlanner(page); await page.click('[data-kind="day"]'); await page.fill('input[name="total"]', "0.3-4"); await page.selectOption('select[name="type"]', "one_way"); await pickStart(page);
+  const box = page.locator("#finishes-box"); await expect(page.locator("#status")).toContainText("It broke."); await expect(box).toContainText("Couldn't look up where a one-way trip can finish."); await expect(box).not.toContainText(/Finding where|No finishing trailhead/);
+  dead = false; await page.click("#finishes-again"); await expect(page.locator("[data-finish]").first()).toBeVisible({ timeout: 15_000 }); await expect(page.locator("#status")).not.toContainText("It broke.");
+});
+
+test("who is signed in shows in the planner even when the server says so late", async ({ page }) => {
+  let go = () => {}; const held = new Promise<void>((r) => { go = r; }); await page.route("**/api/me", async (route) => { await held; await route.fulfill({ json: { beta: true, login: "ann@example.com", name: "Ann" } }); });
+  await openPlanner(page); await expect(page.locator("#signed-in")).toHaveCount(0); go(); await expect(page.locator("#signed-in")).toContainText("Signed in as Ann");
+});
+
+test("an included trailhead has its name again after a reload", async ({ page }) => {
+  await page.route(/\/trailheads$/, async (route) => { const body = await (await route.fetch()).json() as { trailheads: { source: string; name: string | null }[] }; body.trailheads.find((t) => t.source === "data")!.name = "Bear Rocks Trailhead"; await new Promise((r) => setTimeout(r, 400)); await route.fulfill({ json: body }); });
+  await openPlanner(page); await page.click('[data-key="plan-more"] summary'); await page.fill("#pick-mustVisit", "bear"); await page.locator("[data-pick]").first().click(); const tag = page.locator('[data-picker="mustVisit"] .tag'); await expect(tag).toHaveText("Bear Rocks Trailhead×");
+  await page.reload(); await expect(starts(page)).not.toHaveCount(0); await expect(tag).toHaveText("Bear Rocks Trailhead×");
 });

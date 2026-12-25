@@ -31,5 +31,9 @@ describe("picking trails", () => {
     type("dobbin"); expect(root.querySelector("b")).toBeNull(); expect(root.textContent).toContain("Dobbin <b>Grade</b>"); names = Array.from({ length: 50 }, (_, i) => `Trail ${i}`); type("trail"); expect(offers()).toHaveLength(8);
     names = []; type("red"); expect(root.textContent).toContain("This area's trails are still loading.");
   });
+  it("a tag whose name comes later gets it, and keeps the focus", () => {
+    draw(["123456789"]); root.querySelector<HTMLElement>("[data-unpick]")!.focus(); setPicked(root, "mustVisit", ["123456789"], () => "Bear Rocks Trailhead");
+    const tag = root.querySelector<HTMLElement>("[data-unpick]")!; expect(tag.textContent).toBe("Bear Rocks Trailhead×"); expect(tag.getAttribute("aria-label")).toBe("Remove Bear Rocks Trailhead"); expect(document.activeElement).toBe(tag);
+  });
   it("can be set from outside without losing what's being typed", () => { type("big"); setPicked(root, "mustVisit", ["Red Creek Trail"]); expect(tags()).toEqual(["Red Creek Trail"]); expect(input().value).toBe("big"); type("red"); expect(offers()).toEqual(["Upper Red Creek Trail"]); });
 });

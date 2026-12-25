@@ -34,8 +34,8 @@ export interface State {
   canRetryOpen: boolean;
   /** A searched place every trip goes to and through (null: plan anywhere in the area). */
   destination: Destination | null;
-  /** One way: finishing trailheads suggested for the current start and miles (null: not asked yet). */
-  finishes: Finish[] | null;
+  /** One way: finishing trailheads suggested for the current start and miles (null: not asked yet; "failed": the asking didn't work). */
+  finishes: Finish[] | "failed" | null;
   tripUpdate: TripUpdate | null;  // newer trail data offered for the open saved trip
   /** The open area's park notices (closures, permits, fees), park-wide; null until fetched or when there is no feed. */
   parkNotices: ParkNotices | null;
@@ -60,6 +60,8 @@ export interface State {
   awake: Awake; following: boolean; ending: boolean;
   /** Search: what's picked. Explore: what was last searched for, its list, and the trip whose Save was just tapped. */
   filters: Filters; asked: Asked | null; feed: Feed | null; savingCard: string | null;
+  /** Something was picked on Search since the planner last had its choices. */
+  picked: boolean;
   /** Search: the area is being changed, or prepared on the server; and the open area's trail and road names, longest first. */
   pickingArea: boolean; areaBusy: boolean; trailNames: { name: string; road: boolean }[];
   /** The planner's last results, kept while other trips are open, and what became of a search that ended while they were elsewhere. */
@@ -74,7 +76,7 @@ export const INITIAL: State = {
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
   destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
   myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], savedFilter: "all", cardOpen: null, hikedForm: null, awake: "off", following: true, ending: false,
-  filters: DEFAULT_FILTERS, asked: null, feed: null, savingCard: null, results: null, planNote: null, pickingArea: false, areaBusy: false, trailNames: [],
+  filters: DEFAULT_FILTERS, picked: false, asked: null, feed: null, savingCard: null, results: null, planNote: null, pickingArea: false, areaBusy: false, trailNames: [],
 };
 
 type Listener = (next: State, prev: State) => void;
@@ -102,7 +104,7 @@ const LOOK = 2;  // stored with the settings since the redesign; a base map stor
 
 export function persist(store: Store, storage: Storage = localStorage): () => void {
   return store.subscribe((s) => {
-    try { storage.setItem(KEY, JSON.stringify({ region: s.region, form: s.form, basemap: s.basemap, look: LOOK, filters: s.filters, asked: s.asked, destination: s.destination })); } catch { /* storage may be unavailable */ }
+    try { storage.setItem(KEY, JSON.stringify({ region: s.region, form: s.form, basemap: s.basemap, look: LOOK, filters: s.filters, picked: s.picked, asked: s.asked, destination: s.destination })); } catch { /* storage may be unavailable */ }
   });
 }
 
@@ -116,6 +118,7 @@ export function loadPersisted(storage: Storage = localStorage): Partial<State> {
     if (saved.form && typeof saved.form === "object") out.form = { ...DEFAULT_FORM, ...saved.form };
     if (saved.look === LOOK && (saved.basemap === "topo" || saved.basemap === "satellite")) out.basemap = saved.basemap;
     if (saved.filters) out.filters = loadFilters(saved.filters);
+    if (saved.picked === true) out.picked = true;
     const place = (to: Destination | null | undefined) => (to && typeof to.ref === "string" && typeof to.name === "string" && Array.isArray(to.center) && to.center.length === 2 ? to : null);
     if (place(saved.destination)) out.destination = saved.destination;
     const a = saved.asked;
