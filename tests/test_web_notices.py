@@ -993,3 +993,39 @@ def test_a_closure_range_that_has_ended_is_still_dropped():
     q = "The trail was closed April 19-22, 2026 for maintenance."
     ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
     assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is None
+
+
+# --- PR #28 review: words that look like an end but aren't, and an open end beside a dated one --------------------
+
+@pytest.mark.parametrize("quote", [
+    "The road is closed due to April 2026 flooding.",
+    "The bridge is closed due to September 2024 storm damage.",
+    "Prior to April 2026 the road was open; it is now closed.",
+    "The road did not reopen May 1, 2026 as planned and remains closed.",
+    "The road remains closed due to damage from the April 19-22, 2026 storms.",
+    "FR 19 is closed until April 19, 2026 and FR 75 is closed until repairs are complete.",
+    "The road is closed until April 19, 2026 or until repairs are complete, whichever is later.",
+    "The road is closed through May 2026 or longer.",
+    "The closure set to end April 19, 2026 has been extended.",
+])
+def test_a_date_that_isnt_the_closures_end_doesnt_drop_it(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
+
+
+@pytest.mark.parametrize("page, quote", [
+    ("The road is closed due to storm damage. The campground was closed until April 19, 2026.",
+     "The road is closed due to storm damage."),
+    ("Forest Road 19 is closed. Forest Road 75 is closed through April 2026.", "Forest Road 19 is closed."),
+])
+def test_a_different_closure_in_the_next_sentence_doesnt_end_an_undated_one(page, quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
+
+
+def test_a_closure_from_one_date_to_another_that_has_ended_is_dropped():
+    q = "The road is closed from March 1 to April 15, 2026."
+    ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is None

@@ -1718,18 +1718,28 @@ file rewritten whole on each save (fine for the beta); replacing Tavily (later, 
 Seen live on the beta server: the Forest Service's Dolly Sods page says "The closure is anticipated to remain in place
 until April 19, 2026", shown in December with no page date. Your call: the better of dropping or noting it. Dropped
 (noting would change the contract's shape), and only for closures, judged by end dates alone:
-- A closure quote is dropped when it gives an end date ("until April 19, 2026", "through 4/15/2026", "to May 2027", or
-  the last day of "April 19-22, 2026") and every end date falls in a month before the trip's.
+- A closure quote is dropped when it gives an end date ("until April 19, 2026", "through 4/15/2026", "from March 1 to
+  April 15, 2026", or the last day of "closed April 19-22, 2026") and every end date falls in a month before the trip's.
+  "to" counts only right after a date (never "due to", "prior to"); a range counts only right after "closed"/"closure"
+  (not "the April 19-22, 2026 storms"); an "until" with no date ("until repairs are complete") counts as not ended.
 - Start, "since", "effective" and posting dates are never ends; anything saying "until further notice", "each year",
-  "annually", "seasonal" or "indefinitely" is never dropped by its dates.
-- An undated closure sentence is dropped only when the very next sentence in its paragraph is a closure that ended
-  (the live case: "The closure will limit access on FR 19…" then "…until April 19, 2026…"). Nothing else on the page
-  counts, so comment deadlines, "Last updated" lines and other closures can't end it.
+  "annually", "seasonal", "indefinitely", "extended" or "or longer/later" is never dropped by its dates.
+- An undated closure sentence is dropped only when the very next sentence in its paragraph starts "The closure" or
+  "This closure" and has ended (the live case: "The closure will limit access on FR 19…" then "The closure is
+  anticipated to remain in place until April 19, 2026…"). Nothing else on the page counts, so comment deadlines, "Last
+  updated" lines and other closures ("Forest Road 75 is closed through April 2026") can't end it.
 - Rules, permits and fees with old dates stay ("Effective May 1st, 2026, all overnight campers must…").
 
 A fresh reviewer found the first version could hide closures still in force (it judged every date, and looked across
 the whole page); rewritten as above, with each of its cases as a test that the first version fails. Re-checked on the
-trial's saved pages: no good quote lost.
+trial's saved pages: no good quote lost (103 picks before and after), though those pages hold no ended closure, so the
+live Dolly Sods page is the only real example of a drop so far. The PR review (Codex and a second Claude reviewer)
+found more ways to hide an open closure ("due to April 2026 flooding", "the April 19-22, 2026 storms", a different
+closure in the next sentence, "until April 19, 2026 or until repairs are complete", "or longer", "has been extended");
+each is now a test.
 
 Known limits: two-digit years ("12/17/26") aren't read; an undated closure whose ending is stated two sentences later
-is kept.
+is kept. Some ended closures are still shown, the safe direction: "expires on April 30, 2026", "through Sunday, April
+19, 2026", "until the end of April 2026", "April 28 - May 3, 2026". "The road is closed. The closure was expected to
+last until April 19, 2026. It has been extended until further notice." still loses its first sentence (the extension
+is two sentences on).
