@@ -140,7 +140,7 @@ export function toRequest(form: FormState, trailheads: Trailhead[] = [], destina
   return {
     request: {
       trailhead: form.trailhead.trim(), total: form.total.trim(), nights, daily, max_gain_day: maxGain, type: form.type, count,
-      no_roads: form.noRoads, camps: form.camps, camps_at_sites: form.campsAtSites, must_visit: form.mustVisit, avoid: form.avoid,
+      no_roads: form.noRoads, camps: nights === null ? [] : form.camps.map((c) => c.trim()).filter(Boolean), camps_at_sites: nights !== null && form.campsAtSites, must_visit: form.mustVisit, avoid: form.avoid,
       direction: (form.type === "one_way" || form.type === "out_and_back" ? "" : form.direction) || null, days,
       level: form.tripLevel || null, destination,
       finish: form.type === "one_way" ? form.finish.trim() : null,

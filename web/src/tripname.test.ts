@@ -40,3 +40,13 @@ describe("startName", () => {
     ["39.06,-79.30 snapped to osm:node/12", null],
   ])("%s", (desc, expected) => { expect(startName(trip(5, null, start(desc)))).toBe(expected); });
 });
+
+describe("names made from a start's description", () => {
+  it("lose the road crossing, and keep the added miles", async () => {
+    const { tidyName } = await import("./tripname");
+    expect(tidyName("Lollipop from Barney's Trailhead | Barney's Trail @ Lava Point Road, 7.4 mi")).toBe("Lollipop from Barney's Trailhead, 7.4 mi");
+    expect(tidyName("Out and back from Barney's Trailhead | Barney's Trail @ Lava Point Road")).toBe("Out and back from Barney's Trailhead"); expect(tidyName("Loop from Red Creek @ Forest Road 19")).toBe("Loop from Red Creek at Forest Road 19");
+    expect(tidyName("Falls | Parking and Red Creek loop")).toBe("Falls | Parking and Red Creek loop");  // a trail's own name isn't cut
+    const c = trip(5, null, { name: "Loop from A | B @ C" }); expect(tripName(runOf(c), c)).toBe("Loop from A");
+  });
+});

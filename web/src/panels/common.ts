@@ -13,6 +13,11 @@ export function esc(s: unknown): string {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
+/** A planner search that ended while they were elsewhere: a row that leads to its trips, or to what went wrong. */
+export function planNoteRow(note: { text: string } | null): string {
+  return note ? `<button type="button" class="nav-row" id="plan-note"><span>${esc(note.text)}</span><span aria-hidden="true">›</span></button>` : "";
+}
+
 export function notesHtml(lines: string[], cls = "note"): string {
   return lines.length ? `<ul class="${cls}">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "";
 }

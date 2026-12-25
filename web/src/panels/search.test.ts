@@ -16,12 +16,10 @@ describe("renderSearch", () => {
     expect(html).toContain("Testpark National Park");
     expect(html).toMatch(/National Park · Statea/);
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
-    expect(html).toContain('id="plan-here"');
     expect(html).not.toMatch(/name="/);  // the plan form binds every [name]; search must not be one of them
   });
-  it("lists recent areas when the box is empty", () => {
+  it("lists this server's areas and the recent ones when the box is empty", () => {
     const html = renderSearch({ ...INITIAL, searchQuery: "", recentAreas: [{ id: "zion-r1", name: "Zion National Park", type_label: "National Park", state: "Utah", bbox: { south: 1, west: 1, north: 2, east: 2 } }] });
-    expect(html).toContain("Recent");
     expect(html).toContain("Zion National Park");
   });
   it("never mentions downloads, sizes or mirrors", () => {
@@ -116,7 +114,7 @@ describe("bindSearch", () => {
       const actions = {
         setQuery: (q: string) => store.set({ searchQuery: q }),
         async searchAreas(q: string) { store.set({ searchQuery: q, searchResults: [park] }); },
-        async openTarget() {}, async openRecent() {}, async planHere() {},
+        async openTarget() {}, async openKnown() {},
       };
       const draw = () => { root.innerHTML = renderSearch(store.get()); bindSearch(root, store.get, actions, 250); };
       draw();
@@ -196,4 +194,10 @@ describe("opens that are no longer wanted", () => {
     expect(html).toContain("The server is unreachable.");
     expect(html).not.toContain("No places match");
   });
+});
+
+it("a tapped result opens, and so does an area from the list", async () => {
+  const root = document.createElement("div"), store = createStore({ searchQuery: "te", searchResults: [region, park], regions: [{ id: "dolly_sods", name: "Dolly" }] as never }), openTarget = vi.fn(async () => {}), openKnown = vi.fn(async () => {});
+  const draw = () => { root.innerHTML = renderSearch(store.get()); bindSearch(root, store.get, { setQuery() {}, async searchAreas() {}, openTarget, openKnown }); };
+  draw(); root.querySelector<HTMLElement>("[data-result='1'] .r-name")!.click(); expect(openTarget).toHaveBeenCalledWith(park); store.set({ searchQuery: "" }); draw(); root.querySelector<HTMLElement>("[data-known]")!.click(); expect(openKnown).toHaveBeenCalledWith("dolly_sods");
 });

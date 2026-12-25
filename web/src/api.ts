@@ -1,7 +1,7 @@
 // Typed client for the piece-1 API. All errors become ApiError with the server's wording.
 import type { DifficultyAnswer, DifficultyBody } from "./offline/levels";
 import type { UpdateAnswer, UpdateCheck } from "./panels/update";
-import type { ApiErrorBody, AreaOpened, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, AreaStatus, ChatAnswer, FeaturesInView, Finish, GenerateRequest, ParkNotices, PlanJob, RecentArea, Region,
+import type { ApiErrorBody, AreaOpened, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, AreaStatus, ChatAnswer, FeaturesInView, FeedPage, FeedRequest, Finish, GenerateRequest, ParkNotices, PlanJob, RecentArea, Region,
   Run, RunNotices, SearchResult, TrailFeatureCollection, Trailhead } from "./types";
 
 export class ApiError extends Error {
@@ -176,6 +176,11 @@ export function friendGpxUrl(owner: string, tripId: string, day?: number): strin
 export function copyFriendTrip(owner: string, tripId: string): Promise<{ run_id: string }> {
   return request(`/api/friends/trips/${seg(owner)}/${seg(tripId)}/copy`, json("POST", {}));
 }
+
+// --- the area feed ---
+export function startFeed(region: string, req: FeedRequest, signal?: AbortSignal): Promise<FeedPage> { return request(`/api/regions/${seg(region)}/feeds`, { ...json("POST", req), signal }); }
+export function getFeedPage(id: string, page: number, signal?: AbortSignal): Promise<FeedPage> { return request(`/api/feeds/${seg(id)}?page=${page}`, { signal }); }
+export function openFeedTrip(id: string, tripId: string): Promise<Run> { return request(`/api/feeds/${seg(id)}/trips/${seg(tripId)}/open`, json("POST", {})); }
 
 // --- the hike log ---
 export function putHike(id: string, body: object): Promise<unknown> { return request(`/api/hikes/${seg(id)}`, json("PUT", body)); }

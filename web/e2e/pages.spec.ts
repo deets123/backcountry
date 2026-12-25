@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openPlanner, toPlanner, fillGrid, planGrid, resultsShown, resultCards, openTrip } from "./helpers";
 
 // A 1x1 PNG stands in for every USGS tile: these tests never contact basemap.nationalmap.gov.
 test.beforeEach(async ({ context }) => {
@@ -8,17 +9,7 @@ test.beforeEach(async ({ context }) => {
 interface App { store: { get(): { run: { run_id: string; candidates: { pieces: { day: number; points: number[][] }[] }[] }; selected: number; view: string } }; map: { project(lon: number, lat: number): [number, number] } }
 
 async function results(page: Page) {
-  await page.goto("/");
-  const options = page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option");
-  await expect(options).not.toHaveCount(0);
-  await page.selectOption('select[name="trailhead"]', (await options.first().getAttribute("value"))!);
-  await page.fill('input[name="total"]', "2.4-5.1");
-  await page.fill('input[name="nights"]', "1");
-  await page.fill('input[name="daily"]', "0.5-4");
-  await page.fill('input[name="maxGainDay"]', "");
-  await page.click("#generate");
-  await expect(page.locator(".card")).toHaveCount(3, { timeout: 30_000 });
-  await expect(page.locator("#open-trip")).toBeEnabled();
+  await planGrid(page);
 }
 
 /** Where a day's points (0: every day's) are on the screen, as [left, top, right, bottom]. */
@@ -31,7 +22,7 @@ const onScreen = (page: Page, day: number) => page.evaluate((d) => {
 
 test("day buttons change the stops, and the map moves to the day without the panel covering it", async ({ page }) => {
   await results(page);
-  await page.click("#open-trip");
+  await openTrip(page);
   await expect(page.locator("section.day")).toHaveCount(2);
   const top = (await page.locator("#sheet").boundingBox())!.y;
   const inView = async (day: number) => { const [l, t, r, b] = await onScreen(page, day); return l! >= 0 && t! >= 0 && r! <= 390 && b! <= top; };
@@ -49,22 +40,22 @@ test("day buttons change the stops, and the map moves to the day without the pan
 
 test("Back goes from Before you go to the trip, then to the results", async ({ page }) => {
   await results(page);
-  await page.click("#open-trip");
+  await openTrip(page);
   await page.click("#open-before");
   await expect(page).toHaveURL(/#\/trip\/[^/]+\/1\/before$/);
   await page.goBack();
   await expect(page.locator(".facts")).toBeVisible();
   await page.goBack();
-  await expect(page.locator(".card")).toHaveCount(3);
+  await expect(resultCards(page)).toHaveCount(3);
   await page.goForward();
   await expect(page.locator(".facts")).toBeVisible();
   await page.click("#open-before"); await page.click("#close-before"); await page.click("#back-compare");
-  await expect(page.locator(".card")).toHaveCount(3);
+  await expect(resultCards(page)).toHaveCount(3);
 });
 
 test("a reload keeps the trip open: from the server, and from the phone when offline", async ({ page, context }) => {
   await results(page);
-  await page.click("#open-trip");
+  await openTrip(page);
   const name = await page.locator("h1").innerText();
   await page.reload();
   await expect(page.locator("h1")).toHaveText(name); await expect(page.locator(".facts")).toBeVisible();
@@ -80,7 +71,7 @@ test("a reload keeps the trip open: from the server, and from the phone when off
 test("Saved comes back to where it was scrolled", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 420 });
   await results(page);
-  await page.click("#open-trip"); await page.click("#save-offline");
+  await openTrip(page); await page.click("#save-offline");
   await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
   await page.click("#back-compare"); await page.click('[data-tab="saved"]');
   await expect(page.locator(".saved-trip")).toBeVisible();
@@ -97,7 +88,7 @@ test("nothing scrolls sideways at 320 px, tap targets are big enough, and no eng
     const bad = await page.evaluate(() => {
       const out: string[] = [], panel = document.querySelector("#panel")!;
       if (document.documentElement.scrollWidth > innerWidth || panel.scrollWidth > panel.clientWidth) out.push("scrolls sideways");
-      for (const el of document.querySelectorAll<HTMLElement>("#panel button, #panel summary, #tabs button, #panel select, #panel input:not([type=checkbox])")) {
+      for (const el of document.querySelectorAll<HTMLElement>("#panel button:not(.card-open), #panel summary, #tabs button, #panel select, #panel input:not([type=checkbox])")) {
         const r = el.getBoundingClientRect();
         if (r.width && r.height < 43.5) out.push(`${el.id || el.className || el.textContent}: ${Math.round(r.height)} px`);
       }
@@ -108,17 +99,17 @@ test("nothing scrolls sideways at 320 px, tap targets are big enough, and no eng
   };
   await results(page);
   await check("results");
-  await page.click("#open-trip"); await check("trip");
+  await openTrip(page); await check("trip");
   await page.click('[data-day="1"]'); await page.locator("summary.stop").first().click(); await check("a day with a stop open");
   await page.click("#open-before"); await check("before");
   await page.click("#close-before"); await page.click("#save-offline");
   await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
   await page.click("#back-compare"); await page.click('[data-tab="saved"]'); await expect(page.locator(".saved-trip")).toBeVisible(); await check("saved");
-  await page.click('[data-tab="explore"]'); await expect(page.locator("#generate")).toBeVisible(); await check("explore");
+  await toPlanner(page); await check("explore");
 });
 
 test("the map credit shows in full, then folds away on a phone, and opens again", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/plan");
   const words = page.locator(".maplibregl-ctrl-attrib-inner");
   await expect(words).toBeVisible(); await expect(words).toContainText("OpenStreetMap contributors");
   await expect(words).toBeHidden({ timeout: 10_000 });
@@ -143,7 +134,7 @@ test("a reload on Explore keeps a recent area and its start", async ({ page }) =
     await route.continue({ url: url.replace("area-x", "dolly_sods") });
   });
   await page.addInitScript(() => localStorage.setItem("backcountry.v1", JSON.stringify({ region: "area-x", form: { trailhead: "123" }, look: 2, basemap: "topo" })));
-  await page.goto("/#/explore");
+  await page.goto("/#/plan");
   await expect(page.locator("#generate")).toBeVisible();
   await page.waitForTimeout(1200);
   expect(await state(page)).toMatchObject({ region: "area-x", start: "123" });
@@ -161,27 +152,23 @@ test("results that finish while you're elsewhere can be opened, and Back keeps t
     let free = false; void held.then(() => { free = true; }); await Promise.resolve(); await Promise.resolve();
     await route.fulfill({ json: free ? body : { ...body, status: "searching", run: { ...body.run, run_id: "partial", partial: true } } });
   });
-  await page.goto("/");
-  const options = page.locator("select[name='trailhead'] optgroup[label='Other start points from the data'] option");
-  await expect(options).not.toHaveCount(0);
-  await page.selectOption('select[name="trailhead"]', (await options.first().getAttribute("value"))!);
-  await page.fill('input[name="total"]', "2.4-5.1"); await page.fill('input[name="nights"]', "1"); await page.fill('input[name="daily"]', "0.5-4"); await page.fill('input[name="maxGainDay"]', "");
+  await openPlanner(page); await fillGrid(page);
   await page.click("#generate");
-  await expect(page.locator("#open-trip")).toBeDisabled({ timeout: 30_000 });
-  await page.click('[data-tab="explore"]');
+  await expect(page.locator("#panel")).toContainText("You can open one when the search ends.", { timeout: 30_000 }); await expect(page.locator(".card-open")).toHaveCount(0);
+  await page.goBack(); await expect(page.locator("#generate")).toBeVisible();
   release();
   await expect(page.locator("#status")).toContainText("The results are ready", { timeout: 20_000 });
   await page.click("#back-to-compare");
-  await expect(page.locator("#open-trip")).toBeEnabled();
-  await page.locator(".card").nth(2).click(); await page.click("#open-trip"); await expect(page.locator(".facts")).toBeVisible();
+  await resultsShown(page);
+  await openTrip(page, 3); await expect(page.locator(".facts")).toBeVisible();
   await page.waitForTimeout(500);  // its notices are refreshed, which replaces the run
   await page.click("#back-compare");
-  await expect(page.locator(".card.selected")).toHaveAttribute("data-index", "3");
+  await resultsShown(page); await expect(resultCards(page).nth(2)).toBeInViewport();  // where they were
 });
 
 test("Back works at once on a saved trip while the newer-data check is slow", async ({ page }) => {
   await results(page);
-  await page.click("#open-trip"); await page.click("#save-offline");
+  await openTrip(page); await page.click("#save-offline");
   await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
   await page.route(/\/api\/runs\/[^/]+\/update/, async (route) => { await new Promise((r) => setTimeout(r, 6000)); await route.continue().catch(() => {}); });
   await page.reload();
@@ -193,9 +180,19 @@ test("Back works at once on a saved trip while the newer-data check is slow", as
 test("picking another day while scrolled down starts at the top of that day", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 500 });
   await results(page);
-  await page.click("#open-trip"); await page.click('[data-day="1"]');
+  await openTrip(page); await page.click('[data-day="1"]');
   await page.locator("#panel").evaluate((el) => { const s = document.createElement("style"); s.textContent = ".stops { min-height: 900px; }"; document.head.append(s); el.scrollTop = 700; });
   await page.click('[data-day="2"]');
   const nav = (await page.locator(".day-nav").boundingBox())!, head = (await page.locator('section[data-index="2"] h2').boundingBox())!;
   expect(head.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1); expect(head.y).toBeLessThan(nav.y + nav.height + 40);
+});
+
+for (const hasSaved of [false, true]) test(`a tap made before the server first answers isn't undone when it does${hasSaved ? ", or when it can't be reached" : ""}`, async ({ page }) => {
+  let go = () => {}; const held = new Promise<void>((r) => { go = r; });
+  if (hasSaved) { await results(page); await openTrip(page); await page.click("#save-offline"); await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 }); await page.goto("about:blank"); }
+  await page.route("**/api/regions", async (route) => { await held; await (hasSaved ? route.abort() : route.continue()); });
+  await page.goto("/#/plan"); await page.click("#change-area"); await expect(page.locator("#to-planner")).toBeVisible(); go();
+  if (hasSaved) await expect(page.locator("#offline-note")).toBeVisible(); else await expect(page.locator("#change-area")).toContainText("Dolly");
+  await page.waitForTimeout(500); await expect(page.locator("#to-planner")).toBeVisible(); await expect(page).toHaveURL(/#\/search$/);
+  await page.goBack(); await expect(page.locator("#generate")).toBeVisible(); await expect(page).toHaveURL(/#\/plan$/);
 });

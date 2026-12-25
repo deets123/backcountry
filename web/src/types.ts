@@ -166,6 +166,25 @@ export interface ChatMessage {
   found?: Run;
 }
 
+// --- the area feed (contract section 1), field for field ---
+export interface FeedRequest {
+  kind: "day_hike" | "backpacking"; nights: number | null; daily: [number, number] | null; total: [number, number] | null; levels: Level[];
+  type: "any" | "loop" | "lollipop" | "out_and_back"; max_gain_day: number | null; no_roads: boolean; avoid_permit: boolean; camps_at_sites: boolean;
+  must_visit: string[]; avoid: string[]; destination: string | null;
+}
+export interface FeedDay {
+  index: number; length_m: number; gain_ft: number | null; loss_ft: number | null; level: Level | null;
+  line: [number, number][]; /** [meters from the trip's start, feet]; feet are null where unknown. */ profile: [number, number | null][];
+}
+export interface FeedTrip {
+  trip_id: string; name: string; kind: Candidate["kind"]; length_m: number; gain_ft: number | null; loss_ft: number | null; nights: number; level: Level | null;
+  start: { name: string | null; lat: number; lon: number }; days: FeedDay[]; misses: string[];
+}
+export interface FeedPage {
+  feed_id: string; region: string; region_name: string; status: "searching" | "paused" | "done" | "failed"; page: number; trips: FeedTrip[];
+  pages_ready: number; more: "yes" | "no" | "maybe"; starts: { searched: number; total: number }; notes: string[]; message: string | null;
+}
+
 // --- friends (private beta) ---
 export interface Person { login: string; name?: string }
 export interface FriendsList { friends: Person[]; incoming: Person[]; outgoing: Person[] }
