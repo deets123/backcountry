@@ -941,18 +941,39 @@ def test_the_service_drops_ended_closures_for_the_trips_month(settings):
 
 
 def test_an_undated_closure_on_a_page_whose_closures_all_ended_is_dropped():
-    """Live on the Dolly Sods page: the dated sentence was dropped, its undated sibling still showed."""
+    """The Forest Road 19 release's own two paragraphs: the dated sentence is in the second one."""
     page = ("The closure will limit access on FR 19 from the west at the existing gate near Laneville, WV and extend to "
-            "FR70 to the east. The closure is anticipated to remain in place until April 19, 2026, though the timeline "
-            "may change pending conditions on site.")
+            "FR70 to the east. The closure is in place to protect public safety while repairs are completed.\n"
+            "Forest Service personnel expect repairs to be completed within the next two weeks. The closure is "
+            "anticipated to remain in place until April 19, 2026, though the timeline may change pending conditions on "
+            "site.")
     q = "The closure will limit access on FR 19 from the west at the existing gate near Laneville, WV and extend to FR70 to the east."
     ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
     assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12") == (
         None, "a closure that ended before the trip")
     assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-04")[0] is not None
-    running = q + " The closure is anticipated to remain in place until April 19, 2027."
+    for q2 in ("The closure is in place to protect public safety while repairs are completed.",):
+        assert check({"page": 1, "kind": "closure", "quote": q2}, ps, month="2026-12")[0] is None
+    running = page.replace("April 19, 2026", "April 19, 2027")
     ps2 = pages([{"url": FS, "title": "t", "raw_content": running}], [])
     assert check({"page": 1, "kind": "closure", "quote": q}, ps2, month="2026-12")[0] is not None  # it runs on
+    extended = page + " The closure has been extended until further notice."
+    ps3 = pages([{"url": FS, "title": "t", "raw_content": extended}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps3, month="2026-12")[0] is not None
+    later = page + "\nThe closure will be in place again from May 1, 2027."
+    ps4 = pages([{"url": FS, "title": "t", "raw_content": later}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps4, month="2026-12")[0] is not None
+    open_end = page.replace("2026, though", "2026 or until repairs are complete, though")
+    ps5 = pages([{"url": FS, "title": "t", "raw_content": open_end}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps5, month="2026-12")[0] is not None
+
+
+def test_another_roads_ended_closure_doesnt_end_the_closure():
+    page = ("The closure will limit access on FR 19 at the gate.\n"
+            "Forest Road 75 is closed until April 19, 2026.")
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    q = "The closure will limit access on FR 19 at the gate."
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is not None
 
 
 # --- review of the ended-closure check: never hide a closure still in force ---------------------------------

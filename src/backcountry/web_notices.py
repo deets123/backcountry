@@ -394,6 +394,26 @@ def _next_sentence(page_text: str, end: int) -> str:
     return page_text[end:].split("\n", 1)[0].strip()
 
 
+_THE_CLOSURE = re.compile(r"(?:^|(?<=[.!?]\s))(?:The|This) closure\b")
+
+
+def the_closure_ended(page_text: str, month: str) -> bool:
+    """The page's own "The closure ..." sentences give an end, wherever they stand on it, and each such end has passed
+    (judged with its whole paragraph, like a quote): then an undated "The closure ..." sentence there has ended too.
+    The Forest Road 19 release puts "The closure is anticipated to remain in place until April 19, 2026" a paragraph
+    after "The closure will limit access on FR 19..."."""
+    trip, dated = tuple(map(int, month.split("-"))), []
+    for para in page_text.split("\n"):
+        para = para.strip()
+        starts = [m.start() for m in _THE_CLOSURE.finditer(para)] + [len(para)]
+        for a, b in zip(starts, starts[1:]):
+            if _GOES_ON.search(para) or _later_date(para, trip):  # "The closure will be in place again from May 2027"
+                dated.append(False)
+            elif end_dates(para[a:b]):
+                dated.append(closure_ended(para[a:b], month))
+    return bool(dated) and all(dated)
+
+
 _ELSEWHERE = re.compile(r"\b(rest of|elsewhere in|other parts of|outside( of)?|beyond)\b", re.I)
 _SKIP = object()  # check() without the map test (the service holds such quotes until the map loads)
 
@@ -478,9 +498,11 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
         after = _next_sentence(page["text"], raw_at.end()) if raw_at else ""
         para = (page["text"][:raw_at.start()].rsplit("\n", 1)[-1] + quote + " " + after) if raw_at else quote
         trip = tuple(map(int, month.split("-")))
-        if (closure_ended(quote, month) or (
-                not end_dates(quote) and not _GOES_ON.search(quote) and re.match(r"(The|This) closure\b", after)
-                and closure_ended(after, month))) and not _GOES_ON.search(para) and not _later_date(para, trip):
+        undated = not end_dates(quote) and not _GOES_ON.search(quote)
+        if (closure_ended(quote, month) or (undated and re.match(r"(The|This) closure\b", after)
+                                            and closure_ended(after, month))
+                or (undated and _THE_CLOSURE.match(quote) and the_closure_ended(page["text"], month))) \
+                and not _GOES_ON.search(para) and not _later_date(para, trip):
             return None, "a closure that ended before the trip"
     lines = lead.split("\n")
     line = lines[-1]
