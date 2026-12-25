@@ -41,12 +41,13 @@ function totals(s: State): string {
   const unknown = t.gainUnknown === t.hikes ? "unknown" : `${ft(t.gainFt)}${t.gainUnknown ? `<small>, and ${count(t.gainUnknown, "hike")} with unknown climbing</small>` : ""}`;
   const row = (label: string, value: string) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
   return `<dl>${row("Climbing", unknown)}${row("Nights out", t.nights.toLocaleString("en-US"))}${row("Areas visited", String(t.areas))}${row("Longest day", t.longestDayM === null ? "unknown" : `${mi(t.longestDayM)} mi`)}${
-    row("Hardest trip", h ? `<button type="button" id="hardest" data-to="${esc(h.hike_id)}">${esc(h.name)} <small>${levelName(h.level!)}</small></button>` : "unknown")}</dl>${waiting}`;
+    row("Hardest trip", h ? `<button type="button" id="hardest" data-to="${esc(h.hike_id)}"><span>${esc(h.name)}</span> <small>${levelName(h.level!)}</small></button>` : "unknown")}</dl>${waiting}`;
 }
 
-/** The area's name: as the server has it, else as this phone knows it. */
+/** The area's name: as the server has it, else as this phone knows it. An area the server has since removed is only an id to it. */
 function areaOf(s: State, h: StatHike): string {
-  return h.region_name || s.regions.find((r) => r.id === h.region)?.name || s.recentAreas.find((r) => r.id === h.region)?.name || s.log?.hikes.find((x) => x.region === h.region)?.region_name || "";
+  const named = (x: { region: string | null; region_name: string }) => (x.region_name !== x.region ? x.region_name : "");
+  return named(h) || [...s.regions, ...s.recentAreas].find((r) => r.id === h.region)?.name || (s.log?.login === s.who && s.log?.hikes.filter((x) => x.region === h.region).map(named).find(Boolean)) || "";
 }
 
 function facts(h: StatHike): string {

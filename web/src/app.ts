@@ -1218,7 +1218,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : s.view === "compare" ? patchCompare(panel, s) : s.view === "stats" ? patchStats(panel, s) : s.view === "plan" && !formChanged ? patchPlan(panel, s) : false);
     if (s.sheet !== prev.sheet) handle.parentElement!.className = `sheet sheet-${s.sheet}`;  // never a redraw: a drag mid-typing keeps the text
     if (s.view !== "explore") tapped = null;
-    if (inPlace) { /* done */ }
+    if (inPlace) { if (s.me !== prev.me) tabs.innerHTML = renderTabs(s); }  // Friends is only there in the beta
     else if (live && (s.view === "hike" ? patchHike(panel, s) : s.view === "chat" ? patchChatPage(s, prev) : s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
     else if (changed.length || formChanged) {
       render();

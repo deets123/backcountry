@@ -118,3 +118,9 @@ test("300 hikes open and scroll without a pause", async ({ page }) => {
   const took = await page.evaluate(async () => { const t = performance.now(); document.querySelector<HTMLElement>('[data-tab="stats"]')!.click(); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); return Math.round(performance.now() - t); });
   await expect(page.locator(".st-hike")).toHaveCount(300); test.info().annotations.push({ type: "ms to open 300 hikes", description: String(took) }); console.log(`300 hikes opened in ${took} ms`); expect(took).toBeLessThan(1000);
 });
+
+for (const page_ of ["stats", "explore"]) test(`the Friends tab appears on ${page_} once the server says it's the beta`, async ({ page }) => {
+  await page.route("**/api/me", async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.fulfill({ json: { beta: true, login: "me@x.com", name: null } }); }); await page.route(/\/api\/(friends|trips|hikes)/, (route) => route.fulfill({ json: route.request().url().endsWith("hikes") ? { hikes: [], totals: {} } : [] }));
+  if (page_ === "explore") await page.addInitScript(() => localStorage.setItem("backcountry.v1", JSON.stringify({ region: "dolly_sods", asked: { region: "dolly_sods", regionName: "Dolly Sods", filters: {}, destination: null } })));
+  await page.goto(`/#/${page_}`); await expect(page.locator(`#${page_}`)).toBeVisible(); await expect(page.locator('[data-tab="friends"]')).toBeVisible(); await expect(page).toHaveURL(new RegExp(`#/${page_}`)); await expect(page.locator('#tabs [aria-current="page"]')).toHaveAttribute("data-tab", page_);
+});

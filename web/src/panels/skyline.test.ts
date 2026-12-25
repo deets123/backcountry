@@ -32,10 +32,14 @@ describe("the skyline", () => {
     const gap = draw([noFeet, planned]).querySelectorAll<HTMLElement>(".sky-hike")[1]!; expect(gap.querySelector("path")).toBeNull(); expect(parseFloat(gap.style.flexBasis)).toBeCloseTo((noFeet.length_m / MI) * 8, 1);
   });
   it("doesn't stretch a flat hike into mountains", () => { const ys = points(draw([hike("a", [[[0, 1000], [5, 1050], [10, 1000]]])]).querySelector("path")!).slice(0, 3).map(([, y]) => y); expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(15); });
-  it("has each year once, under its first hike", () => {
-    const at = (id: string, on: string, miles = 10) => hike(id, [[[0, 1000], [miles, 2000]]], { started_on: on }), years = (hikes: StatHike[]) => [...draw(hikes).querySelectorAll<HTMLElement>(".sky-hike")].map((p) => p.querySelector(".sky-year")?.textContent ?? "");
-    expect(years([at("d", "2026-08-01"), at("c", "2026-03-01"), at("b", "2025-10-01"), at("a", "2025-05-01")])).toEqual(["2025", "", "2026", ""]);
-    expect(years([at("c", "2026-03-01"), at("b", "2025-10-01", 2), at("a", "2024-05-01")])).toEqual(["2024", "", "2026"]);  // no room for 2025 before 2026 begins
+  it("has each year once, under its hikes", () => {
+    const at = (id: string, on: string, miles = 10) => hike(id, [[[0, 1000], [miles, 2000]]], { started_on: on }), years = (hikes: StatHike[]) => [...draw(hikes).querySelectorAll<HTMLElement>(".sky-group")].map((g) => [g.querySelector(".sky-year")?.textContent ?? "", g.querySelectorAll(".sky-hike").length]);
+    expect(years([at("d", "2026-08-01"), at("c", "2026-03-01"), at("b", "2025-10-01"), at("a", "2025-05-01")])).toEqual([["2025", 2], ["2026", 2]]);
+    expect(years([at("c", "2026-03-01"), at("b", "2025-10-01", 2), at("a", "2024-05-01")])).toEqual([["2024", 1], ["", 1], ["2026", 1]]);  // no room for 2025 before 2026 begins
+  });
+  it("gives every mile the same width, whichever year it's in", () => {
+    const at = (id: string, on: string, miles: number) => hike(id, [[[0, 1000], [miles, 2000]]], { started_on: on }), groups = [...draw([at("c", "2026-03-01", 10), at("b", "2025-10-01", 20), at("a", "2025-05-01", 5)]).querySelectorAll<HTMLElement>(".sky-group")];
+    expect(groups.map((g) => [Number(g.style.flexGrow), parseFloat(g.style.flexBasis)])).toEqual([[25, 25 * 8 + 3], [10, 80]]);  // 3 px between two hikes
   });
   it("a single day hike and no hikes at all", () => { expect(draw([dayHike]).querySelectorAll("path")).toHaveLength(1); expect(skyline([])).toBe(""); expect(skylineNote([])).toBe(""); });
   it("leaves out a hike whose numbers aren't known here", () => { expect(draw([{ ...planned, counted: false, days: [], length_m: 0 }, dayHike]).querySelectorAll(".sky-hike")).toHaveLength(1); });

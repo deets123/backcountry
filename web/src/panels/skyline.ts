@@ -8,7 +8,7 @@ import { esc } from "./common";
 export const PX_PER_MI = 8;
 const H = 180, TOP = 4, FOOT = 12;       // the lowest point still has some ground under it
 const MIN_SPAN_FT = 1000;                // a flat hike is drawn flat
-const YEAR_PX = 40;                      // room a year needs under the picture
+const YEAR_PX = 40, GAP = 3;             // room a year needs under the picture; between two hikes (styles.css)
 
 const feetOf = (h: StatHike) => h.days.flatMap((d) => d.profile.map(([, z]) => z));
 const drawn = (hikes: StatHike[]) => hikes.filter((h) => h.counted && h.length_m > 0);
@@ -26,12 +26,9 @@ export function skyline(hikes: StatHike[]): string {
   if (!range) return "";
   const [lo, hi] = range, span = Math.max(hi - lo, MIN_SPAN_FT), wide = (m: number) => (m / M_PER_MI) * PX_PER_MI;
   const x = (m: number) => wide(m).toFixed(1), y = (z: number) => (H - FOOT - ((z - lo) / span) * (H - FOOT - TOP)).toFixed(1);
-  const order = drawn(hikes).reverse(), yearOf = (h: StatHike) => h.started_on.slice(0, 4), room = new Map<string, number>(), last = order[order.length - 1];
-  for (const h of order) room.set(yearOf(h), (room.get(yearOf(h)) ?? 0) + wide(h.length_m));
-  const said = new Set<string>();
-  return order.map((h) => {
-    const paths: string[] = [], year = yearOf(h), first = !said.has(year);
-    said.add(year);
+  const flex = (px: number, gaps = 0) => `flex:${+(px / PX_PER_MI).toFixed(3)} 0 ${+(px + gaps * GAP).toFixed(2)}px`;  // wider when there's room, never narrower
+  const picture = (h: StatHike) => {
+    const paths: string[] = [], w = wide(h.length_m);
     for (const d of h.days) {
       let part: [number, number][] = [];
       const draw = () => {  // up to where the feet aren't known: nothing is drawn across
@@ -41,8 +38,14 @@ export function skyline(hikes: StatHike[]): string {
       for (const [m, z] of d.profile) { if (z === null) draw(); else part.push([m, z]); }
       draw();
     }
-    const w = wide(h.length_m), label = first && (room.get(year)! >= YEAR_PX || year === yearOf(last!)) ? `<span class="sky-year">${esc(year)}</span>` : "";
-    return `<div class="sky-hike" data-to="${esc(h.hike_id)}" style="flex:${(w / PX_PER_MI).toFixed(3)} 0 ${w.toFixed(2)}px"><svg viewBox="0 0 ${w.toFixed(2)} ${H}" preserveAspectRatio="none">${paths.join("")}</svg>${label}</div>`;
+    return `<div class="sky-hike" data-to="${esc(h.hike_id)}" style="${flex(w)}"><svg viewBox="0 0 ${w.toFixed(2)} ${H}" preserveAspectRatio="none">${paths.join("")}</svg></div>`;
+  };
+  // by year, so that the year stays in sight while its hikes are
+  const years = new Map<string, StatHike[]>();
+  for (const h of drawn(hikes).reverse()) { const y = h.started_on.slice(0, 4); years.set(y, [...(years.get(y) ?? []), h]); }
+  return [...years].map(([year, of], i) => {
+    const px = of.reduce((n, h) => n + wide(h.length_m), 0), label = px >= YEAR_PX || i === years.size - 1 ? `<span class="sky-year">${esc(year)}</span>` : "";
+    return `<div class="sky-group" style="${flex(px, of.length - 1)}"><div class="sky-hikes">${of.map(picture).join("")}</div>${label}</div>`;
   }).join("");
 }
 

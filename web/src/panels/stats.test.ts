@@ -72,6 +72,10 @@ describe("the Stats page", () => {
     const s = state({ log: log([]), hikes: [record()], saved: [saved(1)] }); draw(s); expect(text(root)).not.toMatch(/dolly_sods|this area/);
     draw({ ...s, regions: [{ id: "dolly_sods", name: "Dolly Sods" } as Region] }); expect(text(root.querySelector(".st-hike"))).toContain("Dolly Sods");
   });
+  it("an area the server only knows by its id is left unnamed, or named by this phone", () => {
+    const h = { ...planned, region: "zion-national-park-r5758583", region_name: "zion-national-park-r5758583" }, s = state({ log: log([h]) }); draw(s); expect(text(root)).not.toContain("r5758583");
+    draw({ ...s, recentAreas: [{ id: h.region, name: "Zion National Park", type_label: null, state: null, bbox: { west: 0, south: 0, east: 1, north: 1 } }] }); expect(text(root.querySelector(".st-hike"))).toContain("Zion National Park");
+  });
   it("text from the server is text", () => {
     draw(state({ log: log([{ ...planned, name: "<img src=x onerror=alert(1)>", region_name: "<b>x</b>" }]) })); expect(root.querySelector("img, b")).toBeNull(); expect(text(root)).toContain("<img src=x onerror=alert(1)>");
   });
@@ -95,7 +99,7 @@ describe("the skyline on the page", () => {
   });
   it("opens at the newest; an update keeps the place, or stays at the newest", () => {
     const s = state({ log: log([planned]) }); draw(state({ logState: "loading" })); const sky = root.querySelector(".sky")!; bindStats(root, () => s, {} as StatsActions);
-    Object.defineProperty(sky, "clientWidth", { configurable: true, get: () => 100 }); Object.defineProperty(sky, "scrollWidth", { configurable: true, get: () => [100, 500, 600, 700][sky.childElementCount] });
+    Object.defineProperty(sky, "clientWidth", { configurable: true, get: () => 100 }); Object.defineProperty(sky, "scrollWidth", { configurable: true, get: () => [100, 500, 600, 700][sky.querySelectorAll(".sky-hike").length] });
     patchStats(root, s); expect(sky.scrollLeft).toBe(500);
     sky.scrollLeft = 40; patchStats(root, { ...s, log: log([dayHike, planned]) }); expect(sky.scrollLeft).toBe(40);
     sky.scrollLeft = 500; patchStats(root, { ...s, log: log([dayHike, noFeet, planned]) }); expect(sky.scrollLeft).toBe(700);
