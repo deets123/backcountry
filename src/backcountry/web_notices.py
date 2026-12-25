@@ -386,10 +386,9 @@ def _later_date(text: str, trip: tuple[int, int]) -> bool:
 
 
 def _next_sentence(page_text: str, end: int) -> str:
-    """The sentence right after position `end`, in the same paragraph (a line break ends the paragraph)."""
-    rest = page_text[end:].split("\n", 1)[0]
-    m = re.match(r"\s*(.+?[.!?])(?=\s|$)", rest)
-    return m.group(1) if m else ""
+    """The rest of the paragraph after position `end` (a line break ends it). Reading on, not stopping at the first
+    full stop, can only keep a closure: "5 p.m." must not cut off "or until repairs are complete"."""
+    return page_text[end:].split("\n", 1)[0].strip()
 
 
 _ELSEWHERE = re.compile(r"\b(rest of|elsewhere in|other parts of|outside( of)?|beyond)\b", re.I)

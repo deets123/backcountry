@@ -1080,3 +1080,10 @@ def test_a_later_date_anywhere_in_the_quote_keeps_it(quote, month):
     ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
     ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month=month)
     assert ok is not None, why
+
+
+def test_the_next_sentence_is_read_past_abbreviations():
+    page = "The road is closed. The closure lasts until April 19, 2026, 5 p.m. or until repairs are complete."
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": "The road is closed."}, ps, month="2026-12")
+    assert ok is not None, why
