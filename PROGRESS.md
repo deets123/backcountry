@@ -1776,6 +1776,9 @@ failing test first. The critical one: opened again while a list was still fillin
 - choices made on Search didn't reach the planner after a reload. The latest choice wins: editing the planner, or
   opening a trip's settings in it, drops what was picked before.
 
+GitHub's browser tests then found one more: a page tapped while the server was still to give its first answer was swapped back for the one the
+app was opened on. The tapped page now stays, and Back leads to the other. A slow signal shows it best.
+
 **Known gaps**
 - Not tried on a real phone.
 - A trip saved from an earlier search shows as not saved when a new search finds it again: the server gives it a new id.

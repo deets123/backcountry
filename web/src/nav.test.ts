@@ -105,6 +105,12 @@ describe("the back button", () => {
   });
 });
 
+it("a page they went to before the address could be opened stays, and Back leads to the address", async () => {
+  history.replaceState(null, "", "#/trip/r1/1"); const opened: Route[] = [], store = createStore(), nav = createNav(window, store, async (r) => { opened.push(r); store.set({ view: "plan" }); }, { scrollTop: 0 });
+  store.set({ view: "saved" }); expect(location.hash).toBe("#/trip/r1/1"); await nav.start(true); expect(opened).toEqual([]); expect(store.get().view).toBe("saved"); expect(location.hash).toBe("#/saved");
+  nav.back(() => {}); await new Promise((r) => setTimeout(r, 30)); expect(opened).toEqual([{ page: "trip", runId: "r1", n: 1 }]); nav.stop();
+});
+
 describe("opening an address", () => {
   const run = runOf(trip(6, null));
   const setup = (over: Partial<ReturnType<Store["get"]>> = {}) => {

@@ -1206,11 +1206,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   });
   let addressed = false;  // the pages have their addresses
   /** From here the address and the page keep in step. Before it, the first page is chosen: it adds nothing to go back to. */
-  async function startNav() {
+  async function startNav(moved = false) {
     if (addressed) return;
     addressed = true;
     if (!parseRoute(win?.location.hash ?? "") && store.get().view === "explore") void actions.showFeed(1);
-    await nav.start();
+    await nav.start(moved);
   }
   let reconnecting = false;
   /** The server again, after starting without it: planning and Explore come back without leaving the page they're on. */
@@ -1242,6 +1242,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     }
     const kept = opened ? null : store.get().error;
     if (!opened) store.set({ status: "Connecting to the server…", error: null, canRetryOpen: false });
+    const moved = () => store.get().view !== first;  // a tap while the server was still to answer: they stay where it took them
     try {
       const { regions, recent_areas: recentAreas } = await getRegions(hasSaved ? BOOT_TIMEOUT_MS : BOOT_TIMEOUT_NO_SAVED_MS);
       store.set({ regions, recentAreas, offline: false, ...(opened ? {} : { status: "" }) });
@@ -1254,20 +1255,21 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (opened) { if (usesArea(store.get().view)) needArea(); return; }  // else the area is loaded when a page needs it
       if (kept) store.set({ error: kept });
       if (addressed) { if (store.get().view === "explore") void actions.showFeed(store.get().feed?.page); }  // tried again
-      else await startNav();
+      else await startNav(moved());
       if (usesArea(store.get().view)) needArea();
       if (id) return;
       store.set({ error: "No region has cached data yet. Run `backcountry ingest` and `backcountry dem` first." });
     } catch (e) {
       const unreachable = e instanceof ApiError && e.status === 0;
       if (unreachable && hasSaved) {
-        store.set(opened ? { offline: true } : { offline: true, view: "saved", status: "", error: kept });
-        if (!opened) await startNav();
+        const theirs = moved();
+        store.set(opened ? { offline: true } : { offline: true, ...(theirs ? {} : { view: "saved" as const }), status: "", error: kept });
+        if (!opened) await startNav(theirs);
         void reconnect();  // it may still answer: a slow signal
       }
       else if (!opened) {
         store.set({ offline: unreachable });
-        await startNav();
+        await startNav(moved());
         store.set({ status: "", error: (e as Error).message, canRetryOpen: true });  // Try again re-connects
       }
     }

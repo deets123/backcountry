@@ -186,3 +186,13 @@ test("picking another day while scrolled down starts at the top of that day", as
   const nav = (await page.locator(".day-nav").boundingBox())!, head = (await page.locator('section[data-index="2"] h2').boundingBox())!;
   expect(head.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1); expect(head.y).toBeLessThan(nav.y + nav.height + 40);
 });
+
+for (const hasSaved of [false, true]) test(`a tap made before the server first answers isn't undone when it does${hasSaved ? ", or when it can't be reached" : ""}`, async ({ page }) => {
+  let go = () => {}; const held = new Promise<void>((r) => { go = r; });
+  if (hasSaved) { await results(page); await openTrip(page); await page.click("#save-offline"); await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 }); await page.goto("about:blank"); }
+  await page.route("**/api/regions", async (route) => { await held; await (hasSaved ? route.abort() : route.continue()); });
+  await page.goto("/#/plan"); await page.click("#change-area"); await expect(page.locator("#to-planner")).toBeVisible(); go();
+  if (hasSaved) await expect(page.locator("#offline-note")).toBeVisible(); else await expect(page.locator("#change-area")).toContainText("Dolly");
+  await page.waitForTimeout(500); await expect(page.locator("#to-planner")).toBeVisible(); await expect(page).toHaveURL(/#\/search$/);
+  await page.goBack(); await expect(page.locator("#generate")).toBeVisible(); await expect(page).toHaveURL(/#\/plan$/);
+});

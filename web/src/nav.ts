@@ -46,8 +46,9 @@ export function routeOf(s: State): Route {
 }
 
 export interface Nav {
-  /** Opens the address the app was started with. Until then nothing is written. */
-  start(): Promise<void>;
+  /** Opens the address the app was started with. Until then nothing is written. `moved`: they've gone to another page
+   * already, so that one stays, and the address is the page before it. */
+  start(moved?: boolean): Promise<void>;
   /** The page's own Back: the phone's history when the last page was ours, else `fallback`. */
   back(fallback: () => void): void;
   /** Runs a change of page that takes the place of the page shown, instead of adding one to go back to. */
@@ -84,7 +85,7 @@ export function createNav(win: Window, store: Store, open: (r: Route) => Promise
     if (win.location.hash !== hashOf(shown)) write("replaceState", hashOf(shown));  // it couldn't be opened, or the user moved on
   }
 
-  const unsubscribe = store.subscribe((s) => {
+  function follow(s: State) {
     if (!started || opening || silent) return;
     const route = routeOf(s), hash = hashOf(route);
     if (hash === hashOf(shown)) return;
@@ -96,7 +97,8 @@ export function createNav(win: Window, store: Store, open: (r: Route) => Promise
       write("pushState", hash);
     }
     shown = route;
-  });
+  }
+  const unsubscribe = store.subscribe(follow);
   const onPop = (e: PopStateEvent) => {
     const entry = entryOf(e.state);
     from = entry?.from;
@@ -107,9 +109,14 @@ export function createNav(win: Window, store: Store, open: (r: Route) => Promise
   win.addEventListener("popstate", onPop);
 
   return {
-    async start() {
+    async start(moved = false) {
       const entry = entryOf(history.state);
       depth = entry?.depth ?? 0; from = entry?.from;
+      if (moved) {
+        shown = parseRoute(win.location.hash) ?? shown;
+        started = true;
+        return follow(store.get());
+      }
       await go(parseRoute(win.location.hash), entry?.scroll ?? 0);
       if (!entry) write("replaceState", win.location.hash || hashOf(shown));
       started = true;
