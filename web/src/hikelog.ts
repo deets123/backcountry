@@ -76,7 +76,7 @@ const sameWalk = (h: LoggedHike, b: HikeRecord["body"]) => h.walked_m === b.walk
 
 /** A hike the server has, with what this phone knows better: a change it hasn't sent, and the trip's name here. */
 function fromServer(h: LoggedHike, r: HikeRecord | undefined, saved: SavedTrip[]): StatHike {
-  const tripId = r?.tripId ?? `${h.trip.run_id}-${h.trip.candidate}`, t = saved.find((x) => x.id === tripId), c = t?.run.candidates[t.index - 1];
+  const was = r?.tripId ?? `${h.trip.run_id}-${h.trip.candidate}`, t = saved.find((x) => x.id === was || x.replaces?.includes(was)), tripId = t?.id ?? was, c = t?.run.candidates[t.index - 1];
   const out: StatHike = { ...h, name: t && c ? tripName(t.run, c) : tidyName(h.name), tripId, counted: true, note: "" };
   if (!r || r.sent === true) return out;
   if (r.sent === "refused") return { ...out, note: `The server didn't take your change: ${r.why ?? "it no longer has this trip."}` };

@@ -62,6 +62,8 @@ export interface State {
   hike: Hike | null; hikes: HikeRecord[];
   /** Saved: which trips are listed, the one whose options are open, and the one being marked as hiked. */
   savedFilter: "all" | "to-hike" | "hiked" | "friends"; cardOpen: string | null; hikedForm: string | null;
+  /** Stats: the hike being fixed. */
+  editHike: string | null;
   awake: Awake; following: boolean; ending: boolean;
   /** Search: what's picked. Explore: what was last searched for, its list, and the trip whose Save was just tapped. */
   filters: Filters; asked: Asked | null; feed: Feed | null; savingCard: string | null;
@@ -80,7 +82,7 @@ export const INITIAL: State = {
   chat: [], chatBusy: null, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
   destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null, who: undefined, log: null, logState: null, logProblem: null,
-  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], savedFilter: "all", cardOpen: null, hikedForm: null, awake: "off", following: true, ending: false,
+  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], savedFilter: "all", cardOpen: null, hikedForm: null, editHike: null, awake: "off", following: true, ending: false,
   filters: DEFAULT_FILTERS, picked: false, asked: null, feed: null, savingCard: null, results: null, planNote: null, pickingArea: false, areaBusy: false, trailNames: [],
 };
 

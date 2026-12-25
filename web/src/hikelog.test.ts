@@ -91,6 +91,9 @@ describe("one list", () => {
     const old = { ...named("as planned").answer, name: "trailhead bear_rocks (Bear Rocks Trailhead) to trailhead bear_rocks (Bear Rocks Trailhead) (loop)" };
     expect(hikesOf([old], [], [])[0]!.name).toBe("Loop from Bear Rocks Trailhead"); expect(hikesOf([old], [], all)[0]!.name).toBe("Col 0 and Row 2 loop");
   });
+  it("another device's hike goes with its trip when that's updated here", () => {
+    const newer = { ...saved(1), id: "newer-1", run: { ...run, run_id: "newer" }, replaces: ["older-1", `${run.run_id}-1`] }, h = hikesOf([named("as planned").answer], [], [newer])[0]!; expect(h).toMatchObject({ tripId: "newer-1", length_m: named("as planned").answer.length_m, counted: true });
+  });
   it("a hike goes with its trip to an updated copy on this phone", () => {
     const c = named("as planned"), h = hikesOf(list.hikes, [record(c, { sent: true, tripId: "newer-1" })], []).find((x) => x.hike_id === c.answer.hike_id)!; expect(h.tripId).toBe("newer-1");
   });

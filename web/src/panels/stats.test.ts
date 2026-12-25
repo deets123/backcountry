@@ -100,3 +100,36 @@ describe("its buttons", () => {
     root.querySelector<HTMLElement>("#hardest")!.click(); expect(row.scrollIntoView).toHaveBeenCalled(); expect(row.contains(document.activeElement)).toBe(true);
   });
 });
+
+describe("fixing or removing a hike", () => {
+  const early = listed[3]!, open = (h: LoggedHike, over: Partial<State> = {}) => { const s = state({ log: log([h]), editHike: h.hike_id, ...over }); draw(s); return s; };
+  const field = (name: string, value?: string) => root.querySelector<HTMLInputElement>(`.edit-hike [name="${name}"]${value ? `[value="${value}"]` : ""}`)!;
+  const type = (el: HTMLInputElement, value: string) => { el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); };
+  const bound = (s: State) => { const a = { editHike: vi.fn(), saveHike: vi.fn(), removeHike: vi.fn() }; bindStats(root, () => s, a as unknown as StatsActions); return a; };
+  it.each(listed.map((h) => [h.started_on, h] as const))("the form starts as the hike is: %s", (_, h) => {
+    open(h); expect(field("started").value).toBe(h.started_on); expect(field("finished").value).toBe(h.finished_on); expect(field("far", "all").checked).toBe(h.complete); expect(field("far", "early").checked).toBe(!h.complete);
+    expect(field("walked").value).toBe(h.complete ? "" : (h.walked_m! / 1609.344).toFixed(1)); expect(text(root.querySelector(".edit-hike"))).toContain(`All of it, ${(h.trip.length_m / 1609.344).toFixed(1)} mi`);
+  });
+  it("is closed until asked for, one at a time", () => {
+    const s = state({ log: log([dayHike, planned]) }); draw(s); const a = bound(s); expect(root.querySelector(".edit-hike")).toBeNull(); root.querySelectorAll<HTMLElement>("[data-edit]")[1]!.click(); expect(a.editHike).toHaveBeenCalledWith(planned.hike_id);
+    patchStats(root, { ...s, editHike: planned.hike_id }); expect(root.querySelectorAll(".edit-hike")).toHaveLength(1); expect(root.querySelectorAll(".st-hike")[1]!.querySelector(".edit-hike")).not.toBeNull(); expect(root.querySelector('[data-edit][aria-expanded="true"]')).not.toBeNull();
+    patchStats(root, s); expect(root.querySelector(".edit-hike")).toBeNull();
+  });
+  it("moving the start moves the finish with it, until that's set by hand", () => {
+    bound(open(planned)); type(field("started"), "2025-10-01"); expect(field("finished").value).toBe("2025-10-03"); type(field("finished"), "2025-10-05"); type(field("started"), "2025-10-02"); expect(field("finished").value).toBe("2025-10-05");
+  });
+  it("typing miles means stopped early; what's saved is what's picked", () => {
+    const a = bound(open(planned)); type(field("walked"), "3.1"); expect(field("far", "early").checked).toBe(true); root.querySelector<HTMLElement>("#edit-save")!.click();
+    expect(a.saveHike).toHaveBeenCalledWith(planned.hike_id, { startedOn: "2025-10-09", finishedOn: "2025-10-11", walkedM: 3.1 * 1609.344 });
+    field("far", "all").click(); root.querySelector<HTMLElement>("#edit-save")!.click(); expect(a.saveHike).toHaveBeenLastCalledWith(planned.hike_id, expect.objectContaining({ walkedM: null })); root.querySelector<HTMLElement>("#edit-cancel")!.click(); expect(a.editHike).toHaveBeenCalledWith(null);
+    field("far", "early").click(); type(field("walked"), ""); root.querySelector<HTMLElement>("#edit-save")!.click(); expect(a.saveHike).toHaveBeenLastCalledWith(planned.hike_id, expect.objectContaining({ walkedM: NaN }));
+  });
+  it("an answer that arrives never empties what's being typed", () => {
+    const s = open(early); type(field("started"), "2026-06-10"); field("walked").value = "1.9"; field("walked").focus(); const box = field("walked");
+    patchStats(root, { ...s, log: log([dayHike, { ...early, finished_on: "2026-06-14", region_name: "Elsewhere" }]) }); expect(field("walked")).toBe(box); expect(box.value).toBe("1.9"); expect(field("started").value).toBe("2026-06-10"); expect(document.activeElement).toBe(box); expect(text(root)).toContain("Elsewhere");
+  });
+  it("one whose trip this phone doesn't have offers its dates only, and keeps how far", () => {
+    const s = state({ log: log([]), hikes: [record({ hike_id: "x", tripId: "gone-1" }, { walked_m: 3000 })], editHike: "x" }); draw(s); const a = bound(s); expect(field("started")).not.toBeNull(); expect(root.querySelector('[name="far"]')).toBeNull(); root.querySelector<HTMLElement>("#edit-save")!.click(); expect(a.saveHike).toHaveBeenCalledWith("x", { startedOn: "2026-12-20", finishedOn: "2026-12-22", walkedM: 3000 });
+  });
+  it("removes the one asked for", () => { const s = state({ log: log([dayHike, planned]) }); draw(s); const a = bound(s); root.querySelectorAll<HTMLElement>("[data-remove-hike]")[0]!.click(); expect(a.removeHike).toHaveBeenCalledWith(dayHike.hike_id); });
+});

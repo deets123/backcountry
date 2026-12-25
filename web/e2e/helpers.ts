@@ -50,7 +50,9 @@ export async function ownHikes(page: Page) {
   await page.route("**/api/hikes", async (route) => {
     if (net.down) return route.abort();
     net.asked++;
-    const real = await route.fetch(), all = await real.json() as { hikes: { hike_id: string }[] };
+    const real = await route.fetch().catch(() => null);  // the test may be over
+    if (!real) return;
+    const all = await real.json() as { hikes: { hike_id: string }[] };
     if (net.hold) await net.hold;
     await route.fulfill({ response: real, json: { ...all, hikes: all.hikes.filter((h) => net.mine.has(h.hike_id)) } }).catch(() => {});
   });

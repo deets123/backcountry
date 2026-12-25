@@ -55,7 +55,21 @@ describe("what the server answers", () => {
   });
 });
 
+describe("a hike changed while it was being sent", () => {
+  const later = (r: HikeRecord): HikeRecord => ({ ...r, body: { ...r.body, finished_on: "2026-10-12" } });
+  it("is sent again: what the server took was the older one", async () => {
+    d.hikes.add(rec("a")); d.put.mockImplementationOnce(async () => { d.hikes.add(later(rec("a"))); return {} as LoggedHike; });
+    await syncHikes(d); expect(d.hikes.records()[0]!.sent).toBe(false); await syncHikes(d); expect(d.put.mock.calls[1]).toEqual(["a", later(rec("a")).body]); expect(d.hikes.records()[0]!.sent).toBe(true);
+  });
+  it("isn't refused for what the older one said", async () => {
+    d.hikes.add(rec("a")); d.put.mockImplementationOnce(async () => { d.hikes.add(later(rec("a"))); throw new ApiError("bad date", 400); }); await syncHikes(d); expect(d.hikes.records()[0]!.sent).toBe(false);
+  });
+});
+
 describe("removing one", () => {
+  it("another device recorded, with no signal: it waits for the person whose it is", async () => {
+    who = undefined; await removeHike("far", d, "me@x.com"); expect(d.deletes("me@x.com").list()).toEqual(["far"]); expect(d.deletes(null).list()).toEqual([]);
+  });
   it("tells the server, now or when it can", async () => {
     d.hikes.add({ ...rec("a"), sent: true }); d.del.mockImplementationOnce(offline);
     await removeHike("a", d); expect(d.hikes.records()).toEqual([]); expect(d.deletes("me@x.com").list()).toEqual(["a"]);

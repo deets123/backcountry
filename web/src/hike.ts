@@ -1,6 +1,7 @@
 // The one hike under way and the finished ones, kept on the phone so closing the app loses neither. Finished hikes are
 // in the exact body the server's hike log takes (PUT /api/hikes/{hike_id}), to be sent once it's connected.
 import { M_PER_MI, shortDate } from "./format";
+import type { StatHike } from "./hikelog";
 import type { SavedTrip } from "./offline/db";
 import { campsOf, moveCamp } from "./resplit";
 import { NO_PROGRESS, type Progress } from "./track";
@@ -30,19 +31,44 @@ export function startHike(tripId: string, now: Date, uuid: string): Hike {
   return { id: uuid, tripId, startedOn: localDate(now), progress: { ...NO_PROGRESS }, keepAwake: false };
 }
 
-export function finishHike(h: Hike, rec: SavedTrip, end: { startedOn: string; finishedOn: string; walkedM: number | null }, today = localDate(new Date())): HikeRecord | { error: string } {
-  if (!DATE.test(end.startedOn) || !DATE.test(end.finishedOn)) return { error: "Pick the day you started and the day you finished." };
-  if (end.finishedOn < end.startedOn) return { error: "The finish can't be before the start." };
-  if (end.startedOn > today) return { error: "The start can't be in the future." };  // the hike log refuses it too
-  if (end.finishedOn > today) return { error: "The finish can't be in the future." };
-  const length = rec.run.candidates[rec.index - 1]!.length_m, walked = end.walkedM;
-  if (walked !== null && !(walked > 0 && walked <= length + 0.05 * M_PER_MI)) {
-    return { error: `How far you got must be more than 0 and at most ${(length / M_PER_MI).toFixed(1)} miles.` };
-  }
-  const walked_m = walked === null ? null : Math.min(walked, length);  // the page shows tenths of a mile
+export interface HikeEnd { startedOn: string; finishedOn: string; /** Meters along the route; null: all of it. */ walkedM: number | null }
+
+function checkDates(end: HikeEnd, today: string): string | null {
+  if (!DATE.test(end.startedOn) || !DATE.test(end.finishedOn)) return "Pick the day you started and the day you finished.";
+  if (end.finishedOn < end.startedOn) return "The finish can't be before the start.";
+  if (end.startedOn > today) return "The start can't be in the future.";  // the hike log refuses it too
+  return end.finishedOn > today ? "The finish can't be in the future." : null;
+}
+
+function checkWalked(walked: number | null, length: number): string | null {
+  return walked === null || (walked > 0 && walked <= length + 0.05 * M_PER_MI) ? null : `How far you got must be more than 0 and at most ${(length / M_PER_MI).toFixed(1)} miles.`;
+}
+
+export function finishHike(h: Hike, rec: SavedTrip, end: HikeEnd, today = localDate(new Date())): HikeRecord | { error: string } {
+  const length = rec.run.candidates[rec.index - 1]!.length_m, error = checkDates(end, today) ?? checkWalked(end.walkedM, length);
+  if (error) return { error };
+  const walked_m = end.walkedM === null ? null : Math.min(end.walkedM, length);  // the page shows tenths of a mile
   const ends = rec.campsM?.filter((m) => m < (walked_m ?? length)) ?? null;
   return { hike_id: h.id, tripId: h.tripId, sent: false,
     body: { run_id: rec.run.run_id, candidate: rec.index, started_on: end.startedOn, finished_on: end.finishedOn, walked_m, day_ends_m: ends } };
+}
+
+/** A hike as it was fixed on Stats, to be sent again. The server replaces a hike whole, so everything that wasn't touched
+ * goes back exactly as it was. `had`: this phone's record of it, if there is one; `campsM`: its trip's moved camps, if it's here. */
+export function editRecord(h: StatHike, had: HikeRecord | undefined, end: HikeEnd, today = localDate(new Date()), campsM: number[] | null = null): HikeRecord | { error: string } {
+  const length = h.trip.length_m, tenths = (m: number) => (m / M_PER_MI).toFixed(1);
+  const kept = end.walkedM === h.walked_m || (end.walkedM !== null && h.walked_m !== null && tenths(end.walkedM) === tenths(h.walked_m));
+  const error = checkDates(end, today) ?? (kept ? null : checkWalked(end.walkedM, length));
+  if (error) return { error };
+  const walked_m = kept ? h.walked_m : end.walkedM === null ? null : Math.min(end.walkedM, length);
+  let ends = h.day_ends_m;
+  if (ends && !kept) {
+    // walked further than it said: the camps after that one were left out, and the trip still has them
+    if (campsM && ends.every((m, i) => m === campsM[i])) ends = campsM;
+    ends = ends.filter((m) => m < (walked_m ?? length));
+  }
+  return { hike_id: h.hike_id, tripId: h.tripId, sent: false, ...(had?.by === undefined ? {} : { by: had.by }),
+    body: { run_id: h.trip.run_id, candidate: h.trip.candidate, started_on: end.startedOn, finished_on: end.finishedOn, walked_m, day_ends_m: ends } };
 }
 
 const SET_OFF_M = 400, LATE_NIGHT_MS = 4 * 3_600_000;  // before 4 am it's still the night before
@@ -67,8 +93,8 @@ export function hikeDates(started: string, finished: string): string {
   return a === b ? a : `${sameYear ? a.replace(/, \d{4}$/, "") : a} to ${b}`;
 }
 
-export function hikedText(r: HikeRecord): string {
-  return `Hiked ${hikeDates(r.body.started_on, r.body.finished_on)}${r.body.walked_m === null ? "" : `, ${(r.body.walked_m / M_PER_MI).toFixed(1)} miles of it`}`;
+export function hikedText(h: { started_on: string; finished_on: string; walked_m: number | null }): string {
+  return `Hiked ${hikeDates(h.started_on, h.finished_on)}${h.walked_m === null ? "" : `, ${(h.walked_m / M_PER_MI).toFixed(1)} miles of it`}`;
 }
 
 /** What to say about a hike the server doesn't have. */

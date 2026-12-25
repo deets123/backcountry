@@ -41,6 +41,16 @@ export function hikesNow(s: State): StatHike[] {
   return out;
 }
 
+/** One trip's hikes, the same ones Stats has. */
+export function hikesOfTrip(s: State, tripId: string): StatHike[] { return hikesNow(s).filter((h) => h.tripId === tripId); }
+
+/** Whether Saved and a trip's page would say the same about hikes: an answer that changes nothing there redraws nothing. */
+export function sameHikes(a: State, b: State): boolean {
+  if (a.log === b.log && a.hikes === b.hikes && a.who === b.who) return true;
+  const said = (s: State) => JSON.stringify(hikesNow(s).map((h) => [h.hike_id, h.tripId, h.started_on, h.finished_on, h.walked_m, h.note]));
+  return said(a) === said(b);
+}
+
 /** The id of the trip open on the trip or Before you go page (`<run_id>-<n>`), or null. */
 export function openTripId(s: State): string | null {
   return onTrip(s.view) && s.run && s.run.candidates[s.selected - 1] ? `${s.run.run_id}-${s.selected}` : null;

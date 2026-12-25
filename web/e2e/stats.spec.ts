@@ -43,9 +43,55 @@ for (const width of [320, 390]) test(`the page fits ${width} px, with large text
   const check = async (where: string) => expect(await page.evaluate(() => {
     const out: string[] = [], panel = document.querySelector("#panel")!;
     if (document.documentElement.scrollWidth > innerWidth || panel.scrollWidth > panel.clientWidth) out.push(`scrolls sideways: ${panel.scrollWidth} in ${panel.clientWidth}`);
-    for (const el of document.querySelectorAll<HTMLElement>("#panel button, #tabs button")) { const r = el.getBoundingClientRect(); if (r.width && r.height < 43.5) out.push(`${el.id || el.textContent}: ${Math.round(r.height)} px`); }
+    for (const el of document.querySelectorAll<HTMLElement>("#panel button, #panel .edit-hike label, #tabs button")) { const r = el.getBoundingClientRect(); if (r.width && r.height < 43.5) out.push(`${el.id || el.textContent}: ${Math.round(r.height)} px`); }
     for (const el of document.querySelectorAll<HTMLElement>("#tabs button")) if (el.scrollWidth > el.clientWidth + 1) out.push(`${el.textContent} doesn't fit its tab`);
     return out;
   }), where).toEqual([]);
+  await page.click("[data-edit]"); await expect(page.locator(".edit-hike")).toBeVisible();
   await check("as it is"); await page.addStyleTag({ content: "html, body { font-size: 24px !important } .st-hike p, .st-hike p.note, .st-totals small { font-size: 21px !important } .st-hike h3, .st-totals dd { font-size: 30px !important } #tabs button { font-size: 17px !important }" }); await check("large text");
+});
+
+const boxes = (page: Page) => page.locator(".edit-hike");
+/** One hike, made here, with Stats open. */
+async function oneHike(page: Page) { const net = await ownHikes(page); await saveOne(page); await markHiked(page, "2026-10-09", "2026-10-10"); await toStats(page); await expect(rows(page)).toHaveCount(1); await expect(stats(page)).not.toContainText("Not sent yet."); return net; }
+const server = async (page: Page, id: string) => ((await (await page.request.get("/api/hikes")).json()).hikes as { hike_id: string; started_on: string; finished_on: string; walked_m: number | null }[]).find((h) => h.hike_id === id);
+
+test("a hike's dates and how far are fixed, here, in Saved and on the server", async ({ page }) => {
+  await oneHike(page); const id = (await rows(page).getAttribute("data-hike"))!;
+  await page.click("[data-edit]"); await page.fill('.edit-hike [name="started"]', "2026-10-01"); await expect(page.locator('.edit-hike [name="finished"]')).toHaveValue("2026-10-02");
+  await page.fill('.edit-hike [name="finished"]', "2026-09-01"); await page.click("#edit-save"); await expect(page.locator("#status")).toContainText("The finish can't be before the start."); await expect(page.locator('.edit-hike [name="started"]')).toHaveValue("2026-10-01");
+  await page.fill('.edit-hike [name="finished"]', "2026-10-03"); await page.fill('.edit-hike [name="walked"]', "1.2"); await page.click("#edit-save"); await expect(boxes(page)).toHaveCount(0);
+  await expect(rows(page)).toContainText("Oct 1 to Oct 3, 2026"); await expect(rows(page)).toContainText(/Stopped early, 1\.2 of [\d.]+ mi/); await expect(page.locator("h1")).toHaveText("1.2 miles hiked"); await expect(rows(page)).not.toContainText("isn't sent yet");
+  await expect.poll(() => server(page, id)).toMatchObject({ started_on: "2026-10-01", finished_on: "2026-10-03", walked_m: 1.2 * 1609.344 });
+  await page.click('[data-tab="saved"]'); await expect(page.locator(".saved-trip")).toContainText("Hiked Oct 1 to Oct 3, 2026, 1.2 miles of it"); await page.reload(); await expect(page.locator(".saved-trip")).toContainText("Hiked Oct 1 to Oct 3, 2026");
+});
+
+test("an edit and a removal with no signal show at once, and reach the server later", async ({ page, context }) => {
+  page.on("dialog", (d) => d.accept());
+  const net = await oneHike(page), id = (await rows(page).getAttribute("data-hike"))!;
+  await page.click('[data-tab="saved"]'); await markHiked(page, "2026-11-01", "2026-11-02"); await toStats(page); await expect(rows(page)).toHaveCount(2); await expect(stats(page)).not.toContainText("Not sent yet."); const other = (await rows(page).first().getAttribute("data-hike"))!;
+  net.down = true; await context.setOffline(true); await page.reload(); await expect(rows(page)).toHaveCount(2);
+  const edit = page.locator(`[data-edit="${id}"]`); await edit.click(); await page.fill('.edit-hike [name="started"]', "2026-10-05"); await page.click("#edit-save"); await expect(rows(page).last()).toContainText("Oct 5 to Oct 6, 2026"); await expect(rows(page).last()).toContainText("Your change isn't sent yet.");
+  await edit.click(); await page.fill('.edit-hike [name="started"]', "2026-10-07"); await page.click("#edit-save"); await expect(rows(page).last()).toContainText("Oct 7 to Oct 8, 2026");  // and again before it's sent
+  await page.click(`[data-remove-hike="${other}"]`); await expect(rows(page)).toHaveCount(1); await page.reload(); await expect(rows(page)).toHaveCount(1); await expect(rows(page)).toContainText("Oct 7 to Oct 8, 2026");
+  net.down = false; await context.setOffline(false); await expect(stats(page)).not.toContainText("isn't sent yet", { timeout: 20_000 }); await expect.poll(() => server(page, other)).toBeUndefined(); expect(await server(page, id)).toMatchObject({ started_on: "2026-10-07", finished_on: "2026-10-08" });
+  await page.reload(); await expect(rows(page)).toHaveCount(1); await page.click('[data-tab="saved"]'); await expect(page.locator(".saved-trip")).toContainText("Hiked Oct 7 to Oct 8, 2026"); await expect(page.locator(".saved-trip")).not.toContainText("Nov 1");
+});
+
+test("the list arriving leaves the form being filled in alone, and so does losing the signal", async ({ page, context }) => {
+  const net = await oneHike(page); let release = () => {}; net.hold = new Promise((r) => { release = r; });
+  await page.reload(); await expect(rows(page)).toHaveCount(1); await page.click("[data-edit]"); await page.fill('.edit-hike [name="started"]', "2026-10-01"); await page.fill('.edit-hike [name="walked"]', "1.1"); const asked = net.asked;
+  release(); net.hold = null; await page.waitForTimeout(500); expect(asked).toBeGreaterThan(0); await expect(page.locator('.edit-hike [name="walked"]')).toBeFocused();
+  await page.evaluate(() => (window as unknown as { backcountry: { store: { set(p: object): void } } }).backcountry.store.set({ offline: true })); await expect(page.locator("#offline-note")).toBeVisible();
+  await expect(page.locator('.edit-hike [name="started"]')).toHaveValue("2026-10-01"); await expect(page.locator('.edit-hike [name="walked"]')).toHaveValue("1.1"); await expect(page.locator('.edit-hike [value="early"]')).toBeChecked(); await expect(page.locator('.edit-hike [name="walked"]')).toBeFocused();
+  await context.setOffline(false);
+});
+
+test("a hike from another device is under Hiked in Saved, can be fixed here, and goes from both", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  const net = await ownHikes(page); await saveOne(page); const run = (await page.locator("[data-open]").getAttribute("data-open"))!.replace(/-\d+$/, ""), id = crypto.randomUUID(); net.mine.add(id);
+  const put = await page.request.put(`/api/hikes/${id}`, { data: { run_id: run, candidate: 1, started_on: "2026-08-01", finished_on: "2026-08-02", walked_m: null, day_ends_m: null } }); expect(put.status()).toBe(200);
+  await page.reload(); await page.click('[data-filter="hiked"]'); await expect(page.locator(".saved-trip")).toContainText("Hiked Aug 1 to Aug 2, 2026");
+  await toStats(page); await page.click("[data-edit]"); await page.fill('.edit-hike [name="started"]', "2026-08-03"); await page.click("#edit-save"); await expect.poll(async () => (await server(page, id))!.started_on).toBe("2026-08-03");
+  await page.click("[data-remove-hike]"); await expect(page.locator("h1")).toHaveText("No hikes yet"); await expect.poll(() => server(page, id)).toBeUndefined(); await page.click("#to-saved"); await expect(page.locator(".saved-trip")).toHaveCount(0); await page.click('[data-filter="all"]'); await expect(page.locator(".saved-trip")).not.toContainText("Hiked Aug");
 });

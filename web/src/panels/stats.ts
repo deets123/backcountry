@@ -1,11 +1,11 @@
 // What someone has hiked: the miles, the totals, and every hike. It counts hikes, never plans, and everything on it is
 // added up from the one list in hikelog.ts. Answers arrive while it's being read, so it's updated in place.
 import { M_PER_MI, shortLocalDate } from "../format";
-import { hikeDates } from "../hike";
+import { hikeDates, localDate, type HikeEnd } from "../hike";
 import { totalsOf, type StatHike } from "../hikelog";
 import { hikesNow } from "../selectors";
 import type { State } from "../store";
-import { esc, levelName } from "./common";
+import { esc, followStart, levelName } from "./common";
 import { patchParts, setPart, type Part } from "./parts";
 
 const mi = (m: number) => (m / M_PER_MI).toFixed(1), ft = (x: number) => `${Math.round(x).toLocaleString("en-US")} ft`;
@@ -57,14 +57,32 @@ function about(s: State, h: StatHike): string {
   const name = !h.counted ? "A trip that isn't on this phone any more" : esc(h.name);
   const gone = h.counted && !open && !h.note ? "Its trip is no longer on the server." : "";
   return `<h3>${h.counted && open ? `<button type="button" class="st-open" data-logged="${esc(h.hike_id)}">${name}</button>` : name}</h3><p>${esc(hikeDates(h.started_on, h.finished_on))}</p>${
-    h.counted ? `<p>${esc(facts(h))}</p>${h.complete ? "" : `<p>Stopped early, ${mi(h.length_m)} of ${mi(h.trip.length_m)} mi</p>`}` : ""}${[area, h.note, gone].filter(Boolean).map((x) => `<p class="note">${esc(x)}</p>`).join("")}`;
+    h.counted ? `<p>${esc(facts(h))}</p>${h.complete ? "" : `<p>Stopped early, ${mi(h.length_m)} of ${mi(h.trip.length_m)} mi</p>`}` : ""}${[area, h.note, gone].filter(Boolean).map((x) => `<p class="note">${esc(x)}</p>`).join("")}
+<p class="st-buttons"><button type="button" class="link" data-edit="${esc(h.hike_id)}" aria-expanded="${s.editHike === h.hike_id}">Edit</button><button type="button" class="link" data-remove-hike="${esc(h.hike_id)}">Remove</button></p>`;
+}
+
+/** Fixing a hike. Once it's open nothing but closing it draws it again: someone is typing in it. */
+function form(h: StatHike, today = localDate(new Date())): string {
+  const date = (name: string, label: string, value: string) => `<label>${label}<input type="date" name="${name}" value="${value}" max="${today}"></label>`;
+  // without its trip here or on the server's list nobody knows how long it is: only its dates can be fixed
+  const far = h.counted ? `<fieldset><legend>How far you got</legend><label><input type="radio" name="far" value="all"${h.complete ? " checked" : ""}> All of it, ${mi(h.trip.length_m)} mi</label>
+<label><input type="radio" name="far" value="early"${h.complete ? "" : " checked"}> Stopped early</label><label class="st-miles">Miles walked<input type="number" name="walked" inputmode="decimal" min="0" step="0.1" value="${h.complete ? "" : mi(h.length_m)}"></label></fieldset>` : "";
+  return `<div class="edit-hike" data-nights="${h.nights}"${h.walked_m === null ? "" : ` data-walked="${h.walked_m}"`}><div class="row">${date("started", "Started", h.started_on)}${date("finished", "Finished", h.finished_on)}</div>${far}
+<div class="row"><button type="button" class="primary" id="edit-save" data-hike="${esc(h.hike_id)}">Save changes</button><button type="button" class="link" id="edit-cancel">Cancel</button></div></div>`;
+}
+
+/** What the form says now. */
+function typed(form: HTMLElement): HikeEnd {
+  const value = (q: string) => form.querySelector<HTMLInputElement>(q)?.value ?? "", far = form.querySelector<HTMLInputElement>('[name="far"]:checked')?.value;
+  const walkedM = far === "all" ? null : far === "early" ? parseFloat(value('[name="walked"]')) * M_PER_MI : form.dataset.walked ? Number(form.dataset.walked) : null;
+  return { startedOn: value('[name="started"]'), finishedOn: value('[name="finished"]'), walkedM };
 }
 
 /** The hikes under the totals: none while they aren't known, but the ones on this phone when the server can't be asked. */
 const listed = (s: State) => (kindOf(s) === "asking" ? [] : hikesNow(s));
 const listTitle = (s: State) => (listed(s).length ? `<h2>${kindOf(s) === "unknown" ? "On this phone" : "Your hikes"}</h2>` : "");
 const PARTS: Part[] = [["st-head", head], ["st-totals", totals], ["st-title", listTitle], ["x-say", say]];
-const row = (s: State, h: StatHike) => `<section class="st-hike" data-hike="${esc(h.hike_id)}" tabindex="-1"><div class="st-about">${about(s, h)}</div></section>`;
+const row = (s: State, h: StatHike) => `<section class="st-hike" data-hike="${esc(h.hike_id)}" tabindex="-1"><div class="st-about">${about(s, h)}</div><div class="st-form">${s.editHike === h.hike_id ? form(h) : ""}</div></section>`;
 
 function say(s: State): string {
   return s.status || s.error ? `<div class="x-message${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>` : "";
@@ -85,6 +103,8 @@ function patchList(list: HTMLElement, s: State) {
     const el = there.get(h.hike_id);
     if (!el) { const box = list.ownerDocument.createElement("div"); box.innerHTML = row(s, h); list.insertBefore(box.firstElementChild!, at); continue; }
     setPart(el.querySelector(".st-about")!, about(s, h));
+    const box = el.querySelector(".st-form")!, open = s.editHike === h.hike_id;
+    if (open !== box.childElementCount > 0) box.innerHTML = open ? form(h) : "";
     if (el === at) at = at.nextElementSibling; else list.insertBefore(el, at);
   }
 }
@@ -101,14 +121,18 @@ export function patchStats(root: HTMLElement, s: State): boolean {
   return true;
 }
 
-export interface StatsActions { openLogged(id: string): void; showSaved(): void; askLog(): void }
+export interface StatsActions { openLogged(id: string): void; showSaved(): void; askLog(): void; editHike(id: string | null): void; saveHike(id: string, end: HikeEnd): void; removeHike(id: string): void }
 
-export function bindStats(root: HTMLElement, _get: () => State, a: StatsActions): void {
+export function bindStats(root: HTMLElement, get: () => State, a: StatsActions): void {
   const box = root.querySelector<HTMLElement>("#stats");
   // one listener for the page: its parts come and go under it
   box?.addEventListener("click", (e) => {
-    const at = (q: string) => (e.target as Element).closest<HTMLElement>(q), open = at("[data-logged]"), to = at("[data-to]");
+    const at = (q: string) => (e.target as Element).closest<HTMLElement>(q), open = at("[data-logged]"), to = at("[data-to]"), edit = at("[data-edit]"), gone = at("[data-remove-hike]"), save = at("#edit-save");
     if (open) a.openLogged(open.dataset.logged!);
+    else if (edit) a.editHike(get().editHike === edit.dataset.edit ? null : edit.dataset.edit!);
+    else if (at("#edit-cancel")) a.editHike(null);
+    else if (save) a.saveHike(save.dataset.hike!, typed(save.closest<HTMLElement>(".edit-hike")!));
+    else if (gone) a.removeHike(gone.dataset.removeHike!);
     else if (at("#to-saved")) a.showSaved();
     else if (at("#stats-again")) a.askLog();
     else if (to) {
@@ -116,5 +140,11 @@ export function bindStats(root: HTMLElement, _get: () => State, a: StatsActions)
       el?.scrollIntoView({ block: "center" });
       el?.focus({ preventScroll: true });
     }
+  });
+  box?.addEventListener("input", (e) => {
+    const el = e.target as HTMLInputElement, form = el.closest<HTMLElement>(".edit-hike");
+    if (!form) return;
+    followStart(form, el);
+    if (el.name === "walked") form.querySelector<HTMLInputElement>('[name="far"][value="early"]')!.checked = true;
   });
 }

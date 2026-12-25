@@ -47,6 +47,7 @@ export async function declineUpdate(rec: SavedTrip, latest: string, deps: { put(
 
 export interface AcceptDeps {
   save(run: Run, n: number, startName: string, campsM: number[] | null): Promise<SavedTrip>;
+  put(rec: SavedTrip): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
@@ -54,7 +55,8 @@ export interface AcceptDeps {
 export async function acceptUpdate(rec: SavedTrip, review: Extract<TripUpdate, { phase: "review" }>, deps: AcceptDeps): Promise<SavedTrip> {
   const length = review.run.candidates[0]?.length_m ?? 0;
   const fits = rec.campsM !== null && rec.campsM.every((m) => m > 0 && m < length);
-  const saved = await deps.save(review.run, 1, rec.startName, fits ? rec.campsM : null);
+  const saved = { ...await deps.save(review.run, 1, rec.startName, fits ? rec.campsM : null), replaces: [...(rec.replaces ?? []), rec.id] };
+  await deps.put(saved);
   await deps.remove(rec.id);
   return saved;
 }
