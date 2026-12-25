@@ -232,3 +232,14 @@ def test_payload_carries_notices_and_the_gap_list_points_at_them(planned):
     assert not any(g.startswith("permits:") or g.startswith("closures:") for g in run["known_gaps"])
     assert any("Before you go" in g for g in run["known_gaps"])
     assert run["search"]["notices_pending"] is False
+
+
+def test_a_start_the_data_names_several_ways_shows_its_first_name(planned):
+    raw, tg, result = planned
+    result.start["name"] = "Doyles River Falls | Doyles River Parking | Browns Gap"
+    run = run_payload("r", REGION, result, raw, tg, "2026-01-01T00:00:00Z", diff=None)
+    c = run["candidates"][0]
+    assert c["title"] == "Doyles River Falls to Doyles River Falls (loop)"
+    assert c["waypoints"][0]["desc"] == "Doyles River Falls"
+    assert " | " not in json.dumps({k: c[k] for k in ("title", "waypoints", "pieces", "plan", "description")})
+    assert run["start"]["name"] == "Doyles River Falls | Doyles River Parking | Browns Gap"  # the data's names kept

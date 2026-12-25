@@ -1831,3 +1831,9 @@ uses the release's own two paragraphs. From here, a rule is added only when a re
 Known limits: two-digit years ("12/17/26") aren't read; an undated closure whose ending is stated later in a sentence
 that doesn't start "The/This closure" is kept. Some ended closures are still shown, the safe direction: "expires on April 30, 2026", "through Sunday, April
 19, 2026", "until the end of April 2026", "April 28 - May 3, 2026".
+
+## Trip titles and waypoints use a start's first name (2026-12-25; branch `start-names`)
+
+A place the data names several ways was shown with every name joined ("Doyles River Falls | Doyles River Parking |
+Browns Gap to ..."). Trip titles, waypoints and day labels now use its first name, as trip names already did; the
+run's `start.name` keeps all the data's names. The CLI's own output files are unchanged.
