@@ -311,7 +311,7 @@ _ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})\b")
 _END_WORD = re.compile(r"\b(until|through|thru|(?<=\d )to|(?<=\d )or|(?<=\d, )or)\b[\s:,]*", re.I)
 # a closure that says it goes on is never judged ended by its dates
 _GOES_ON = re.compile(r"\b(until further notice|until rescinded|each year|every year|annually|seasonal(ly)?|"
-                      r"indefinitely|year[- ]round|each (spring|summer|fall|autumn|winter)|extended|or (longer|later))\b", re.I)
+                      r"indefinitely|year[- ]round|each (spring|summer|fall|autumn|winter)|extended|or (longer|later)|at least|at the earliest|no earlier than|not before)\b", re.I)
 
 
 def _date_at(text: str) -> tuple[int, int] | None:

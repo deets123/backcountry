@@ -1046,3 +1046,14 @@ def test_a_closure_whose_alternative_ends_have_both_passed_is_dropped():
     q = "The road is closed until April 30, 2026 or May 15, 2026, depending on snow conditions."
     ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
     assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is None
+
+
+@pytest.mark.parametrize("quote", [
+    "The road will remain closed at least until April 19, 2026.",
+    "The road is closed until April 19, 2026 at the earliest.",
+    "The road is closed and will reopen no earlier than April 19, 2026.",
+])
+def test_a_closure_with_only_a_minimum_length_is_kept(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
