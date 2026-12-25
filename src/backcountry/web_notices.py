@@ -297,6 +297,147 @@ def _same_place(words: list[str], area: str) -> bool:
     return False
 
 
+_MONTH_NUM = {m.lower()[:3]: i + 1 for i, m in enumerate(MONTHS)}
+_MONTH_WORD = r"(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|" \
+              r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?"
+_RANGE_DATE = re.compile(_MONTH_WORD + r"\s+(\d{1,2})\s*[-–]\s*\d{1,2},?\s+(\d{4})\b", re.I)  # April 19-22, 2026
+_DAY_DATE = re.compile(_MONTH_WORD + r"\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b", re.I)
+_MONTH_DATE = re.compile(_MONTH_WORD + r"\s+(\d{4})\b", re.I)
+_SLASH_DATE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})\b")
+_ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})\b")
+# an end date follows one of these words directly ("until April 19, 2026", "through 4/15/2026"); "to" counts only
+# right after a date ("from March 1 to April 15, 2026"), never "due to" or "prior to"
+# "or" right after a date gives another end ("until April 30, 2027 or May 15, 2027")
+_END_WORD = re.compile(r"\b(until|through|thru|(?<=\d )to|(?<=\d )or|(?<=\d, )or)\b[\s:,]*", re.I)
+# a closure that says it goes on is never judged ended by its dates
+_GOES_ON = re.compile(r"\b(until further notice|until rescinded|each year|every year|annually|seasonal(ly)?|"
+                      r"indefinitely|year[- ]round|(each|every|next) (spring|summer|fall|autumn|winter|season)|thereafter|recurring|again|extended|or (longer|later)|at least|at the earliest|no earlier than|not before)\b", re.I)
+
+
+def _date_at(text: str) -> tuple[int, int] | None:
+    """The (year, month) of a full date at the very start of `text`, else None."""
+    for rx, y, mo in ((_RANGE_DATE, 3, 1), (_DAY_DATE, 3, 1), (_MONTH_DATE, 2, 1)):
+        m = rx.match(text)
+        if m:
+            return int(m.group(y)), _MONTH_NUM[m.group(mo).lower()[:3]]
+    m = _SLASH_DATE.match(text)
+    if m and 1 <= int(m.group(1)) <= 12:
+        return int(m.group(3)), int(m.group(1))
+    m = _ISO_DATE.match(text)
+    if m and 1 <= int(m.group(2)) <= 12:
+        return int(m.group(1)), int(m.group(2))
+    return None
+
+
+def end_dates(text: str) -> list[tuple[int, int]]:
+    """The dates a sentence gives as the end of something: right after "until", "through", "to"..., or the last day
+    of a range ("April 19-22, 2026"). Start, "since", "effective" and posting dates are never ends."""
+    # a range counts only as the closure's own dates ("closed April 19-22, 2026"), not a storm's or an event's
+    out = [(int(m.group(3)), _MONTH_NUM[m.group(1).lower()[:3]]) for m in _RANGE_DATE.finditer(text)
+           if re.search(r"\bclos(ed|ure)( from| on)?[\s:,]*$", text[:m.start()], re.I)]
+    for m in _END_WORD.finditer(text):
+        if not _ends_the_closure(text[:m.start()]):
+            continue
+        d = _date_at(text[m.end():])
+        if d or m.group(1).lower() in ("until", "or"):  # "until/or repairs are complete": an undated end never passes
+            out.append(d or (9999, 12))
+    return out
+
+
+_CLOSURE_WORD = re.compile(r"\bclos(ed|ure|ing)\b", re.I)
+# words that start another clause, so a date after them ends something else ("closed due to storms that continued
+# through April 19, 2026"), or make the date its start ("The closure does not begin until April 19, 2026")
+_OTHER_CLAUSE = re.compile(r"\b(due|because|caused|after|following|that|which|when|while|since|by|not|begins?|"
+                           r"starts?|takes? effect)\b", re.I)
+
+
+def _ends_the_closure(before: str) -> bool:
+    """An end word belongs to the closure when it comes within 10 words after "closed"/"closure", with no other clause
+    in between ("closed from 3/1/2026 through...", "The closure is anticipated to remain in place until...")."""
+    found = list(_CLOSURE_WORD.finditer(before))
+    if not found:
+        return False
+    if re.search(r"\b(not|never)\s+(be\s+)?$", before[:found[-1].start()], re.I):  # "will not be closed until..."
+        return False
+    between = before[found[-1].end():]
+    return len(between.split()) <= 10 and not _OTHER_CLAUSE.search(between)
+
+
+def closure_ended(text: str, month: str) -> bool:
+    """The text gives an end date for each closure it names, every end date is before the trip's month, and it
+    doesn't say it goes on."""
+    if _GOES_ON.search(text):
+        return False
+    ends = end_dates(text)
+    trip = tuple(map(int, month.split("-")))
+    # each closure it names needs its own end: "FR 19 was closed until April 19, 2026. FR 75 remains closed." is kept
+    closures = len(re.findall(r"\bclos(ed|ure|ing)\b", text, re.I))
+    return bool(ends) and len(ends) >= closures and all(e < trip for e in ends) and not _later_date(text, trip)
+
+
+def _later_date(text: str, trip: tuple[int, int]) -> bool:
+    """Any date in the text from the trip's month on, or any year after the trip's: a later window or step may apply
+    ("closed April 19-22, 2026 and May 19-22, 2027")."""
+    if any(int(y) > trip[0] for y in re.findall(r"\b(\d{4})\b", text)):
+        return True
+    dates = [(int(m.group(3)), _MONTH_NUM[m.group(1).lower()[:3]]) for rx in (_RANGE_DATE, _DAY_DATE)
+             for m in rx.finditer(text)]
+    dates += [(int(m.group(2)), _MONTH_NUM[m.group(1).lower()[:3]]) for m in _MONTH_DATE.finditer(text)]
+    dates += [(int(m.group(3)), int(m.group(1))) for m in _SLASH_DATE.finditer(text) if 1 <= int(m.group(1)) <= 12]
+    dates += [(int(m.group(1)), int(m.group(2))) for m in _ISO_DATE.finditer(text) if 1 <= int(m.group(2)) <= 12]
+    return any(d >= trip for d in dates)
+
+
+def _next_sentence(page_text: str, end: int) -> str:
+    """The rest of the paragraph after position `end` (a line break ends it). Reading on, not stopping at the first
+    full stop, can only keep a closure: "5 p.m." must not cut off "or until repairs are complete"."""
+    return page_text[end:].split("\n", 1)[0].strip()
+
+
+_THE_CLOSURE = re.compile(r"(?:^|(?<=[.!?]\s))(?:The|This) closure\b")
+
+
+# a road or trail a sentence names: "FR 19", "Forest Road 19" and "FR19" are all "19"; "Red Creek Trail" is itself
+_NAMED = re.compile(r"\b(?:FR|Forest Road|County Road|CR|Road|Route|Rt\.?|Highway|Hwy)\s*(\d+[A-Z]?)\b"
+                    r"|\b((?:[A-Z][\w'-]*\s+){1,4}(?:Trail|Road|Campground|Bridge|Loop))\b")
+
+
+def _names(text: str) -> set[str]:
+    return {(m.group(1) or m.group(2)).lower() for m in _NAMED.finditer(text)}
+
+
+def the_closure_ended(page_text: str, month: str, quote_at: tuple[int, int] | None = None) -> bool:
+    """The page's own "The closure ..." sentences give an end, wherever they stand on it, and each such end has passed
+    (judged with its whole paragraph, like a quote): then an undated "The closure ..." sentence there has ended too.
+    The Forest Road 19 release puts "The closure is anticipated to remain in place until April 19, 2026" a paragraph
+    after "The closure will limit access on FR 19...". A dated sentence counts only when nothing between it and the
+    quote, nor the line above it, names a road or trail the quote doesn't (a "Forest Road 75 repairs" heading: another
+    closure)."""
+    trip, dated = tuple(map(int, month.split("-"))), []
+    mine = _names(page_text[quote_at[0]:quote_at[1]]) if quote_at else set()
+    pos = 0
+    for line in page_text.split("\n"):
+        start, pos = pos, pos + len(line) + 1
+        para = line.strip()
+        lead = len(line) - len(line.lstrip())
+        starts = [m.start() for m in _THE_CLOSURE.finditer(para)] + [len(para)]
+        for a, b in zip(starts, starts[1:]):
+            if _GOES_ON.search(para) or _later_date(para, trip):  # "The closure will be in place again from May 2027"
+                dated.append(False)
+            elif end_dates(para[a:b]):
+                at = start + lead + a
+                if quote_at:
+                    # from the quote to the dated sentence's end; or, when it comes first, from the line above it (its
+                    # heading) down to the quote
+                    heading = page_text.rfind("\n", 0, max(start - 1, 0)) + 1
+                    lo, hi = (quote_at[1], start + lead + b) if at >= quote_at[1] else (heading, quote_at[0])
+                    if _names(page_text[lo:hi]) - mine:
+                        dated.append(False)
+                        continue
+                dated.append(closure_ended(para[a:b], month))
+    return bool(dated) and all(dated)
+
+
 _ELSEWHERE = re.compile(r"\b(rest of|elsewhere in|other parts of|outside( of)?|beyond)\b", re.I)
 _SKIP = object()  # check() without the map test (the service holds such quotes until the map loads)
 
@@ -325,7 +466,7 @@ def says_it(quote: str, instructions: bool = True) -> bool:
 
 
 def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None = None,
-          around: list[str] | tuple = ()) -> tuple[dict | None, str]:
+          around: list[str] | tuple = (), month: str | None = None) -> tuple[dict | None, str]:
     """Code's check of one quote the model pointed at: (the item to show, "kept") or (None, why it was dropped).
     `trails`: the area's trail names from its own map (lowercase), or None when the map isn't loaded. `area`: its
     name, for a quote that names another wilderness or park. `around`: the protected areas that contain this one (the
@@ -372,6 +513,21 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
         return None, "addressed to a model"
     if kind in _FITS and not _FITS[kind].search(quote):
         return None, "its words don't fit its kind"
+    if kind == "closure" and month and MONTH_RE.fullmatch(month):
+        # its own end dates have passed; or it gives none and the very next sentence, in the same paragraph, is a
+        # closure that ended and plainly the same one ("The closure will limit access on FR 19." then "The closure is
+        # anticipated to remain in place until April 19, 2026.")
+        # Either way, nothing in its paragraph may say it goes on or point later ("...has been extended until further
+        # notice.", "Work continues into June 2027.").
+        after = _next_sentence(page["text"], raw_at.end()) if raw_at else ""
+        para = (page["text"][:raw_at.start()].rsplit("\n", 1)[-1] + quote + " " + after) if raw_at else quote
+        trip = tuple(map(int, month.split("-")))
+        undated = not end_dates(quote) and not _GOES_ON.search(quote)
+        if (closure_ended(quote, month) or (undated and re.match(r"(The|This) closure\b", after)
+                                            and closure_ended(after, month))
+                or (undated and _THE_CLOSURE.match(quote) and the_closure_ended(page["text"], month, raw_at.span() if raw_at else None))) \
+                and not _GOES_ON.search(para) and not _later_date(para, trip):
+            return None, "a closure that ended before the trip"
     lines = lead.split("\n")
     line = lines[-1]
     in_list = bool(numbered) or bool(_LIST_MARK.match(line)) or lead.rstrip().endswith(":")
@@ -696,7 +852,7 @@ class WebNotices:
                 continue
             answered += 1
             for item in (answer.get("items") or [])[:MAX_ITEMS * 2] if isinstance(answer, dict) else []:
-                ok, _ = check(item, group, _SKIP if trails is None else trails, name, around)
+                ok, _ = check(item, group, _SKIP if trails is None else trails, name, around, month)
                 if not ok or any(k["quote"] == ok["quote"] for k in kept + held):
                     continue
                 (held if trails is None and named_trails(_places(ok["quote"])) else kept).append(ok)

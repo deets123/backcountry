@@ -1784,6 +1784,54 @@ app was opened on. The tapped page now stays, and Back leads to the other. A slo
 - A trip saved from an earlier search shows as not saved when a new search finds it again: the server gives it a new id.
 - The planner takes one difficulty, so a search for several carries none over, and it says so.
 
+## Web notices: closures that have ended (2026-12-24; branch `stale-closures`)
+
+Seen live on the beta server: the Forest Service's Dolly Sods page says "The closure is anticipated to remain in place
+until April 19, 2026", shown in December with no page date. Your call: the better of dropping or noting it. Dropped
+(noting would change the contract's shape), and only for closures, judged by end dates alone:
+- A closure quote is dropped when it gives an end date ("until April 19, 2026", "through 4/15/2026", "from March 1 to
+  April 15, 2026", or the last day of "closed April 19-22, 2026") and every end date falls in a month before the trip's.
+  "to" counts only right after a date (never "due to", "prior to"); a range counts only right after "closed"/"closure"
+  (not "the April 19-22, 2026 storms"); an "until" with no date ("until repairs are complete") counts as not ended.
+  Each closure the quote names needs its own passed end ("FR 19 was closed until April 19, 2026. FR 75 remains closed."
+  is kept), and "until April 30, 2027 or May 15, 2027" is judged by both dates.
+  An end word counts only when it belongs to the closure: within 10 words after "closed"/"closure"/"closing" with no
+  other clause between ("due", "because", "after", "that", "which"...) and nothing making it the start ("does not begin
+  until", "will not be closed until"), so "closed due to storms that continued through
+  April 19, 2026" is kept; an "or" with no date ("or completion of repairs") counts as not ended, like "until".
+  And nothing in the quote may point later: any date from the trip's month on, or any year after the trip's, keeps it
+  ("closed April 19-22, 2026 and May 19-22, 2027").
+- And nothing in the quote's paragraph, before or after it, may say it goes on or point later ("The closure has been
+  extended until further notice.", "Work continues into June 2027.").
+- Start, "since", "effective" and posting dates are never ends; anything saying "until further notice", "each year",
+  "annually", "seasonal", "every/next winter", "thereafter", "recurring", "again", "indefinitely", "extended", "or longer/later", "at least", "at the earliest", "no earlier
+  than" or "not before" is never dropped by its dates.
+- An undated closure sentence is dropped in two cases only. Either the rest of its paragraph starts "The closure" or
+  "This closure" and has ended by all the rules above. Or the quote itself starts "The closure"/"This closure" and
+  every dated "The/This closure" sentence on the page has ended, none of their paragraphs says it goes on or points
+  later, there is at least one, and nothing between it and the quote (nor the line above it, its heading) names a
+  road or trail the quote doesn't. That second case is the live one: the Forest Road 19 release says "The closure
+  will limit access on FR 19…" in one paragraph and "The closure is anticipated to remain in place until April 19,
+  2026…" in the next, with other sentences between. Nothing else on the page counts, so comment deadlines, "Last
+  updated" lines and other roads' closures ("Forest Road 75 is closed until April 19, 2026") can't end it.
+- Rules, permits and fees with old dates stay ("Effective May 1st, 2026, all overnight campers must…").
+
+A fresh reviewer found the first version could hide closures still in force (it judged every date, and looked across
+the whole page); rewritten as above, with each of its cases as a test that the first version fails. Re-checked on the
+trial's saved pages: no good quote lost (103 picks before and after), though those pages hold no ended closure, so the
+live Dolly Sods page is the only real example of a drop so far. The PR review (Codex and a second Claude reviewer)
+found more ways to hide an open closure ("due to April 2026 flooding", "the April 19-22, 2026 storms", a different
+closure in the next sentence, "until April 19, 2026 or until repairs are complete", "or longer", "has been extended",
+an ended closure beside an open one in the same quote, alternative end dates, "at least until", "does not begin
+until", "every winter", an extension later in the paragraph); each is now a test. The second Claude reviewer then ran
+the real release and found the first version's test had joined its two paragraphs: on the real page only the dated
+sentence was dropped, which is worse than showing both. Fixed with the page-wide "The closure" rule above; the test now
+uses the release's own two paragraphs. From here, a rule is added only when a real page needs it.
+
+Known limits: two-digit years ("12/17/26") aren't read; an undated closure whose ending is stated later in a sentence
+that doesn't start "The/This closure" is kept. Some ended closures are still shown, the safe direction: "expires on April 30, 2026", "through Sunday, April
+19, 2026", "until the end of April 2026", "April 28 - May 3, 2026".
+
 ## Redesign milestone 5: Stats (2026-12-25; branch `stats`)
 
 Design: `docs/superpowers/specs/2026-12-23-redesign-design.md`. Plan: `docs/superpowers/plans/2026-12-24-redesign-m5-stats.md`.

@@ -905,3 +905,256 @@ def test_damaged_saved_pages_dont_stop_searches_for_good(settings):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('{"tried_ts": 0, "error": "x", "pages": [1], "pages_ts": "soon"}')
     assert get(c)["status"] == "ready"
+
+
+# --- closures that have ended (2026-12-24) ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("quote, month, kept", [
+    ("The closure is anticipated to remain in place until April 19, 2026, though the timeline may change.", "2026-12",
+     False),  # seen live on the Dolly Sods Forest Service page
+    ("The closure is anticipated to remain in place until April 19, 2026, though the timeline may change.", "2026-04",
+     True),  # a trip that month: it may still apply
+    ("The road is closed from 3/1/2026 through 4/15/2026.", "2026-12", False),
+    ("The road is closed through May 2027.", "2026-12", True),
+    ("The road closed in 2020 and is closed until further notice.", "2026-12", True),  # no full date: kept
+    ("The trail is closed until further notice.", "2026-12", True),
+])
+def test_a_closure_that_has_ended_by_the_trip_is_dropped(quote, month, kept):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month=month)
+    assert (ok is not None) == kept and (kept or why == "a closure that ended before the trip")
+
+
+def test_an_old_effective_date_on_a_rule_is_kept():
+    q = "Effective May 1st, 2026, all overnight campers must store all food in a hard-sided canister."
+    ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
+    assert check({"page": 1, "kind": "rule", "quote": q}, ps, month="2026-12")[0] is not None
+
+
+def test_the_service_drops_ended_closures_for_the_trips_month(settings):
+    q = "The closure is anticipated to remain in place until April 19, 2026, though the timeline may change."
+    official = [{"url": FS, "title": "Closure", "raw_content": q, "published_date": None}]
+    answer = {"items": [{"page": 1, "kind": "closure", "quote": q}]}
+    c, _, _ = make(settings, search=FakeSearch(official, []), answers=[answer] * 5)
+    assert get(c, "2026-12")["items"] == []
+
+
+def test_an_undated_closure_on_a_page_whose_closures_all_ended_is_dropped():
+    """The Forest Road 19 release's own two paragraphs: the dated sentence is in the second one."""
+    page = ("The closure will limit access on FR 19 from the west at the existing gate near Laneville, WV and extend to "
+            "FR70 to the east. The closure is in place to protect public safety while repairs are completed.\n"
+            "Forest Service personnel expect repairs to be completed within the next two weeks. The closure is "
+            "anticipated to remain in place until April 19, 2026, though the timeline may change pending conditions on "
+            "site.")
+    q = "The closure will limit access on FR 19 from the west at the existing gate near Laneville, WV and extend to FR70 to the east."
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12") == (
+        None, "a closure that ended before the trip")
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-04")[0] is not None
+    for q2 in ("The closure is in place to protect public safety while repairs are completed.",):
+        assert check({"page": 1, "kind": "closure", "quote": q2}, ps, month="2026-12")[0] is None
+    running = page.replace("April 19, 2026", "April 19, 2027")
+    ps2 = pages([{"url": FS, "title": "t", "raw_content": running}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps2, month="2026-12")[0] is not None  # it runs on
+    extended = page + " The closure has been extended until further notice."
+    ps3 = pages([{"url": FS, "title": "t", "raw_content": extended}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps3, month="2026-12")[0] is not None
+    later = page + "\nThe closure will be in place again from May 1, 2027."
+    ps4 = pages([{"url": FS, "title": "t", "raw_content": later}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps4, month="2026-12")[0] is not None
+    open_end = page.replace("2026, though", "2026 or until repairs are complete, though")
+    ps5 = pages([{"url": FS, "title": "t", "raw_content": open_end}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps5, month="2026-12")[0] is not None
+
+
+def test_another_roads_ended_closure_doesnt_end_the_closure():
+    page = ("The closure will limit access on FR 19 at the gate.\n"
+            "Forest Road 75 is closed until April 19, 2026.")
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    q = "The closure will limit access on FR 19 at the gate."
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is not None
+
+
+# --- review of the ended-closure check: never hide a closure still in force ---------------------------------
+
+MAP = {"red creek trail", "blue bend trail"}  # the trails these sample sentences name are on the area's map
+
+
+@pytest.mark.parametrize("quote", [
+    "Forest Road 19 has been closed since April 2025 and remains closed until further notice.",
+    "Effective March 1, 2026, Forest Road 75 is closed to all motor vehicles.",
+    "FR 75 is closed to vehicles from December 1, 2025 through April 15 each year.",
+    "Posted April 2, 2026: The Red Creek bridge is closed until further notice.",
+    "BLUE BEND TRAIL IS CLOSED UNTIL APRIL 19, 2028.",
+    "The road is closed until Mar. 1, 2028.",
+    "The trail is closed April 19-22, 2027 for maintenance.",
+])
+def test_a_closure_still_in_force_is_never_dropped(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, MAP, month="2026-12")
+    assert ok is not None, why
+
+
+@pytest.mark.parametrize("page, quote", [
+    ("Red Creek Trail is closed due to a bridge washout. Public comments on the plan are accepted until March 3, 2026.",
+     "Red Creek Trail is closed due to a bridge washout."),
+    ("FR 19 is closed until April 19, 2026.\nBlue Bend Trail is closed due to storm damage.",
+     "Blue Bend Trail is closed due to storm damage."),
+    ("Red Creek Trail is closed due to a bridge washout.\nOffice hours: Monday through Friday\nLast updated April 3, 2026",
+     "Red Creek Trail is closed due to a bridge washout."),
+])
+def test_other_dates_on_the_page_dont_end_an_undated_closure(page, quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, MAP, month="2026-12")
+    assert ok is not None, why
+
+
+def test_a_closure_range_that_has_ended_is_still_dropped():
+    q = "The trail was closed April 19-22, 2026 for maintenance."
+    ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is None
+
+
+# --- PR #28 review: words that look like an end but aren't, and an open end beside a dated one --------------------
+
+@pytest.mark.parametrize("quote", [
+    "The road is closed due to April 2026 flooding.",
+    "The bridge is closed due to September 2024 storm damage.",
+    "Prior to April 2026 the road was open; it is now closed.",
+    "The road did not reopen May 1, 2026 as planned and remains closed.",
+    "The road remains closed due to damage from the April 19-22, 2026 storms.",
+    "FR 19 is closed until April 19, 2026 and FR 75 is closed until repairs are complete.",
+    "The road is closed until April 19, 2026 or until repairs are complete, whichever is later.",
+    "The road is closed through May 2026 or longer.",
+    "The closure set to end April 19, 2026 has been extended.",
+])
+def test_a_date_that_isnt_the_closures_end_doesnt_drop_it(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
+
+
+@pytest.mark.parametrize("page, quote", [
+    ("The road is closed due to storm damage. The campground was closed until April 19, 2026.",
+     "The road is closed due to storm damage."),
+    ("Forest Road 19 is closed. Forest Road 75 is closed through April 2026.", "Forest Road 19 is closed."),
+])
+def test_a_different_closure_in_the_next_sentence_doesnt_end_an_undated_one(page, quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
+
+
+def test_a_closure_from_one_date_to_another_that_has_ended_is_dropped():
+    q = "The road is closed from March 1 to April 15, 2026."
+    ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is None
+
+
+@pytest.mark.parametrize("quote, month", [
+    ("Forest Road 19 was closed until April 19, 2026. Forest Road 75 remains closed due to storm damage.", "2026-12"),
+    ("Forest Road 19 was closed until April 19, 2026 and Forest Road 75 is closed due to storm damage.", "2026-12"),
+    ("The road is closed until April 30, 2027 or May 15, 2027, depending on snow conditions.", "2027-05"),
+])
+def test_a_quote_with_a_closure_not_shown_ended_is_kept(quote, month):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month=month)
+    assert ok is not None, why
+
+
+def test_a_closure_whose_alternative_ends_have_both_passed_is_dropped():
+    q = "The road is closed until April 30, 2026 or May 15, 2026, depending on snow conditions."
+    ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is None
+
+
+@pytest.mark.parametrize("quote", [
+    "The road will remain closed at least until April 19, 2026.",
+    "The road is closed until April 19, 2026 at the earliest.",
+    "The road is closed and will reopen no earlier than April 19, 2026.",
+])
+def test_a_closure_with_only_a_minimum_length_is_kept(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
+
+
+@pytest.mark.parametrize("quote", [
+    "The road remains closed due to storms that continued through April 19, 2026.",
+    "The road is closed because flooding lasted until April 2026.",
+    "The trail is closed after a fire that burned through March 2026.",
+    "The road is closed through April 2026 or completion of repairs, whichever is later.",
+])
+def test_an_end_date_must_belong_to_the_closure(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
+
+
+@pytest.mark.parametrize("quote, month", [
+    ("The road is closed April 19-22, 2026 and May 19-22, 2027.", "2027-05"),
+    ("The road was closed until April 19, 2026; repairs resume in June 2027.", "2027-05"),
+    ("The road was closed until April 19, 2026 and closes again in 2027.", "2026-12"),
+])
+def test_a_later_date_anywhere_in_the_quote_keeps_it(quote, month):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month=month)
+    assert ok is not None, why
+
+
+def test_the_next_sentence_is_read_past_abbreviations():
+    page = "The road is closed. The closure lasts until April 19, 2026, 5 p.m. or until repairs are complete."
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": "The road is closed."}, ps, month="2026-12")
+    assert ok is not None, why
+
+
+@pytest.mark.parametrize("quote", [
+    "The closure does not begin until April 19, 2026.",
+    "The road closure starts until April 19, 2026 is reached.",
+    "The road will not be closed until April 19, 2026.",
+])
+def test_until_for_a_closures_start_isnt_its_end(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
+
+
+@pytest.mark.parametrize("page, quote", [
+    ("The road is closed until April 19, 2026. The closure has been extended until further notice.",
+     "The road is closed until April 19, 2026."),
+    ("Update: extended until further notice. The road is closed until April 19, 2026.",
+     "The road is closed until April 19, 2026."),
+    ("The road is closed. The closure was expected to last until April 19, 2026. It has been extended until further notice.",
+     "The road is closed."),
+    ("The road is closed until April 19, 2026. Work continues into June 2027.", "The road is closed until April 19, 2026."),
+])
+def test_a_paragraph_that_says_the_closure_goes_on_keeps_it(page, quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
+
+
+@pytest.mark.parametrize("quote", [
+    "The road is closed through April 19, 2026 and every winter thereafter.",
+    "The road is closed through April 19, 2026 and will close again next winter.",
+    "This is a recurring closure; the road is closed through April 19, 2026.",
+])
+def test_a_closure_that_comes_back_is_kept(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why
+
+
+@pytest.mark.parametrize("page", [
+    "The closure of Forest Road 19 remains in place due to storm damage.\nForest Road 75 repairs\n"
+    "The closure was in place until April 19, 2026.",
+    "Forest Road 75 repairs\nThe closure was in place until April 19, 2026.\n\n"
+    "The closure of Forest Road 19 remains in place due to storm damage.",
+])
+def test_an_ended_closure_in_another_section_doesnt_end_this_one(page):
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    q = "The closure of Forest Road 19 remains in place due to storm damage."
+    ok, why = check({"page": 1, "kind": "closure", "quote": q}, ps, MAP, month="2026-12")
+    assert ok is not None, why
