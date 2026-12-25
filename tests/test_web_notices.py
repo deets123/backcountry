@@ -1145,3 +1145,16 @@ def test_a_closure_that_comes_back_is_kept(quote):
     ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
     ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
     assert ok is not None, why
+
+
+@pytest.mark.parametrize("page", [
+    "The closure of Forest Road 19 remains in place due to storm damage.\nForest Road 75 repairs\n"
+    "The closure was in place until April 19, 2026.",
+    "Forest Road 75 repairs\nThe closure was in place until April 19, 2026.\n\n"
+    "The closure of Forest Road 19 remains in place due to storm damage.",
+])
+def test_an_ended_closure_in_another_section_doesnt_end_this_one(page):
+    ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
+    q = "The closure of Forest Road 19 remains in place due to storm damage."
+    ok, why = check({"page": 1, "kind": "closure", "quote": q}, ps, MAP, month="2026-12")
+    assert ok is not None, why

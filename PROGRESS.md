@@ -1809,7 +1809,8 @@ until April 19, 2026", shown in December with no page date. Your call: the bette
 - An undated closure sentence is dropped in two cases only. Either the rest of its paragraph starts "The closure" or
   "This closure" and has ended by all the rules above. Or the quote itself starts "The closure"/"This closure" and
   every dated "The/This closure" sentence on the page has ended, none of their paragraphs says it goes on or points
-  later, and there is at least one. That second case is the live one: the Forest Road 19 release says "The closure
+  later, there is at least one, and nothing between it and the quote (nor the line above it, its heading) names a
+  road or trail the quote doesn't. That second case is the live one: the Forest Road 19 release says "The closure
   will limit access on FR 19…" in one paragraph and "The closure is anticipated to remain in place until April 19,
   2026…" in the next, with other sentences between. Nothing else on the page counts, so comment deadlines, "Last
   updated" lines and other roads' closures ("Forest Road 75 is closed until April 19, 2026") can't end it.

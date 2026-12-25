@@ -397,19 +397,43 @@ def _next_sentence(page_text: str, end: int) -> str:
 _THE_CLOSURE = re.compile(r"(?:^|(?<=[.!?]\s))(?:The|This) closure\b")
 
 
-def the_closure_ended(page_text: str, month: str) -> bool:
+# a road or trail a sentence names: "FR 19", "Forest Road 19" and "FR19" are all "19"; "Red Creek Trail" is itself
+_NAMED = re.compile(r"\b(?:FR|Forest Road|County Road|CR|Road|Route|Rt\.?|Highway|Hwy)\s*(\d+[A-Z]?)\b"
+                    r"|\b((?:[A-Z][\w'-]*\s+){1,4}(?:Trail|Road|Campground|Bridge|Loop))\b")
+
+
+def _names(text: str) -> set[str]:
+    return {(m.group(1) or m.group(2)).lower() for m in _NAMED.finditer(text)}
+
+
+def the_closure_ended(page_text: str, month: str, quote_at: tuple[int, int] | None = None) -> bool:
     """The page's own "The closure ..." sentences give an end, wherever they stand on it, and each such end has passed
     (judged with its whole paragraph, like a quote): then an undated "The closure ..." sentence there has ended too.
     The Forest Road 19 release puts "The closure is anticipated to remain in place until April 19, 2026" a paragraph
-    after "The closure will limit access on FR 19..."."""
+    after "The closure will limit access on FR 19...". A dated sentence counts only when nothing between it and the
+    quote, nor the line above it, names a road or trail the quote doesn't (a "Forest Road 75 repairs" heading: another
+    closure)."""
     trip, dated = tuple(map(int, month.split("-"))), []
-    for para in page_text.split("\n"):
-        para = para.strip()
+    mine = _names(page_text[quote_at[0]:quote_at[1]]) if quote_at else set()
+    pos = 0
+    for line in page_text.split("\n"):
+        start, pos = pos, pos + len(line) + 1
+        para = line.strip()
+        lead = len(line) - len(line.lstrip())
         starts = [m.start() for m in _THE_CLOSURE.finditer(para)] + [len(para)]
         for a, b in zip(starts, starts[1:]):
             if _GOES_ON.search(para) or _later_date(para, trip):  # "The closure will be in place again from May 2027"
                 dated.append(False)
             elif end_dates(para[a:b]):
+                at = start + lead + a
+                if quote_at:
+                    # from the quote to the dated sentence's end; or, when it comes first, from the line above it (its
+                    # heading) down to the quote
+                    heading = page_text.rfind("\n", 0, max(start - 1, 0)) + 1
+                    lo, hi = (quote_at[1], start + lead + b) if at >= quote_at[1] else (heading, quote_at[0])
+                    if _names(page_text[lo:hi]) - mine:
+                        dated.append(False)
+                        continue
                 dated.append(closure_ended(para[a:b], month))
     return bool(dated) and all(dated)
 
@@ -501,7 +525,7 @@ def check(item, ps: list[dict], trails: set[str] | None = None, area: str | None
         undated = not end_dates(quote) and not _GOES_ON.search(quote)
         if (closure_ended(quote, month) or (undated and re.match(r"(The|This) closure\b", after)
                                             and closure_ended(after, month))
-                or (undated and _THE_CLOSURE.match(quote) and the_closure_ended(page["text"], month))) \
+                or (undated and _THE_CLOSURE.match(quote) and the_closure_ended(page["text"], month, raw_at.span() if raw_at else None))) \
                 and not _GOES_ON.search(para) and not _later_date(para, trip):
             return None, "a closure that ended before the trip"
     lines = lead.split("\n")
