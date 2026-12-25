@@ -18,14 +18,29 @@ phone. Nothing else.
    name), choose something like `trailbox`.
 3. **Turn on MagicDNS and HTTPS.** Admin console → DNS: enable MagicDNS, then under HTTPS Certificates select Enable
    HTTPS. The app's address becomes `https://<machine-name>.<tailnet>.ts.net`.
-4. **Limit what friends can reach.** Admin console → Access controls. Add this rule, and delete any rule whose `src`
-   is `["*"]`, because that would also apply to friends:
+4. **Limit what friends can reach.** Admin console → Access controls (https://login.tailscale.com/admin/acls/file).
+   Replace the "allow everything" rule (`src` `["*"]`, which would also apply to friends) with one rule for your own
+   devices and one for friends. Newer tailnets use `grants`:
 
    ```json
-   {"action": "accept", "src": ["autogroup:shared"], "dst": ["*:443"]}
+   "grants": [
+       {"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
+       {"src": ["autogroup:shared"], "dst": ["*"], "ip": ["tcp:443"]},
+   ],
    ```
 
-   A share only ever gives access to the one machine shared, and this rule narrows it to HTTPS.
+   Older ones use `acls`:
+
+   ```json
+   "acls": [
+       {"action": "accept", "src": ["autogroup:member"], "dst": ["*:*"]},
+       {"action": "accept", "src": ["autogroup:shared"], "dst": ["*:443"]},
+   ],
+   ```
+
+   Keep the `autogroup:member` rule: without it your own phone can't reach the laptop either. A share only ever gives
+   access to the one machine shared, and the second rule narrows it to HTTPS. Check afterwards that your phone still
+   opens the app.
 5. **Settings.** In the main checkout's `.env` (git-ignored, never committed):
 
    ```
