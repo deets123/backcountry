@@ -15,7 +15,8 @@ const PLANNED = "Miles and climbing come from the planned routes, not a GPS reco
 
 /** What the page can show. The hikes wait until it's known whose they are: with a signal the server says it, and on a
  * shared phone it may be someone else than last time. */
-function kindOf(s: State): "asking" | "unknown" | "none" | "hikes" {
+function kindOf(s: State): "asking" | "refused" | "unknown" | "none" | "hikes" {
+  if (!s.me && !s.offline && s.logProblem !== null) return "refused";  // the server answers, but not who this is
   const known = s.log !== null && s.log.login === s.who, shown = s.logState === "failed" || s.logState === "again";  // then the page has something already
   if (!s.me && !s.offline && !shown) return "asking";
   if (!known) return shown ? "unknown" : "asking";
@@ -24,8 +25,8 @@ function kindOf(s: State): "asking" | "unknown" | "none" | "hikes" {
 
 function head(s: State): string {
   const kind = kindOf(s), again = `<button type="button" class="link" id="stats-again">Try again</button>`;
-  if (kind === "asking" || (kind === "unknown" && s.logState === "again")) return `<h1>Stats</h1><p class="note">Getting your hikes.</p>`;
-  if (kind === "unknown") return `<h1>Stats</h1><p>${esc(s.logProblem ?? "Stats need a connection the first time.")}</p>${again}`;
+  if (kind === "asking" || ((kind === "unknown" || kind === "refused") && s.logState === "again")) return `<h1>Stats</h1><p class="note">Getting your hikes.</p>`;
+  if (kind === "unknown" || kind === "refused") return `<h1>Stats</h1><p>${esc(s.logProblem ?? "Stats need a connection the first time.")}</p>${again}`;
   const old = s.logState === "failed" ? `<p class="note">${esc(s.logProblem ?? "Can't reach the server.")} This is from ${shortLocalDate(s.log!.at)}. ${again}</p>` : "";
   if (kind === "none") return `<h1>No hikes yet</h1><p>Tap Start hike on a trip when you set off, or I hiked this on a saved trip you've already done.</p><button type="button" class="primary" id="to-saved">See saved trips</button>${old}`;
   const t = totalsOf(hikesNow(s));
@@ -83,7 +84,7 @@ function typed(form: HTMLElement): HikeEnd {
 }
 
 /** The hikes under the totals: none while they aren't known, but the ones on this phone when the server can't be asked. */
-const listed = (s: State) => (kindOf(s) === "asking" ? [] : hikesNow(s));
+const listed = (s: State) => (kindOf(s) === "asking" || kindOf(s) === "refused" ? [] : hikesNow(s));
 const listTitle = (s: State) => (listed(s).length ? `<h2>${kindOf(s) === "unknown" ? "On this phone" : "Your hikes"}</h2>` : "");
 const sky = (s: State) => (kindOf(s) === "hikes" ? skyline(hikesNow(s)) : ""), skyNote = (s: State) => (kindOf(s) === "hikes" ? esc(skylineNote(hikesNow(s))) : "");
 const PARTS: Part[] = [["st-head", head], ["sky", sky], ["sky-note", skyNote], ["st-totals", totals], ["st-title", listTitle], ["x-say", say]];

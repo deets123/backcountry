@@ -156,6 +156,9 @@ describe("asking the server for them", () => {
     who = undefined; copies.set("me@x.com", kept([one])); const done = log.load(); await settle(); expect(state.log).toBeNull();
     who = "me@x.com"; void log.load(); await settle(); expect(ids(state)).toEqual([one.hike_id]); expect(asks).toHaveLength(1); asks[0]!.answer([two]); await done; expect(ids(state)).toEqual([two.hike_id]);
   });
+  it.each([403, 500, 503])("a server that answers, but not who is signed in (%s), isn't no server: nobody's copy shows", async (status) => {
+    who = undefined; copies.set("me@x.com", kept([one])); const done = log.load(); await settle(); asks[0]!.fail(new ApiError("Its words.", status)); await done; expect(state).toEqual({ log: null, logState: "failed", logProblem: "Its words." }); expect(shown.flat()).not.toContain(one.hike_id);
+  });
   it("a failed ask keeps the list, with its date; without one it says so and is never an empty log", async () => {
     let done = log.load(); await settle(); asks[0]!.fail(new ApiError("no", 0)); await done; expect(state).toEqual({ log: null, logState: "failed", logProblem: null });
     copies.set("me@x.com", kept([one])); done = log.load(); await settle(); asks[1]!.fail(new ApiError("no", 0)); await done; expect(state).toMatchObject({ log: { at: "2026-12-20T10:00:00Z" }, logState: "failed" });

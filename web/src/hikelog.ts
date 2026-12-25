@@ -114,7 +114,7 @@ export function totalsOf(all: StatHike[]): StatTotals {
 export interface HikeLog { login: string | null; hikes: LoggedHike[]; at: string }
 /** `loading`: asked for the first time, with nothing to show. `again`: asked with something on the page, which stays there. */
 export type LogAsk = "loading" | "again" | "failed" | null;
-interface LogState { log: HikeLog | null; logState: LogAsk; /** The server's own words, when it answered but couldn't. */ logProblem: string | null }
+interface LogState { log: HikeLog | null; logState: LogAsk; /** The server's own words when it answered but couldn't, until it can or there's no server. */ logProblem: string | null }
 
 export interface LogDeps {
   get(): LogState; set(patch: Partial<LogState>): void;
@@ -122,7 +122,7 @@ export interface LogDeps {
   getHikes(): Promise<{ login: string | null; hikes: LoggedHike[] }>;
   /** Whose log to show: who is signed in, or with no server who was last. Undefined while it isn't known. */
   login(): string | null | undefined;
-  /** Who was signed in last, for when the asking fails before that's known. */
+  /** Who was signed in last, for when there's no server to say who it is now. */
   last(): string | null | undefined;
   /** Hikes removed here that the server hasn't heard about yet. */
   pendingDeletes(login: string | null): string[];
@@ -149,17 +149,18 @@ export function createLog(d: LogDeps) {
     for (;;) {
       const asked = turn, login = d.login();
       if (login !== undefined) await showCopy(login);
-      d.set({ logState: d.get().log || ["again", "failed"].includes(d.get().logState ?? "") ? "again" : "loading", logProblem: null });
+      d.set({ logState: d.get().log || ["again", "failed"].includes(d.get().logState ?? "") ? "again" : "loading" });
       try {
         const answer = await d.getHikes();
         if (turn !== asked || d.login() !== answer.login) continue;  // changed since, or someone else's: once more
         const log = without({ ...answer, at: d.now() });
-        d.set({ log, logState: null });
+        d.set({ log, logState: null, logProblem: null });
         return await keep(log);
       } catch (e) {
-        const now = d.login(), whose = now === undefined ? d.last() : now;
+        // with no server to ask, the last person's; one that answers but doesn't say who it is may be talking to someone else
+        const now = d.login(), nobody = e instanceof ApiError && e.status === 0, whose = now === undefined && nobody ? d.last() : now;
         if (whose !== undefined) await showCopy(whose);
-        return d.set({ logState: "failed", logProblem: e instanceof ApiError && e.status === 0 ? null : (e as Error).message });
+        return d.set({ logState: "failed", logProblem: nobody ? null : (e as Error).message });
       }
     }
   }

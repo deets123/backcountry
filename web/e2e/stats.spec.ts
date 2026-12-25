@@ -158,3 +158,12 @@ test("on a phone two people use, Saved waits to know who it is", async ({ page }
     await page.waitForTimeout(2200); if (theirs) await expect(page.locator(".saved-trip")).toContainText("Hiked Oct 9"); else await expect(page.locator(".saved-trip")).not.toContainText("Hiked Oct 9");
   }
 });
+
+// --- PR 30 review ---
+for (const [what, fails] of [["the hike log can't be read", "hikes"], ["the server won't say who it is", "me"]] as const) test(`someone else on this phone never sees the last person's hikes when ${what}`, async ({ page }) => {
+  await page.route(/\/api\/(friends|trips)/, (route) => route.fulfill({ json: [] })); await page.route("**/api/me", (route) => route.fulfill({ json: { beta: true, login: "me@x.com", name: null } })); await answers(page, list.hikes); await page.goto("/#/stats"); await expect(rows(page)).toHaveCount(6); await page.waitForTimeout(300);
+  await page.addInitScript(() => { const w = window as unknown as { seen: number }; w.seen = 0; new MutationObserver(() => { w.seen = Math.max(w.seen, document.querySelectorAll(".st-hike").length); }).observe(document, { childList: true, subtree: true }); });
+  await page.unroute("**/api/me"); await page.unroute("**/api/hikes"); await page.route("**/api/hikes", (route) => route.fulfill({ status: 503, json: { error: "Your hike log can't be read right now." } }));
+  await page.route("**/api/me", async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.fulfill(fails === "me" ? { status: 403, json: { error: "This login isn't on the list." } } : { json: { beta: true, login: "kim@x.com", name: null } }).catch(() => {}); });
+  await page.reload(); await expect(stats(page)).toContainText(fails === "me" ? "This login isn't on the list." : "Your hike log can't be read right now.", { timeout: 10_000 }); await page.waitForTimeout(500); expect(await page.evaluate(() => (window as unknown as { seen: number }).seen)).toBe(0);
+});

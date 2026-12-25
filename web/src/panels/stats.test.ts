@@ -54,6 +54,11 @@ describe("the Stats page", () => {
   it("a log the server can't read is its own words, never an empty log", () => {
     draw(state({ logState: "failed", logProblem: "Your hike log can't be read right now." })); expect(text(root)).toContain("Your hike log can't be read right now."); expect(text(root)).not.toMatch(/No hikes yet|0 miles|need a connection/); expect(root.querySelector("#stats-again")).not.toBeNull();
   });
+  it("lists nobody's hikes when the server answers but doesn't say who is signed in", () => {
+    const s = state({ me: null, who: "me@x.com", logState: "failed", logProblem: "This login isn't on the list.", hikes: [record({ by: "me@x.com" })], saved: [saved(1)] });
+    draw(s); expect(root.querySelector(".st-hike")).toBeNull(); expect(text(root)).toContain("This login isn't on the list."); expect(text(root)).not.toContain("On this phone");
+    patchStats(root, { ...s, logState: "again" }); expect(root.querySelector(".st-hike")).toBeNull(); expect(text(root)).toContain("Getting your hikes.");
+  });
   it("a hike whose numbers aren't known here is listed, and said not to be counted", () => {
     draw(state({ log: log([planned]), hikes: [record({ tripId: "gone-1" })] })); expect(text(root.querySelector("h1"))).toBe("5.0 miles hiked"); expect(text(root)).toContain("1 hike waiting to be sent isn't counted yet."); expect(text(root.querySelector(".st-hike"))).toContain("Dec 20 to Dec 22, 2026"); expect(text(root.querySelector(".st-hike"))).not.toMatch(/0\.0 mi|undefined|unknown/);
     draw(state({ log: log([]), hikes: [record({ tripId: "gone-1" })] })); expect(text(root)).not.toMatch(/0\.0 miles|No hikes yet/); expect(root.querySelectorAll(".st-hike")).toHaveLength(1);

@@ -110,12 +110,18 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     getHikes: async () => {
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), LOG_TIMEOUT_MS);
       try {
-        const [me, { hikes }] = await Promise.all([getMe(ctl.signal), getHikes(ctl.signal)]);
-        if (me.login !== signedIn()) setMe(me); else sendHikes();  // it answers: what's still waiting can go
+        const asked = getHikes(ctl.signal);
+        asked.catch(() => { /* said below, once it's known who asks */ });
+        const me = await getMe(ctl.signal), same = me.login === signedIn();
+        if (!same) setMe(me);
+        const { hikes } = await asked;
+        if (same) sendHikes();  // it answers: what's still waiting can go
         return { login: me.login, hikes };
       } catch (e) {
-        if (signedIn() === undefined) store.set({ who: last.get() });  // nobody to ask: the last person's
-        throw ctl.signal.aborted ? new ApiError("The server didn't answer.", 0) : e; } finally { clearTimeout(timer); }
+        const lost = ctl.signal.aborted ? new ApiError("The server didn't answer.", 0) : e;
+        if (signedIn() === undefined && lost instanceof ApiError && lost.status === 0) store.set({ who: last.get() });  // nobody to ask: the last person's
+        throw lost;
+      } finally { clearTimeout(timer); }
     } });
   let sending: Promise<void> | null = null, again = false;
   function showHikes() {

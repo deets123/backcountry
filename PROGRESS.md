@@ -1883,6 +1883,12 @@ It never showed on the laptop's fast connection; the reviewer slowed the network
 The minor ones: an error lay over the Save button on a small phone; the hardest trip didn't say that some hikes have no known difficulty; a
 hike the server refused was said to be waiting; the keyboard's place was lost after saving; and Edit and Remove didn't say which hike.
 
+**PR 30 review.** Codex found nothing. A second Claude reviewer found one problem, fixed with a test that failed first: on a phone two people use,
+one could briefly see the other's hikes when the hike log couldn't be read, because the app took that for having no server. The same happened when
+the server answered but wouldn't say who was signed in. The last person's hikes now show only when there's no server to ask.
+GitHub's Python tests failed once: the hike fixture's test searched for its trips again, and the test grid has loops that are equally good, so Linux
+picked another one than a Mac. It now starts from the stored trips.
+
 **Known gaps**
 - Not tried on a real phone.
 - A trip planned before the redesign has no name on the server. On a phone where it isn't saved, Stats calls it by its start ("Loop from Bear
