@@ -2,7 +2,7 @@
 import type { DifficultyAnswer, DifficultyBody } from "./offline/levels";
 import type { UpdateAnswer, UpdateCheck } from "./panels/update";
 import type { ApiErrorBody, AreaOpened, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, AreaStatus, ChatAnswer, FeaturesInView, FeedPage, FeedRequest, Finish, GenerateRequest, ParkNotices, PlanJob, RecentArea, Region,
-  Run, RunNotices, SearchResult, TrailFeatureCollection, Trailhead } from "./types";
+  Run, RunNotices, SearchResult, TrailFeatureCollection, Trailhead, HikeLogAnswer } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public field?: string) {
@@ -183,5 +183,6 @@ export function getFeedPage(id: string, page: number, signal?: AbortSignal): Pro
 export function openFeedTrip(id: string, tripId: string): Promise<Run> { return request(`/api/feeds/${seg(id)}/trips/${seg(tripId)}/open`, json("POST", {})); }
 
 // --- the hike log ---
+export function getHikes(signal?: AbortSignal): Promise<HikeLogAnswer> { return request("/api/hikes", { signal }); }
 export function putHike(id: string, body: object): Promise<unknown> { return request(`/api/hikes/${seg(id)}`, json("PUT", body)); }
 export function deleteHike(id: string): Promise<unknown> { return request(`/api/hikes/${seg(id)}`, { method: "DELETE" }); }
