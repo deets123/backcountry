@@ -1087,3 +1087,14 @@ def test_the_next_sentence_is_read_past_abbreviations():
     ps = pages([{"url": FS, "title": "t", "raw_content": page}], [])
     ok, why = check({"page": 1, "kind": "closure", "quote": "The road is closed."}, ps, month="2026-12")
     assert ok is not None, why
+
+
+@pytest.mark.parametrize("quote", [
+    "The closure does not begin until April 19, 2026.",
+    "The road closure starts until April 19, 2026 is reached.",
+    "The road will not be closed until April 19, 2026.",
+])
+def test_until_for_a_closures_start_isnt_its_end(quote):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
+    assert ok is not None, why

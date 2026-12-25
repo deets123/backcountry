@@ -346,8 +346,9 @@ def end_dates(text: str) -> list[tuple[int, int]]:
 
 _CLOSURE_WORD = re.compile(r"\bclos(ed|ure|ing)\b", re.I)
 # words that start another clause, so a date after them ends something else ("closed due to storms that continued
-# through April 19, 2026")
-_OTHER_CLAUSE = re.compile(r"\b(due|because|caused|after|following|that|which|when|while|since|by)\b", re.I)
+# through April 19, 2026"), or make the date its start ("The closure does not begin until April 19, 2026")
+_OTHER_CLAUSE = re.compile(r"\b(due|because|caused|after|following|that|which|when|while|since|by|not|begins?|"
+                           r"starts?|takes? effect)\b", re.I)
 
 
 def _ends_the_closure(before: str) -> bool:
@@ -355,6 +356,8 @@ def _ends_the_closure(before: str) -> bool:
     in between ("closed from 3/1/2026 through...", "The closure is anticipated to remain in place until...")."""
     found = list(_CLOSURE_WORD.finditer(before))
     if not found:
+        return False
+    if re.search(r"\b(not|never)\s+(be\s+)?$", before[:found[-1].start()], re.I):  # "will not be closed until..."
         return False
     between = before[found[-1].end():]
     return len(between.split()) <= 10 and not _OTHER_CLAUSE.search(between)
