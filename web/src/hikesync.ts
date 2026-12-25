@@ -16,14 +16,23 @@ export interface HikeSync {
   deletes(login: string | null): SyncDeps["deletes"];
   /** The server took a hike, and has it like this. */
   took?(h: LoggedHike, login: string | null): void;
+  /** The server has removed a hike: a list it read before that may still be on its way. */
+  changed?(): void;
 }
 
 /** Who was signed in last, for marking what's recorded with no signal: null is beta mode off, undefined is nobody known yet. */
 export function lastLogin(storage: Storage) {
-  const KEY = "backcountry.login";
+  const KEY = "backcountry.login", SHARED = "backcountry.shared";
   return {
     get(): string | null | undefined { try { const v = storage.getItem(KEY); return v === null ? undefined : v || null; } catch { return undefined; } },
-    set(login: string | null): void { try { storage.setItem(KEY, login ?? ""); } catch { /* storage may be unavailable */ } },
+    set(login: string | null): void {
+      try {
+        if (![null, login ?? ""].includes(storage.getItem(KEY))) storage.setItem(SHARED, "1");
+        storage.setItem(KEY, login ?? "");
+      } catch { /* storage may be unavailable */ }
+    },
+    /** More than one person has signed in on this phone. */
+    shared(): boolean { try { return storage.getItem(SHARED) !== null; } catch { return false; } },
   };
 }
 
@@ -37,6 +46,7 @@ async function sendDelete(id: string, d: HikeSync, login: string | null): Promis
   try { await d.del(id); } catch (e) {
     if (!(e instanceof ApiError && e.status === 404)) return;  // 404: it isn't there, which is the point
   }
+  d.changed?.();  // before it's forgotten here: from then on nothing else keeps it out of such a list
   later.remove(id);
 }
 

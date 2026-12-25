@@ -78,7 +78,7 @@ describe("one list", () => {
   it("an edit of how far they got is worked out here when the trip is on this phone, and says so when it isn't", () => {
     const c = named("as planned"), early = named("stopped early"), r = record(c, { body: { ...c.body, walked_m: early.body.walked_m } }), at = (trips: SavedTrip[]) => hikesOf(list.hikes, [r], trips).find((h) => h.hike_id === c.answer.hike_id)!;
     expect(at(all)).toMatchObject({ complete: false, level: "easy", region_name: c.answer.region_name, note: "Your change isn't sent yet." }); expect(Math.abs(at(all).gain_ft! - early.answer.gain_ft!)).toBeLessThan(1);
-    expect(at([])).toMatchObject({ length_m: c.answer.length_m, note: "Your change isn't sent yet. The new miles show once it is." });
+    expect(at([])).toMatchObject({ length_m: c.answer.length_m, note: "Your change isn't sent yet. The new miles show once it is.", wants: { walked_m: early.body.walked_m, day_ends_m: null } }); expect(at(all).wants).toBeUndefined();
   });
   it("an edit the server refused leaves its version, with the reason", () => {
     const c = named("as planned"), r = record(c, { sent: "refused", why: "No.", body: { ...c.body, started_on: "2020-01-01" } }), h = hikesOf(list.hikes, [r], all).find((x) => x.hike_id === c.answer.hike_id)!;
@@ -104,7 +104,7 @@ describe("one list", () => {
 
 describe("asking the server for them", () => {
   const [one, two] = [list.hikes[0]!, list.hikes[1]!], ids = (s: { log: HikeLog | null }) => s.log?.hikes.map((h) => h.hike_id) ?? null;
-  let state: { log: HikeLog | null; logState: "loading" | "failed" | null; logProblem: string | null };
+  let state: { log: HikeLog | null; logState: "loading" | "again" | "failed" | null; logProblem: string | null };
   let who: string | null | undefined, copies: Map<string | null, HikeLog>, deletes: string[], asks: { answer(hikes: LoggedHike[], login?: string | null): void; fail(e: Error): void }[], shown: (string[] | null)[], log: ReturnType<typeof createLog>;
   const settle = () => new Promise((r) => setTimeout(r, 0));
   beforeEach(() => {
@@ -115,7 +115,7 @@ describe("asking the server for them", () => {
   const kept = (hikes: LoggedHike[], login: string | null = "me@x.com"): HikeLog => ({ login, hikes, at: "2026-12-20T10:00:00Z" });
 
   it("shows the last copy first, then the answer, and keeps that", async () => {
-    copies.set("me@x.com", kept([one])); const done = log.load(); await settle(); expect(ids(state)).toEqual([one.hike_id]); expect(state.logState).toBe("loading");
+    copies.set("me@x.com", kept([one])); const done = log.load(); await settle(); expect(ids(state)).toEqual([one.hike_id]); expect(state.logState).toBe("again");
     asks[0]!.answer([one, two]); await done; expect(ids(state)).toEqual([one.hike_id, two.hike_id]); expect(state).toMatchObject({ logState: null, log: { at: "2026-12-24T10:00:00Z" } }); expect(copies.get("me@x.com")!.hikes).toHaveLength(2);
   });
   it("asks once when asked twice", async () => { const a = log.load(), b = log.load(); await settle(); expect(asks).toHaveLength(1); asks[0]!.answer([]); await Promise.all([a, b]); expect(asks).toHaveLength(1); expect(ids(state)).toEqual([]); });
@@ -159,6 +159,10 @@ describe("asking the server for them", () => {
   it("a failed ask keeps the list, with its date; without one it says so and is never an empty log", async () => {
     let done = log.load(); await settle(); asks[0]!.fail(new ApiError("no", 0)); await done; expect(state).toEqual({ log: null, logState: "failed", logProblem: null });
     copies.set("me@x.com", kept([one])); done = log.load(); await settle(); asks[1]!.fail(new ApiError("no", 0)); await done; expect(state).toMatchObject({ log: { at: "2026-12-20T10:00:00Z" }, logState: "failed" });
+  });
+  it("asking for the first time and asking again are told apart: what's on the page stays while it asks again", async () => {
+    let done = log.load(); await settle(); expect(state.logState).toBe("loading"); asks[0]!.fail(new ApiError("no", 0)); await done;
+    done = log.load(); await settle(); expect(state.logState).toBe("again"); asks[1]!.answer([one]); await done; void log.load(); await settle(); expect(state.logState).toBe("again");
   });
   it("a log the server can't read is said in its own words", async () => {
     const done = log.load(); await settle(); asks[0]!.fail(new ApiError("Your hike log can't be read right now.", 503)); await done; expect(state).toEqual({ log: null, logState: "failed", logProblem: "Your hike log can't be read right now." });

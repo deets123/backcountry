@@ -114,6 +114,10 @@ describe("fixing one", () => {
     const once = ok(editRecord({ ...h, tripId: "newer-1" }, had, { ...same(h), finishedOn: "2025-10-12" }, TODAY)); expect(once).toMatchObject({ tripId: "newer-1", by: "me@x.com", sent: false }); expect("why" in once).toBe(false);
     const twice = ok(editRecord({ ...h, finished_on: "2025-10-12" }, once, { ...same(h), startedOn: "2025-10-08", finishedOn: "2025-10-12" }, TODAY)); expect(twice.body).toMatchObject({ started_on: "2025-10-08", finished_on: "2025-10-12", run_id: h.trip.run_id, candidate: 1 });
   });
+  it("a second change before the first is sent keeps the first", () => {
+    const h = listed("camps moved"), first = ok(editRecord(h, undefined, { ...same(h), walkedM: 3000 }, TODAY)), shown = hikesOf([cases[1]!.answer], [first], [])[0]!; expect(shown.walked_m).toBeNull();  // its trip isn't here: the server's numbers
+    expect(ok(editRecord(shown, first, { startedOn: "2026-05-02", finishedOn: "2026-05-03", walkedM: 3000 }, TODAY)).body).toEqual({ ...first.body, started_on: "2026-05-02" });
+  });
   it("one whose trip is gone from this phone can have its dates fixed", () => {
     const r: HikeRecord = { hike_id: "x", tripId: "gone-1", sent: false, by: null, body: { ...cases[2]!.body } }, h = fromPhone(r, undefined);
     expect(ok(editRecord(h, r, { ...same(h), startedOn: "2026-06-11" }, TODAY)).body).toEqual({ ...r.body, started_on: "2026-06-11" });

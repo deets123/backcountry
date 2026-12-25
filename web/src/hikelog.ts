@@ -17,6 +17,8 @@ export interface StatHike extends LoggedHike {
   counted: boolean;
   /** What to say about one the server doesn't have as it's shown. */
   note: string;
+  /** How far they said they got, in a change that isn't sent and whose numbers aren't known here: the rest is the server's. */
+  wants?: Pick<LoggedHike, "walked_m" | "day_ends_m">;
 }
 
 const TINY_DAY_M = 100, STRIP_POINTS = 120;  // hikes.py TINY_DAY_M, feed.py MAX_PROFILE_POINTS
@@ -83,7 +85,7 @@ function fromServer(h: LoggedHike, r: HikeRecord | undefined, saved: SavedTrip[]
   const { started_on, finished_on } = r.body, note = "Your change isn't sent yet.", dated = { ...out, started_on, finished_on, nights: nightsOf(r.body), note };
   if (sameWalk(h, r.body)) return dated;
   const here = fromPhone(r, t);
-  return here.counted ? { ...here, region_name: h.region_name, trip: h.trip, note } : { ...dated, note: `${note} The new miles show once it is.` };
+  return here.counted ? { ...here, region_name: h.region_name, trip: h.trip, note } : { ...dated, note: `${note} The new miles show once it is.`, wants: { walked_m: r.body.walked_m, day_ends_m: r.body.day_ends_m } };
 }
 
 /** Every hike, newest first. `log` is null while the server's list isn't known; once it is, a hike it no longer has was
@@ -110,7 +112,9 @@ export function totalsOf(all: StatHike[]): StatTotals {
 
 /** Someone's hike log as the server last gave it, and when. */
 export interface HikeLog { login: string | null; hikes: LoggedHike[]; at: string }
-interface LogState { log: HikeLog | null; logState: "loading" | "failed" | null; /** The server's own words, when it answered but couldn't. */ logProblem: string | null }
+/** `loading`: asked for the first time, with nothing to show. `again`: asked with something on the page, which stays there. */
+export type LogAsk = "loading" | "again" | "failed" | null;
+interface LogState { log: HikeLog | null; logState: LogAsk; /** The server's own words, when it answered but couldn't. */ logProblem: string | null }
 
 export interface LogDeps {
   get(): LogState; set(patch: Partial<LogState>): void;
@@ -145,7 +149,7 @@ export function createLog(d: LogDeps) {
     for (;;) {
       const asked = turn, login = d.login();
       if (login !== undefined) await showCopy(login);
-      d.set({ logState: "loading", logProblem: null });
+      d.set({ logState: d.get().log || ["again", "failed"].includes(d.get().logState ?? "") ? "again" : "loading", logProblem: null });
       try {
         const answer = await d.getHikes();
         if (turn !== asked || d.login() !== answer.login) continue;  // changed since, or someone else's: once more
@@ -176,7 +180,7 @@ export function createLog(d: LogDeps) {
       if (running && login !== undefined) void showCopy(login);  // it may only now be known who is signed in
       return running ??= ask().finally(() => { running = null; });
     },
-    /** A hike changed on this phone: an answer on its way may not know about it. */
+    /** A hike changed: an answer on its way may not know about it. */
     changed(): void { turn++; },
     /** The server took a hike: this is how it has it. */
     took(h: LoggedHike, login: string | null): void { change(login, (hikes) => [h, ...hikes.filter((x) => x.hike_id !== h.hike_id)]); },

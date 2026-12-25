@@ -58,6 +58,12 @@ describe("the Stats page", () => {
     draw(state({ log: log([planned]), hikes: [record({ tripId: "gone-1" })] })); expect(text(root.querySelector("h1"))).toBe("5.0 miles hiked"); expect(text(root)).toContain("1 hike waiting to be sent isn't counted yet."); expect(text(root.querySelector(".st-hike"))).toContain("Dec 20 to Dec 22, 2026"); expect(text(root.querySelector(".st-hike"))).not.toMatch(/0\.0 mi|undefined|unknown/);
     draw(state({ log: log([]), hikes: [record({ tripId: "gone-1" })] })); expect(text(root)).not.toMatch(/0\.0 miles|No hikes yet/); expect(root.querySelectorAll(".st-hike")).toHaveLength(1);
   });
+  it("a hike the server refused isn't said to be waiting", () => {
+    draw(state({ log: log([planned]), hikes: [record({ tripId: "gone-1", sent: "refused" })] })); expect(text(root)).toContain("1 hike kept on this phone only isn't counted."); expect(text(root)).not.toContain("waiting to be sent");
+  });
+  it("says when the hardest trip is only the hardest of those whose difficulty is known", () => {
+    draw(state({ log: log([dayHike, noFeet, planned]) })); expect(total("Hardest trip")).toBe("Col 0 and Row 2 loop Hard, of the 2 with a known difficulty"); draw(state({ log: log([dayHike, planned]) })); expect(total("Hardest trip")).toBe("Col 0 and Row 2 loop Hard");
+  });
   it("shows only the hikes of whoever is signed in", () => {
     const s = state({ me: { beta: true, login: "kim@x.com", name: null }, who: "kim@x.com", log: { ...log([planned]), login: "me@x.com" }, hikes: [record({ by: "me@x.com" })], saved: [saved(1)], logState: "loading" });
     draw(s); expect(root.querySelector(".st-hike")).toBeNull(); expect(text(root)).toContain("Getting your hikes.");
@@ -89,6 +95,11 @@ describe("an answer arriving while it's open", () => {
     patchStats(root, { ...s, log: log([planned, dayHike].map((h) => h)) }); expect(root.querySelectorAll(".st-hike")).toHaveLength(2); expect(row.isConnected).toBe(true); expect(row.querySelector("button")).toBe(button);
   });
   it("goes from asking to the hikes", () => { const s = state({ logState: "loading" }); draw(s); patchStats(root, { ...s, logState: null, log: log([planned]) }); expect(text(root)).not.toContain("Getting"); expect(root.querySelectorAll(".st-hike")).toHaveLength(1); });
+  it("asking again leaves the hikes on this phone, and a form being filled in, where they are", () => {
+    const s = state({ me: null, offline: true, logState: "failed", hikes: [record()], saved: [saved(1)], editHike: "mine" }); draw(s); const box = root.querySelector<HTMLInputElement>('[name="walked"]')!; box.value = "1.1";
+    for (const next of [{ logState: "again" as const }, { logState: "again" as const, offline: false }, { logState: "again" as const, offline: false, me: { beta: false, login: null, name: null } }, { logState: null, log: log([]), offline: false, me: { beta: false, login: null, name: null } }]) patchStats(root, { ...s, ...next });
+    expect(root.querySelector('[name="walked"]')).toBe(box); expect(box.value).toBe("1.1"); patchStats(root, { ...s, logState: "again" }); expect(text(root)).toContain("Getting your hikes.");
+  });
   it("is drawn afresh when it isn't the page shown", () => { root.innerHTML = "<p>x</p>"; expect(patchStats(root, state())).toBe(false); });
 });
 
@@ -152,5 +163,21 @@ describe("fixing or removing a hike", () => {
   it("one whose trip this phone doesn't have offers its dates only, and keeps how far", () => {
     const s = state({ log: log([]), hikes: [record({ hike_id: "x", tripId: "gone-1" }, { walked_m: 3000 })], editHike: "x" }); draw(s); const a = bound(s); expect(field("started")).not.toBeNull(); expect(root.querySelector('[name="far"]')).toBeNull(); root.querySelector<HTMLElement>("#edit-save")!.click(); expect(a.saveHike).toHaveBeenCalledWith("x", { startedOn: "2026-12-20", finishedOn: "2026-12-22", walkedM: 3000 });
   });
+  it("starts from the change that isn't sent yet, not from what the server has", () => {
+    const h = { ...planned, trip: { ...planned.trip, run_id: "elsewhere" } }, r = record({ hike_id: h.hike_id, tripId: "elsewhere-1" }, { run_id: "elsewhere", started_on: h.started_on, finished_on: h.finished_on, walked_m: 3218.688 });
+    open(h, { hikes: [r] }); expect(field("far", "early").checked).toBe(true); expect(field("walked").value).toBe("2.0");
+  });
+  it("what's wrong is said in the form, not over its buttons", () => {
+    const s = open(planned); patchStats(root, { ...s, error: "The finish can't be before the start." }); expect(text(root.querySelector(".edit-hike [role=alert]"))).toBe("The finish can't be before the start."); expect(root.querySelector(".x-message")).toBeNull(); type(field("started"), "2025-10-01");
+    patchStats(root, s); expect(text(root.querySelector(".edit-hike [role=alert]"))).toBe(""); expect(field("started").value).toBe("2025-10-01"); patchStats(root, { ...s, editHike: null, error: "No." }); expect(text(root.querySelector(".x-message"))).toBe("No.");
+  });
+  it("closing the form or removing a hike leaves the focus by the hike", () => {
+    const s = state({ log: log([dayHike, planned]), editHike: dayHike.hike_id }); draw(s); root.querySelector<HTMLElement>("#edit-save")!.focus(); patchStats(root, { ...s, editHike: null }); expect(document.activeElement).toBe(root.querySelector(`[data-edit="${dayHike.hike_id}"]`));
+    root.querySelector<HTMLElement>(`[data-remove-hike="${dayHike.hike_id}"]`)!.focus(); patchStats(root, { ...s, editHike: null, log: log([planned]) }); expect(document.activeElement).toBe(root.querySelector(`[data-edit="${planned.hike_id}"]`));
+  });
+  it("each button says which hike it's for", () => {
+    draw(state({ log: log([planned]) })); expect(root.querySelector("[data-edit]")!.getAttribute("aria-label")).toBe("Edit Col 0 and Row 2 loop, Oct 9 to Oct 11, 2025"); expect(root.querySelector("[data-remove-hike]")!.getAttribute("aria-label")).toBe("Remove Col 0 and Row 2 loop, Oct 9 to Oct 11, 2025");
+  });
+  it("a date from the server is text in the form too", () => { open({ ...planned, started_on: '"><img src=x>' }); expect(root.querySelector("img")).toBeNull(); });
   it("removes the one asked for", () => { const s = state({ log: log([dayHike, planned]) }); draw(s); const a = bound(s); root.querySelectorAll<HTMLElement>("[data-remove-hike]")[0]!.click(); expect(a.removeHike).toHaveBeenCalledWith(dayHike.hike_id); });
 });

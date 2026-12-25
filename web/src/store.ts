@@ -4,7 +4,7 @@ import { DEFAULT_FORM, type FormState } from "./request";
 import type { ChatMessage, Destination, Finish, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, ParkNotices, RecentArea, Region, Run, SearchResult, Trailhead } from "./types";
 import type { Fix } from "./gps";
 import type { Hike, HikeRecord } from "./hike";
-import type { HikeLog } from "./hikelog";
+import type { HikeLog, LogAsk } from "./hikelog";
 import type { Track } from "./track";
 import type { Awake } from "./wakelock";
 import type { SavedTrip } from "./offline/db";
@@ -46,10 +46,11 @@ export interface State {
   parkNoticesOpen: boolean;
   /** Who is signed in (private beta), from /api/me; null until known. */
   me: Me | null;
-  /** Whose hikes these are: who is signed in, or until the server says, who was last. null: beta mode off; undefined: nobody known yet. */
+  /** Whose hikes these are: who is signed in, or until the server says, who was last. null: beta mode off; undefined: not known yet,
+   * or on a phone more than one person uses, not said yet. */
   who: string | null | undefined;
   /** The server's hike log, or the last copy of it (null: not known), how the last asking went, and the server's words if it couldn't. */
-  log: HikeLog | null; logState: "loading" | "failed" | null; logProblem: string | null;
+  log: HikeLog | null; logState: LogAsk; logProblem: string | null;
   /** Private beta: my trips as the server has them (null until fetched), friends, and friends' trips. */
   myTrips: MyTrip[] | null;
   friends: FriendsList | null;

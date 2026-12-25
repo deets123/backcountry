@@ -16,15 +16,15 @@ const PLANNED = "Miles and climbing come from the planned routes, not a GPS reco
 /** What the page can show. The hikes wait until it's known whose they are: with a signal the server says it, and on a
  * shared phone it may be someone else than last time. */
 function kindOf(s: State): "asking" | "unknown" | "none" | "hikes" {
-  const known = s.log !== null && s.log.login === s.who, failed = s.logState === "failed";
-  if (!s.me && !s.offline && !failed) return "asking";
-  if (!known) return failed ? "unknown" : "asking";
+  const known = s.log !== null && s.log.login === s.who, shown = s.logState === "failed" || s.logState === "again";  // then the page has something already
+  if (!s.me && !s.offline && !shown) return "asking";
+  if (!known) return shown ? "unknown" : "asking";
   return hikesNow(s).length ? "hikes" : "none";
 }
 
 function head(s: State): string {
   const kind = kindOf(s), again = `<button type="button" class="link" id="stats-again">Try again</button>`;
-  if (kind === "asking") return `<h1>Stats</h1><p class="note">Getting your hikes.</p>`;
+  if (kind === "asking" || (kind === "unknown" && s.logState === "again")) return `<h1>Stats</h1><p class="note">Getting your hikes.</p>`;
   if (kind === "unknown") return `<h1>Stats</h1><p>${esc(s.logProblem ?? "Stats need a connection the first time.")}</p>${again}`;
   const old = s.logState === "failed" ? `<p class="note">${esc(s.logProblem ?? "Can't reach the server.")} This is from ${shortLocalDate(s.log!.at)}. ${again}</p>` : "";
   if (kind === "none") return `<h1>No hikes yet</h1><p>Tap Start hike on a trip when you set off, or I hiked this on a saved trip you've already done.</p><button type="button" class="primary" id="to-saved">See saved trips</button>${old}`;
@@ -36,12 +36,14 @@ function head(s: State): string {
 function totals(s: State): string {
   if (kindOf(s) !== "hikes") return "";
   const all = hikesNow(s), t = totalsOf(all), h = t.hardest;
-  const waiting = t.notCounted ? `<p class="note">${count(t.notCounted, "hike")} waiting to be sent ${t.notCounted === 1 ? "isn't" : "aren't"} counted yet.</p>` : "";
+  const out = all.filter((x) => !x.counted), stays = out.filter((x) => !x.trip.available).length, arent = (n: number) => (n === 1 ? "isn't" : "aren't");
+  const waiting = `${out.length > stays ? `<p class="note">${count(out.length - stays, "hike")} waiting to be sent ${arent(out.length - stays)} counted yet.</p>` : ""}${stays ? `<p class="note">${count(stays, "hike")} kept on this phone only ${arent(stays)} counted.</p>` : ""}`;
+  const rated = all.filter((x) => x.counted && x.level).length, among = rated < t.hikes ? `, of the ${rated} with a known difficulty` : "";
   if (!t.hikes) return waiting;
   const unknown = t.gainUnknown === t.hikes ? "unknown" : `${ft(t.gainFt)}${t.gainUnknown ? `<small>, and ${count(t.gainUnknown, "hike")} with unknown climbing</small>` : ""}`;
   const row = (label: string, value: string) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
   return `<dl>${row("Climbing", unknown)}${row("Nights out", t.nights.toLocaleString("en-US"))}${row("Areas visited", String(t.areas))}${row("Longest day", t.longestDayM === null ? "unknown" : `${mi(t.longestDayM)} mi`)}${
-    row("Hardest trip", h ? `<button type="button" id="hardest" data-to="${esc(h.hike_id)}"><span>${esc(h.name)}</span> <small>${levelName(h.level!)}</small></button>` : "unknown")}</dl>${waiting}`;
+    row("Hardest trip", h ? `<button type="button" id="hardest" data-to="${esc(h.hike_id)}"><span>${esc(h.name)}</span> <small>${levelName(h.level!)}${among}</small></button>` : "unknown")}</dl>${waiting}`;
 }
 
 /** The area's name: as the server has it, else as this phone knows it. An area the server has since removed is only an id to it. */
@@ -56,20 +58,20 @@ function facts(h: StatHike): string {
 
 function about(s: State, h: StatHike): string {
   const here = s.saved.some((t) => t.id === h.tripId), open = here || h.trip.available, area = areaOf(s, h);
-  const name = !h.counted ? "A trip that isn't on this phone any more" : esc(h.name);
+  const name = !h.counted ? "A trip that isn't on this phone any more" : esc(h.name), which = `${name}, ${esc(hikeDates(h.started_on, h.finished_on))}`;
   const gone = h.counted && !open && !h.note ? "Its trip is no longer on the server." : "";
   return `<h3>${h.counted && open ? `<button type="button" class="st-open" data-logged="${esc(h.hike_id)}">${name}</button>` : name}</h3><p>${esc(hikeDates(h.started_on, h.finished_on))}</p>${
     h.counted ? `<p>${esc(facts(h))}</p>${h.complete ? "" : `<p>Stopped early, ${mi(h.length_m)} of ${mi(h.trip.length_m)} mi</p>`}` : ""}${[area, h.note, gone].filter(Boolean).map((x) => `<p class="note">${esc(x)}</p>`).join("")}
-<p class="st-buttons"><button type="button" class="link" data-edit="${esc(h.hike_id)}" aria-expanded="${s.editHike === h.hike_id}">Edit</button><button type="button" class="link" data-remove-hike="${esc(h.hike_id)}">Remove</button></p>`;
+<p class="st-buttons"><button type="button" class="link" data-edit="${esc(h.hike_id)}" aria-label="Edit ${which}" aria-expanded="${s.editHike === h.hike_id}">Edit</button><button type="button" class="link" data-remove-hike="${esc(h.hike_id)}" aria-label="Remove ${which}">Remove</button></p>`;
 }
 
 /** Fixing a hike. Once it's open nothing but closing it draws it again: someone is typing in it. */
 function form(h: StatHike, today = localDate(new Date())): string {
-  const date = (name: string, label: string, value: string) => `<label>${label}<input type="date" name="${name}" value="${value}" max="${today}"></label>`;
+  const date = (name: string, label: string, value: string) => `<label>${label}<input type="date" name="${name}" value="${esc(value)}" max="${today}"></label>`, was = h.wants ?? h, all = was.walked_m === null;
   // without its trip here or on the server's list nobody knows how long it is: only its dates can be fixed
-  const far = h.counted ? `<fieldset><legend>How far you got</legend><label><input type="radio" name="far" value="all"${h.complete ? " checked" : ""}> All of it, ${mi(h.trip.length_m)} mi</label>
-<label><input type="radio" name="far" value="early"${h.complete ? "" : " checked"}> Stopped early</label><label class="st-miles">Miles walked<input type="number" name="walked" inputmode="decimal" min="0" step="0.1" value="${h.complete ? "" : mi(h.length_m)}"></label></fieldset>` : "";
-  return `<div class="edit-hike" data-nights="${h.nights}"${h.walked_m === null ? "" : ` data-walked="${h.walked_m}"`}><div class="row">${date("started", "Started", h.started_on)}${date("finished", "Finished", h.finished_on)}</div>${far}
+  const far = h.counted ? `<fieldset><legend>How far you got</legend><label><input type="radio" name="far" value="all"${all ? " checked" : ""}> All of it, ${mi(h.trip.length_m)} mi</label>
+<label><input type="radio" name="far" value="early"${all ? "" : " checked"}> Stopped early</label><label class="st-miles">Miles walked<input type="number" name="walked" inputmode="decimal" min="0" step="0.1" value="${all ? "" : mi(was.walked_m!)}"></label></fieldset>` : "";
+  return `<div class="edit-hike" data-nights="${h.nights}"${all ? "" : ` data-walked="${was.walked_m}"`}><div class="row">${date("started", "Started", h.started_on)}${date("finished", "Finished", h.finished_on)}</div>${far}<p class="error" role="alert"></p>
 <div class="row"><button type="button" class="primary" id="edit-save" data-hike="${esc(h.hike_id)}">Save changes</button><button type="button" class="link" id="edit-cancel">Cancel</button></div></div>`;
 }
 
@@ -87,8 +89,11 @@ const sky = (s: State) => (kindOf(s) === "hikes" ? skyline(hikesNow(s)) : ""), s
 const PARTS: Part[] = [["st-head", head], ["sky", sky], ["sky-note", skyNote], ["st-totals", totals], ["st-title", listTitle], ["x-say", say]];
 const row = (s: State, h: StatHike) => `<section class="st-hike" data-hike="${esc(h.hike_id)}" tabindex="-1"><div class="st-about">${about(s, h)}</div><div class="st-form">${s.editHike === h.hike_id ? form(h) : ""}</div></section>`;
 
+/** What's wrong is said in the open form, where it can't cover the buttons; anything else over the bottom of the list. */
+const inForm = (s: State) => s.editHike !== null && listed(s).some((h) => h.hike_id === s.editHike);
 function say(s: State): string {
-  return s.status || s.error ? `<div class="x-message${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>` : "";
+  const error = inForm(s) ? null : s.error;
+  return s.status || error ? `<div class="x-message${error ? " error" : ""}" id="status">${esc([s.status, error].filter(Boolean).join(" "))}</div>` : "";
 }
 
 export function renderStats(s: State): string {
@@ -108,6 +113,7 @@ function patchList(list: HTMLElement, s: State) {
     setPart(el.querySelector(".st-about")!, about(s, h));
     const box = el.querySelector(".st-form")!, open = s.editHike === h.hike_id;
     if (open !== box.childElementCount > 0) box.innerHTML = open ? form(h) : "";
+    if (open) setPart(box.querySelector("[role=alert]")!, esc(s.error ?? ""));
     if (el === at) at = at.nextElementSibling; else list.insertBefore(el, at);
   }
 }
@@ -121,7 +127,10 @@ export function patchStats(root: HTMLElement, s: State): boolean {
   const strip = box.querySelector<HTMLElement>(".sky")!, place = strip.scrollLeft, newest = place + strip.clientWidth >= strip.scrollWidth - 2;
   patchParts(box, PARTS, s);
   strip.scrollLeft = newest ? strip.scrollWidth : place;
+  const had = root.ownerDocument.activeElement, at = [...list.children].findIndex((el) => el.contains(had)), id = (list.children[at] as HTMLElement | undefined)?.dataset.hike;
   patchList(list, s);
+  // its form closed, or it was removed: the focus goes to that hike's Edit, or the next one's, not back to the top of the page
+  if (at >= 0 && !had!.isConnected) ([...list.children].find((el) => (el as HTMLElement).dataset.hike === id) ?? list.children[at] ?? list.lastElementChild)?.querySelector<HTMLElement>("[data-edit]")?.focus({ preventScroll: true });
   if (reading?.isConnected) root.scrollTop += reading.getBoundingClientRect().top - was;
   return true;
 }

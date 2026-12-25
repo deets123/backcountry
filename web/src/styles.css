@@ -237,3 +237,4 @@ body[data-view="stats"] .panel { overflow-anchor: none; }  /* patchStats keeps t
 .edit-hike .row > .link { flex: 0 1 auto; margin: 12px 14px 0; }
 .sky { display: flex; gap: 3px; overflow-x: auto; overflow-y: hidden; margin: 16px -18px 0; scrollbar-width: none; } .sky:empty, .sky-note:empty { display: none; } .sky-hikes { display: flex; gap: 3px; } .sky-hike svg { display: block; width: 100%; height: 180px; }
 .sky-group { height: 204px; } .sky-year { position: sticky; left: 18px; display: inline-block; margin: 3px 0 0 4px; font-size: 14px; line-height: 20px; color: var(--soft); white-space: nowrap; } #stats .sky-note { margin: 4px 0 0; }
+.edit-hike [role="alert"] { margin: 6px 0 0; font-size: 15px; } .edit-hike [role="alert"]:empty { display: none; }

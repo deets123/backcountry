@@ -80,6 +80,10 @@ describe("removing one", () => {
     d.hikes.add({ ...rec("a"), sent: true }); const removing = removeHike("a", d);
     expect(d.deletes("me@x.com").list()).toEqual(["a"]); answer(); await removing; expect(d.deletes("me@x.com").list()).toEqual([]);
   });
+  it("a list the server read before it was removed is out of date the moment nothing else keeps the hike out of it", async () => {
+    const order: string[] = []; d.changed = () => { order.push(`changed, still waiting: ${d.deletes("me@x.com").list()}`); };
+    d.hikes.add({ ...rec("a"), sent: true }); await removeHike("a", d); expect(order).toEqual(["changed, still waiting: a"]); expect(d.deletes("me@x.com").list()).toEqual([]);
+  });
   it("one the server never had counts as removed", async () => {
     d.hikes.add(rec("a")); d.del.mockImplementationOnce(() => { throw new ApiError("no such hike", 404); });
     await removeHike("a", d); expect(d.deletes("me@x.com").list()).toEqual([]);
@@ -101,6 +105,9 @@ describe("whose hike it is", () => {
   it("tells nobody known yet from beta mode off", () => {
     const last = lastLogin(localStorage);
     expect(last.get()).toBeUndefined(); last.set("me@x.com"); expect(last.get()).toBe("me@x.com"); last.set(null); expect(last.get()).toBeNull();
+  });
+  it("knows a phone more than one person has signed in on", () => {
+    const last = lastLogin(localStorage); last.set("me@x.com"); last.set("me@x.com"); expect(last.shared()).toBe(false); last.set("kim@x.com"); expect(last.shared()).toBe(true); expect(lastLogin(localStorage).shared()).toBe(true);
   });
   it("waits until it's known who is signed in", async () => { d.hikes.add(rec("a")); who = undefined; expect(await syncHikes(d)).toBe(0); expect(d.put).not.toHaveBeenCalled(); });
   it("keeps the server's own reason for refusing one", async () => {

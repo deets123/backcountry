@@ -1810,14 +1810,24 @@ It uses the real hike log from piece 2, not sample answers.
 **My calls, easy to change**
 - With no signal and no copy yet, the hikes on the phone are listed but no totals are shown: part of a history would add up wrong.
 - The skyline covers at least 1,000 ft of height, so a flat hike looks flat.
-- In the first moment after opening, before the server says who is signed in, Saved still shows the hikes of whoever used the phone last, so
-  that cards don't jump. Stats waits.
+- In the first moment after opening, before the server says who is signed in, Saved shows the hikes of whoever used the phone last, so that
+  cards don't jump. Stats waits, and so does Saved on a phone more than one person has signed in on.
 
 **Found while building**
 - A hike changed while its older version was being sent was marked as sent, so the change would have been lost.
 - On a slow signal the kept copy didn't show until the server's whole list had arrived.
 - The Friends tab didn't appear on Explore when the server took a moment to say it was the beta. That was there since milestone 4.
 - A server's reason for refusing a hike was put on Saved as HTML. It's text now.
+
+**Review.** An independent reviewer found 11 problems (1 critical, 3 important, 7 minor). All are fixed, nearly all shown by a failing test first.
+The critical one: a hike removed with no signal came back when the signal did, because the server's list, read just before, arrived last.
+It never showed on the laptop's fast connection; the reviewer slowed the network down and saw it every time. The important ones:
+- "Not sent yet" could stay for ever when the server was back but the phone's network had never said it was gone (a VPN switched on again);
+- changing a hike twice with no signal could undo the first change, when its trip wasn't on the phone;
+- a form being filled in on the very first visit was emptied when the signal returned.
+
+The minor ones: an error lay over the Save button on a small phone; the hardest trip didn't say that some hikes have no known difficulty; a
+hike the server refused was said to be waiting; the keyboard's place was lost after saving; and Edit and Remove didn't say which hike.
 
 **Known gaps**
 - Not tried on a real phone.

@@ -58,12 +58,12 @@ export function finishHike(h: Hike, rec: SavedTrip, end: HikeEnd, today = localD
 /** A hike as it was fixed on Stats, to be sent again. The server replaces a hike whole, so everything that wasn't touched
  * goes back exactly as it was. `had`: this phone's record of it, if there is one; `campsM`: its trip's moved camps, if it's here. */
 export function editRecord(h: StatHike, had: HikeRecord | undefined, end: HikeEnd, today = localDate(new Date()), campsM: number[] | null = null): HikeRecord | { error: string } {
-  const length = h.trip.length_m, tenths = (m: number) => (m / M_PER_MI).toFixed(1);
-  const kept = end.walkedM === h.walked_m || (end.walkedM !== null && h.walked_m !== null && tenths(end.walkedM) === tenths(h.walked_m));
+  const was = h.wants ?? h, length = h.trip.length_m, tenths = (m: number) => (m / M_PER_MI).toFixed(1);
+  const kept = end.walkedM === was.walked_m || (end.walkedM !== null && was.walked_m !== null && tenths(end.walkedM) === tenths(was.walked_m));
   const error = checkDates(end, today) ?? (kept ? null : checkWalked(end.walkedM, length));
   if (error) return { error };
-  const walked_m = kept ? h.walked_m : end.walkedM === null ? null : Math.min(end.walkedM, length);
-  let ends = h.day_ends_m;
+  const walked_m = kept ? was.walked_m : end.walkedM === null ? null : Math.min(end.walkedM, length);
+  let ends = was.day_ends_m;
   if (ends && !kept) {
     // walked further than it said: the camps after that one were left out, and the trip still has them
     if (campsM && ends.every((m, i) => m === campsM[i])) ends = campsM;

@@ -60,7 +60,7 @@ const server = async (page: Page, id: string) => ((await (await page.request.get
 test("a hike's dates and how far are fixed, here, in Saved and on the server", async ({ page }) => {
   await oneHike(page); const id = (await rows(page).getAttribute("data-hike"))!;
   await page.click("[data-edit]"); await page.fill('.edit-hike [name="started"]', "2026-10-01"); await expect(page.locator('.edit-hike [name="finished"]')).toHaveValue("2026-10-02");
-  await page.fill('.edit-hike [name="finished"]', "2026-09-01"); await page.click("#edit-save"); await expect(page.locator("#status")).toContainText("The finish can't be before the start."); await expect(page.locator('.edit-hike [name="started"]')).toHaveValue("2026-10-01");
+  await page.fill('.edit-hike [name="finished"]', "2026-09-01"); await page.click("#edit-save"); await expect(page.locator(".edit-hike [role=alert]")).toContainText("The finish can't be before the start."); await expect(page.locator('.edit-hike [name="started"]')).toHaveValue("2026-10-01");
   await page.fill('.edit-hike [name="finished"]', "2026-10-03"); await page.fill('.edit-hike [name="walked"]', "1.2"); await page.click("#edit-save"); await expect(boxes(page)).toHaveCount(0);
   await expect(rows(page)).toContainText("Oct 1 to Oct 3, 2026"); await expect(rows(page)).toContainText(/Stopped early, 1\.2 of [\d.]+ mi/); await expect(page.locator("h1")).toHaveText("1.2 miles hiked"); await expect(rows(page)).not.toContainText("isn't sent yet");
   await expect.poll(() => server(page, id)).toMatchObject({ started_on: "2026-10-01", finished_on: "2026-10-03", walked_m: 1.2 * 1609.344 });
@@ -123,4 +123,38 @@ for (const page_ of ["stats", "explore"]) test(`the Friends tab appears on ${pag
   await page.route("**/api/me", async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.fulfill({ json: { beta: true, login: "me@x.com", name: null } }); }); await page.route(/\/api\/(friends|trips|hikes)/, (route) => route.fulfill({ json: route.request().url().endsWith("hikes") ? { hikes: [], totals: {} } : [] }));
   if (page_ === "explore") await page.addInitScript(() => localStorage.setItem("backcountry.v1", JSON.stringify({ region: "dolly_sods", asked: { region: "dolly_sods", regionName: "Dolly Sods", filters: {}, destination: null } })));
   await page.goto(`/#/${page_}`); await expect(page.locator(`#${page_}`)).toBeVisible(); await expect(page.locator('[data-tab="friends"]')).toBeVisible(); await expect(page).toHaveURL(new RegExp(`#/${page_}`)); await expect(page.locator('#tabs [aria-current="page"]')).toHaveAttribute("data-tab", page_);
+});
+
+// --- what the review found ---
+test("a hike removed with no signal stays gone when the list was read just before the server heard of it", async ({ page, context }) => {
+  page.on("dialog", (d) => d.accept());
+  const net = await oneHike(page), id = (await rows(page).getAttribute("data-hike"))!; net.down = true; await context.setOffline(true); await page.click("[data-remove-hike]"); await expect(rows(page)).toHaveCount(0);
+  // the server reads its list, then removes the hike; the answer to the removal arrives first
+  let read = () => {}, removed = () => {}; const wasRead = new Promise<void>((r) => { read = r; }), wasRemoved = new Promise<void>((r) => { removed = r; }); let lists = 0;
+  await page.route("**/api/hikes/*", async (route) => { if (route.request().method() !== "DELETE") return route.fallback(); await wasRead; await route.fulfill({ response: await route.fetch() }); removed(); });
+  await page.route("**/api/hikes", async (route) => { const real = await route.fetch(), all = await real.json() as { hikes: { hike_id: string }[] }; if (!lists++) { read(); await wasRemoved; await new Promise((r) => setTimeout(r, 300)); } await route.fulfill({ response: real, json: { ...all, hikes: all.hikes.filter((h) => h.hike_id === id) } }).catch(() => {}); });
+  await page.evaluate(() => { const w = window as unknown as { back: string[] }; w.back = []; new MutationObserver(() => { document.querySelectorAll<HTMLElement>(".st-hike").forEach((e) => w.back.push(e.dataset.hike!)); }).observe(document.body, { childList: true, subtree: true }); });
+  net.down = false; await context.setOffline(false); await expect.poll(() => lists).toBeGreaterThan(1); await page.waitForTimeout(500); await expect(rows(page)).toHaveCount(0); expect(await page.evaluate(() => (window as unknown as { back: string[] }).back)).toEqual([]); expect(await server(page, id)).toBeUndefined();
+});
+
+test("a hike that couldn't be sent goes once the server answers again, with no word from the phone's network", async ({ page }) => {
+  const net = await ownHikes(page); await saveOne(page); net.down = true; await markHiked(page, "2026-10-09", "2026-10-10"); await toStats(page); await expect(stats(page)).toContainText("Not sent yet."); const id = (await rows(page).getAttribute("data-hike"))!;
+  net.down = false; await page.click('[data-tab="stats"]'); await expect(stats(page)).not.toContainText("Not sent yet."); expect(await server(page, id)).toMatchObject({ started_on: "2026-10-09" });
+});
+
+test("a form being filled in on the first visit, with no signal, is left alone when it returns", async ({ page, context }) => {
+  const net = await ownHikes(page); net.down = true; await saveOne(page); await context.setOffline(true); await markHiked(page, "2026-10-09", "2026-10-10"); await page.goto("/#/stats"); await page.reload(); await expect(stats(page)).toContainText("Stats need a connection the first time.", { timeout: 10_000 });
+  await page.click("[data-edit]"); await page.fill('.edit-hike [name="started"]', "2026-10-01"); await page.fill('.edit-hike [name="walked"]', "1.1"); net.down = false; await context.setOffline(false);
+  await expect(page.locator("h1")).toContainText("miles hiked", { timeout: 20_000 }); await expect(page.locator('.edit-hike [name="started"]')).toHaveValue("2026-10-01"); await expect(page.locator('.edit-hike [name="walked"]')).toHaveValue("1.1"); await expect(page.locator('.edit-hike [name="walked"]')).toBeFocused();
+});
+
+test("on a phone two people use, Saved waits to know who it is", async ({ page }) => {
+  const me = (login: string, wait = 0) => page.route("**/api/me", async (route) => { await new Promise((r) => setTimeout(r, wait)); await route.fulfill({ json: { beta: true, login, name: null } }).catch(() => {}); });
+  await page.route(/\/api\/(friends|trips)/, (route) => route.fulfill({ json: route.request().method() === "GET" ? [] : { ok: true } })); await ownHikes(page); await me("me@x.com"); await saveOne(page); await markHiked(page, "2026-10-09", "2026-10-10"); await expect(page.locator(".saved-trip")).toContainText("Hiked Oct 9");
+  for (const [login, theirs, shared] of [["kim@x.com", false, false], ["me@x.com", true, true], ["kim@x.com", false, true]] as const) {
+    await page.unroute("**/api/me"); await me(login, 1500); if (login === "kim@x.com") await page.route("**/api/hikes", (route) => route.fulfill({ json: { hikes: [], totals: {} } }), { times: 5 }); else { await page.unroute("**/api/hikes"); await page.route("**/api/hikes", (route) => route.abort()); }
+    await page.reload(); await expect(page.locator(".saved-trip")).toBeVisible(); await page.waitForTimeout(300);
+    if (shared) await expect(page.locator(".saved-trip")).not.toContainText("Hiked Oct 9");  // not known yet
+    await page.waitForTimeout(2200); if (theirs) await expect(page.locator(".saved-trip")).toContainText("Hiked Oct 9"); else await expect(page.locator(".saved-trip")).not.toContainText("Hiked Oct 9");
+  }
 });

@@ -76,7 +76,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   const win = doc.defaultView;
   // From the first moment the page the address names, when it can be shown before anything has loaded.
   const at = parseRoute(win?.location.hash ?? "")?.page, first: View = at === "plan" || at === "search" || at === "saved" || at === "stats" ? at : "explore";
-  const store: Store = createStore({ ...loadPersisted(storage), hike: hikes.current(), hikes: hikes.records(), who: last.get(), view: first });
+  const store: Store = createStore({ ...loadPersisted(storage), hike: hikes.current(), hikes: hikes.records(), who: last.shared() ? undefined : last.get(), view: first });
   persist(store, storage);
   const geo = win?.navigator.geolocation;
   let map: TripMap | null = null;
@@ -101,7 +101,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   const signedIn = (): string | null | undefined => { const { me } = store.get(); return me ? me.login : undefined; };
   const hikeSync: HikeSync = { hikes, put: putHike, del: deleteHike, login: signedIn,
     deletes: (login) => storedDeletes(storage, `backcountry.pendingHikeDeletes${login === null ? "" : `:${login}`}`),
-    took: (h, login) => { showHikes(); hikeLog.took(h, login); } };
+    took: (h, login) => { showHikes(); hikeLog.took(h, login); }, changed: () => hikeLog.changed() };
   /** The hike log, for Stats and Saved. The answer doesn't say whose it is, so that is asked with it: on a shared phone it
    * may be someone else since the app was opened. */
   const hikeLog = createLog({ get: store.get, set: store.set, read: readLog, keep: keepLog, now: () => new Date().toISOString(), last: last.get,
@@ -111,9 +111,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), LOG_TIMEOUT_MS);
       try {
         const [me, { hikes }] = await Promise.all([getMe(ctl.signal), getHikes(ctl.signal)]);
-        if (me.login !== signedIn()) setMe(me);
+        if (me.login !== signedIn()) setMe(me); else sendHikes();  // it answers: what's still waiting can go
         return { login: me.login, hikes };
-      } catch (e) { throw ctl.signal.aborted ? new ApiError("The server didn't answer.", 0) : e; } finally { clearTimeout(timer); }
+      } catch (e) {
+        if (signedIn() === undefined) store.set({ who: last.get() });  // nobody to ask: the last person's
+        throw ctl.signal.aborted ? new ApiError("The server didn't answer.", 0) : e; } finally { clearTimeout(timer); }
     } });
   let sending: Promise<void> | null = null, again = false;
   function showHikes() {
@@ -1206,7 +1208,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     }
   }
   store.subscribe((s, prev) => {
-    const changed = RENDER_KEYS.filter((k) => s[k] !== prev[k] && (PAGE_KEYS[k]?.includes(s.view) ?? true) && !(HIKE_KEYS.has(k) && s.view !== "stats" && sameHikes(prev, s)));
+    const changed = RENDER_KEYS.filter((k) => s[k] !== prev[k] && (PAGE_KEYS[k]?.includes(s.view) ?? true) && !(s.view === "stats" ? LIVE_KEYS.has(k) : HIKE_KEYS.has(k) && sameHikes(prev, s)));
     const formChanged = s.form !== prev.form && !editingInPanel;
     // on the chat page nothing but the banners and another trip draws the page again: someone may be typing
     const inChat = s.view === "chat" && prev.view === "chat" && openTripId(s) === openTripId(prev) && !changed.includes("offline") && !changed.includes("updateReady");
@@ -1288,7 +1290,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   }
   // Turning a VPN back on, or a server coming back, sends no event: ask now and then while someone is looking. Not on the trail.
   doc.addEventListener("visibilitychange", () => { if (doc.visibilityState === "visible") void reconnect(); });
-  setInterval(() => { if (doc.visibilityState === "visible" && store.get().view !== "hike") void reconnect(); }, RECONNECT_MS);
+  setInterval(() => {
+    if (doc.visibilityState !== "visible" || store.get().view === "hike") return;
+    void reconnect();
+    const login = signedIn();
+    if (login !== undefined && (hikes.records().some((r) => r.sent === false && (r.by === undefined || r.by === login)) || hikeSync.deletes(login).list().length)) sendHikes();
+  }, RECONNECT_MS);
   win?.addEventListener("online", () => { void reconnect(); });
   async function boot() {
     await cleanOrphans().catch(() => []);
@@ -1323,6 +1330,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const unreachable = e instanceof ApiError && e.status === 0;
       if (unreachable && hasSaved) {
         const theirs = moved();
+        store.set({ who: last.get() });
         store.set(opened ? { offline: true } : { offline: true, ...(theirs ? {} : { view: "saved" as const }), status: "", error: kept });
         if (!opened) await startNav(theirs);
         void reconnect();  // it may still answer: a slow signal
