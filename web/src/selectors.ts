@@ -1,5 +1,6 @@
 // The trip as shown: the selected candidate, with the user's moved camps applied (memoized, since
 // withCamps re-cuts the whole route and the trip view re-renders on every GPS fix).
+import { hikesOf, type StatHike } from "./hikelog";
 import { withCamps } from "./resplit";
 import type { State, View } from "./store";
 import { M_PER_MI } from "./format";
@@ -26,6 +27,18 @@ export function trailNamesOf(fc: TrailFeatureCollection): State["trailNames"] {
 /** An area's name, from whatever this phone knows of it. */
 export function areaName(s: State, id: string): string {
   return s.regions.find((r) => r.id === id)?.name ?? s.recentAreas.find((r) => r.id === id)?.name ?? (s.asked?.region === id ? s.asked.regionName : null) ?? "this area";
+}
+
+let hikesMemo: { of: Pick<State, "log" | "hikes" | "saved" | "who">; out: StatHike[] } | null = null;
+
+/** Every hike of whoever uses this phone, newest first: the server's list when it's known, and what it doesn't have yet. */
+export function hikesNow(s: State): StatHike[] {
+  const m = hikesMemo?.of;
+  if (m && m.log === s.log && m.hikes === s.hikes && m.saved === s.saved && m.who === s.who) return hikesMemo!.out;
+  const log = s.log && s.log.login === s.who ? s.log.hikes : null, mine = s.hikes.filter((r) => r.by === undefined || r.by === s.who);
+  const out = hikesOf(log, mine, s.saved);
+  hikesMemo = { of: { log: s.log, hikes: s.hikes, saved: s.saved, who: s.who }, out };
+  return out;
 }
 
 /** The id of the trip open on the trip or Before you go page (`<run_id>-<n>`), or null. */

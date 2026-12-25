@@ -5,7 +5,7 @@ import type { State, Store } from "./store";
 import type { Run } from "./types";
 
 type TripRef = { runId: string; n: number };
-export type Route = { page: "explore"; n: number } | { page: "search" } | { page: "plan" } | { page: "results" } | { page: "saved" } | { page: "friends" } | { page: "hike" }
+export type Route = { page: "explore"; n: number } | { page: "search" } | { page: "plan" } | { page: "results" } | { page: "saved" } | { page: "stats" } | { page: "friends" } | { page: "hike" }
   | ({ page: "trip" } & TripRef) | ({ page: "before" } & TripRef) | ({ page: "chat" } & TripRef)
   | { page: "friend-trip"; owner: string; tripId: string };
 
@@ -19,7 +19,7 @@ export function parseRoute(hash: string): Route | null {
   const [page, a, b, c] = parts;
   if (page === "explore" && parts.length === 1) return { page, n: 1 };
   if (page === "explore" && parts.length === 2 && N.test(a!)) return { page, n: Number(a) };
-  if (parts.length === 1 && (page === "search" || page === "plan" || page === "results" || page === "saved" || page === "friends" || page === "hike")) return { page };
+  if (parts.length === 1 && (page === "search" || page === "plan" || page === "results" || page === "saved" || page === "stats" || page === "friends" || page === "hike")) return { page };
   if (page === "trip" && a && b && RUN_ID.test(a) && N.test(b)) {
     if (parts.length === 3) return { page: "trip", runId: a, n: Number(b) };
     if (parts.length === 4 && (c === "before" || c === "chat")) return { page: c, runId: a, n: Number(b) };
@@ -39,7 +39,7 @@ export function routeOf(s: State): Route {
   if (s.view === "hike") return { page: "hike" };
   if (onTrip(s.view) && s.run) return { page: s.view as "trip" | "before" | "chat", runId: s.run.run_id, n: s.selected };
   if (s.view === "friend-trip" && s.friendTrip) return { page: "friend-trip", owner: s.friendTrip.owner.login, tripId: s.friendTrip.trip_id };
-  if (s.view === "saved" || s.view === "friends") return { page: s.view };
+  if (s.view === "saved" || s.view === "stats" || s.view === "friends") return { page: s.view };
   if (s.view === "friend-trip") return { page: "friends" };
   if (s.view === "search" || s.view === "plan") return { page: s.view };
   return s.view === "compare" ? { page: "results" } : { page: "explore", n: s.feed?.page ?? 1 };
@@ -142,7 +142,7 @@ export interface OpenDeps {
   openSaved(id: string): Promise<void>;
   openRun(run: Run, n: number): void;
   openFriendTrip(owner: string, tripId: string): Promise<void>;
-  showExplore(page?: number): void | Promise<void>; showSearch(): void; showPlanner(): void; showResults(): void; showSaved(): Promise<void>; showFriends(): Promise<void>;
+  showExplore(page?: number): void | Promise<void>; showSearch(): void; showPlanner(): void; showResults(): void; showSaved(): Promise<void>; showStats(): void; showFriends(): Promise<void>;
   inBeta(): Promise<boolean>;
   /** Opens the hike under way from the phone's copy of its trip; false when there is none. */
   resumeHike(): Promise<boolean>;
@@ -159,6 +159,7 @@ export async function openRoute(r: Route, d: OpenDeps): Promise<void> {
   if (r.page === "plan") return d.showPlanner();
   if (r.page === "results") return d.results() ? d.showResults() : d.showExplore();
   if (r.page === "saved") return d.showSaved();
+  if (r.page === "stats") return d.showStats();
   if (r.page === "hike") { 
     if (await d.resumeHike()) return;
     const { error } = store.get();

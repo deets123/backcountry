@@ -26,6 +26,7 @@ import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
 import { bindPlan, patchPlan, plainRefusal, renderPlan, tapMessage } from "./panels/plan";
 import { bindSaved, renderSaved } from "./panels/saved";
+import { bindStats, patchStats, renderStats } from "./panels/stats";
 import { bindFriends, bindFriendTrip, friendRoutes, friendTitle, openFriendTripPatch, renderFriends, renderFriendTrip, routeKey, tripOnMap } from "./panels/friends";
 import { knownAreas, openSearchResult, type Target } from "./panels/search";
 import { sameControl } from "./panels/parts";
@@ -39,7 +40,7 @@ import { bindHike, isOld, patchHike, renderHike, type HikeEnd } from "./panels/h
 import { fromRun, toRequest, type FormState } from "./request";
 import { campsOf, moveCamp } from "./resplit";
 import { RouteLine } from "./routeline";
-import { areaName, currentCandidate, dayBox, onPlanner, onTrip, openTripId, planRegion, resultsBox, runBox, trailNamesOf } from "./selectors";
+import { areaName, currentCandidate, dayBox, hikesNow, onPlanner, onTrip, openTripId, planRegion, resultsBox, runBox, trailNamesOf } from "./selectors";
 import { nextSheet } from "./sheet";
 import { createStore, loadPersisted, persist, type Asked, type Basemap, type State, type Store, type View } from "./store";
 import type { Box } from "./offline/tiles";
@@ -56,10 +57,10 @@ const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", 
   "saved", "savedId", "campsM", "gps", "saving", "offline", "updateReady", "mapNote", "tilesMissing", "junctions",
   "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination",
   "me", "myTrips", "friends", "friendTrips", "friendTrip", "day",
-  "savedFilter", "cardOpen", "hikedForm", "hikes", "ending", "awake", "following",
+  "savedFilter", "cardOpen", "hikedForm", "hikes", "log", "logState", "logProblem", "who", "ending", "awake", "following",
   "feed", "filters", "asked", "savingCard", "planNote", "pickingArea", "areaBusy", "trailNames", "parkNotices", "finishes"];
 // These draw only the pages that show them: an answer or a sent hike arriving must not touch a form elsewhere.
-const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { chat: ["chat"], chatBusy: ["chat"], chatError: ["chat"], hikes: ["saved", "trip"],
+const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { chat: ["chat"], chatBusy: ["chat"], chatError: ["chat"], hikes: ["saved", "trip", "stats"], log: ["stats"], logState: ["stats"], logProblem: ["stats"], who: ["stats"],
   feed: ["explore"], asked: ["explore"], savingCard: ["explore"], planNote: ["explore", "search", "plan"], filters: ["search"], pickingArea: ["search"], trailNames: ["search"], areaBusy: ["search", "plan"], parkNotices: ["plan"], finishes: ["plan"] };
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving", "awake", "following"]); // updated in place (patchTrip, patchHike)
 const HIKE_TICK_MS = 20_000; // how old the last position is, while the hike page is open
@@ -73,7 +74,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   const hikes = hikeStore(storage), last = lastLogin(storage);
   const win = doc.defaultView;
   // From the first moment the page the address names, when it can be shown before anything has loaded.
-  const at = parseRoute(win?.location.hash ?? "")?.page, first: View = at === "plan" || at === "search" || at === "saved" ? at : "explore";
+  const at = parseRoute(win?.location.hash ?? "")?.page, first: View = at === "plan" || at === "search" || at === "saved" || at === "stats" ? at : "explore";
   const store: Store = createStore({ ...loadPersisted(storage), hike: hikes.current(), hikes: hikes.records(), who: last.get(), view: first });
   persist(store, storage);
   const geo = win?.navigator.geolocation;
@@ -386,7 +387,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   store.subscribe((s, prev) => {
     if (s.status === prev.status && s.view === prev.view) return;
     clearTimeout(sayTimer);
-    if (s.status && (s.view === "explore" || s.view === "compare")) sayTimer = setTimeout(() => store.set({ status: "" }), 6000);
+    if (s.status && (s.view === "explore" || s.view === "compare" || s.view === "stats")) sayTimer = setTimeout(() => store.set({ status: "" }), 6000);
   });
   panel.addEventListener("click", (e) => { if ((e.target as Element).closest(".x-message")) store.set({ status: "", error: null }); });
   const HIKING = "You're hiking this trip. End the hike first.";
@@ -759,6 +760,21 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     },
     cancelSave() { saveAbort?.abort(); },
     async showSaved() { await refreshSaved(); if (store.get().savedFilter === "friends") void refreshFriends(); void refreshMyTrips(); void hikeLog.load(); store.set({ view: "saved", status: "", error: null }); },
+    // --- stats ---
+    showStats() { store.set({ view: "stats", status: "", error: null }); void hikeLog.load(); },
+    askLog() { void hikeLog.load(); },
+    /** A hike's trip: this phone's copy, else the server's. */
+    async openLogged(id: string) {
+      const h = hikesNow(store.get()).find((x) => x.hike_id === id);
+      if (!h) return;
+      if (store.get().saved.some((t) => t.id === h.tripId)) return actions.openSaved(h.tripId);
+      store.set({ status: "Opening the trip…", error: null });
+      const still = () => store.get().view === "stats";
+      try {
+        const run = await getRun(h.trip.run_id);
+        if (still()) actions.openRun(run, h.trip.candidate);
+      } catch (e) { if (still()) store.set({ status: "", error: e instanceof ApiError && e.status === 404 ? "Its trip is no longer on the server." : (e as Error).message }); }
+    },
     // --- friends (private beta) ---
     async showFriends() {
       store.set({ view: "friends", status: "", error: null, friendTrip: null });
@@ -947,7 +963,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const done = finishHike(s.hike, rec, e);
       if ("error" in done) return store.set({ error: done.error });
       if (!hikes.add({ ...done, by: byWhom() })) return store.set({ error: "This phone couldn't store the record, so the hike is still under way." });
-      closeHike("Your hike is recorded.");
+      closeHike("Your hike is recorded. See it in Stats.");
       sendHikes();
     },
     discardHike() { if (win?.confirm("End this hike without recording it?")) closeHike(""); },
@@ -1020,7 +1036,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     nav.up(() => store.set({ hike: null, hikes: hikes.records(), view: "trip", day: null, ending: false, status, error: null }));
   }
 
-  const renderers: Record<string, (s: State) => string> = { explore: renderExplore, search: renderSearchPage, plan: renderPlan, compare: renderCompare, trip: renderTrip, hike: (s) => renderHike(s), chat: renderChatPage, before: renderBefore, saved: renderSaved,
+  const renderers: Record<string, (s: State) => string> = { explore: renderExplore, search: renderSearchPage, plan: renderPlan, compare: renderCompare, trip: renderTrip, hike: (s) => renderHike(s), chat: renderChatPage, before: renderBefore, saved: renderSaved, stats: renderStats,
     friends: renderFriends, "friend-trip": renderFriendTrip };
   const binders: Record<string, (root: HTMLElement) => void> = {
     explore: (root) => bindExplore(root, { ...actions, openFeedTrip: (id) => void actions.openFeedTrip(id), saveFeedTrip: (id) => void actions.saveFeedTrip(id), showSaved: () => void actions.showSaved() }),
@@ -1032,6 +1048,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     hike: (root) => bindHike(root, actions),
     before: (root) => bindBefore(root, actions),
     saved: (root) => bindSaved(root, store.get, actions),
+    stats: (root) => bindStats(root, store.get, { ...actions, openLogged: (id) => void actions.openLogged(id), showSaved: () => void actions.showSaved() }),
     friends: (root) => bindFriends(root, actions, (q) => win?.confirm(q) ?? false),
     "friend-trip": (root) => bindFriendTrip(root, actions),
   };
@@ -1115,7 +1132,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   // Before the render below: it notes how far down the old page was scrolled, for coming back to it.
   const nav = createNav(win ?? window, store, (r) => openRoute(r, {
     store, results: () => { const s = store.get(); return s.results ?? (s.run?.partial ? s.run : null); }, getRun, openSaved: actions.openSaved, openRun: actions.openRun, openFriendTrip: actions.openFriendTrip,
-    showExplore: actions.showFeed, showSearch: actions.showSearch, showPlanner: actions.toPlan, showResults: actions.backToCompare, showSaved: actions.showSaved, showFriends: actions.showFriends,
+    showExplore: actions.showFeed, showSearch: actions.showSearch, showPlanner: actions.toPlan, showResults: actions.backToCompare, showSaved: actions.showSaved, showStats: actions.showStats, showFriends: actions.showFriends,
     inBeta: async () => (store.get().me ?? await getMe().catch(() => null))?.beta === true,
     resumeHike: actions.resumeHike,
     refreshNotices: () => void refreshTripNotices(),
@@ -1179,7 +1196,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // don't touch other views, so buttons and form fields aren't replaced under the user's finger.
     // Explore and Search are updated in place while they stay open: trips and areas arrive at any moment
     const inPlace = s.view === prev.view && !changed.includes("offline") && !changed.includes("updateReady") && (changed.length > 0 || formChanged)
-      && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : s.view === "compare" ? patchCompare(panel, s) : s.view === "plan" && !formChanged ? patchPlan(panel, s) : false);
+      && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : s.view === "compare" ? patchCompare(panel, s) : s.view === "stats" ? patchStats(panel, s) : s.view === "plan" && !formChanged ? patchPlan(panel, s) : false);
     if (s.sheet !== prev.sheet) handle.parentElement!.className = `sheet sheet-${s.sheet}`;  // never a redraw: a drag mid-typing keeps the text
     if (s.view !== "explore") tapped = null;
     if (inPlace) { /* done */ }
@@ -1205,6 +1222,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   tabs.addEventListener("click", (e) => {
     const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]")?.dataset.tab;
     if (tab === "saved") void actions.showSaved();
+    else if (tab === "stats") { if (store.get().view === "stats") panel.scrollTop = 0; actions.showStats(); }
     else if (tab === "friends") void actions.showFriends();
     else if (tab === "explore") { if (store.get().view === "explore") panel.scrollTop = 0; else void actions.showFeed(); }
   });

@@ -14,7 +14,7 @@ import type { TripUpdate } from "./panels/update";
 /** What Explore's list was searched for. The choices on Search can be changed without touching it. */
 export interface Asked { region: string; regionName: string; filters: Filters; destination: Destination | null }
 
-export type View = "explore" | "search" | "plan" | "compare" | "trip" | "before" | "chat" | "hike" | "saved" | "friends" | "friend-trip";
+export type View = "explore" | "search" | "plan" | "compare" | "trip" | "before" | "chat" | "hike" | "saved" | "stats" | "friends" | "friend-trip";
 export type Basemap = "topo" | "satellite";
 export type Gps = { mode: "off" } | { mode: "waiting" } | { mode: "on"; fix: Fix; track: Track; at: number } | { mode: "error"; message: string };
 

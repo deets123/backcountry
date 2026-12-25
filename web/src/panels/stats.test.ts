@@ -1,0 +1,102 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import fixture from "../fixtures/hikelog.json";
+import type { HikeRecord } from "../hike";
+import type { SavedTrip } from "../offline/db";
+import { INITIAL, type State } from "../store";
+import type { LoggedHike, Region, Run } from "../types";
+import { bindStats, patchStats, renderStats, type StatsActions } from "./stats";
+
+const run = fixture.run as unknown as Run, listed = fixture.list.hikes as unknown as LoggedHike[], planned = listed[5]!, noFeet = listed[1]!, dayHike = listed[0]!;
+const saved = (n: number): SavedTrip => ({ id: `${run.run_id}-${n}`, run, index: n, campsM: null } as unknown as SavedTrip);
+const record = (over: Partial<HikeRecord> = {}, body: Partial<HikeRecord["body"]> = {}): HikeRecord => ({ hike_id: "mine", tripId: `${run.run_id}-1`, sent: false, by: null, body: { run_id: run.run_id, candidate: 1, started_on: "2026-12-20", finished_on: "2026-12-22", walked_m: null, day_ends_m: null, ...body }, ...over });
+const state = (over: Partial<State> = {}): State => ({ ...INITIAL, view: "stats", me: { beta: false, login: null, name: null }, who: null, ...over });
+const log = (hikes: LoggedHike[]) => ({ login: null, hikes, at: "2026-12-24T18:00:00Z" });
+let root: HTMLElement;
+beforeEach(() => { document.body.innerHTML = '<div id="panel"></div>'; root = document.querySelector("#panel")!; });
+const draw = (s: State) => { root.innerHTML = renderStats(s); return root; };
+const text = (el: Element | null | undefined) => el?.textContent!.replace(/\s+/g, " ").trim() ?? "";
+const total = (label: string) => text([...root.querySelectorAll(".st-totals dt")].find((d) => d.textContent === label)?.nextElementSibling);
+const ENDS = "Miles and climbing come from the planned routes, not a GPS recording.";
+
+describe("the Stats page", () => {
+  it("says the miles, the hikes and the totals", () => {
+    draw(state({ log: log([planned, dayHike].map((h, i) => ({ ...h, length_m: (i + 1) * 16093.44, gain_ft: 1500.4, region: `r${i}` }))) }));
+    expect(text(root.querySelector("h1"))).toBe("30.0 miles hiked"); expect(text(root.querySelector(".st-head"))).toContain("2 hikes, end to end");
+    expect(total("Climbing")).toBe("3,001 ft"); expect(total("Nights out")).toBe("2"); expect(total("Areas visited")).toBe("2"); expect(total("Longest day")).toBe("2.5 mi"); expect(total("Hardest trip")).toBe("Col 0 and Row 2 loop Hard");
+    expect(text(root.querySelector("#stats")).endsWith(ENDS)).toBe(true);
+  });
+  it("lists each hike with its dates, numbers and area", () => {
+    draw(state({ log: log([dayHike, planned]) })); const [day, trip] = root.querySelectorAll(".st-hike");
+    expect(text(trip)).toContain("Col 0 and Row 2 loop"); expect(text(trip)).toContain("Oct 9 to Oct 11, 2025"); expect(text(trip)).toContain("5.0 mi, 1,029 ft up, 2 nights, hard"); expect(text(trip)).toContain("Dolly Sods Wilderness, WV");
+    expect(text(day)).toContain("Sep 5, 2026"); expect(text(day)).toContain("2.5 mi, 501 ft up, easy"); expect(text(day)).not.toContain("night");
+  });
+  it("counts one as one", () => {
+    draw(state({ log: log([{ ...planned, nights: 1 }]) })); expect(text(root.querySelector(".st-head"))).toContain("1 hike"); expect(text(root.querySelector(".st-head"))).not.toContain("hikes"); expect(text(root.querySelector(".st-hike"))).toContain("1 night,");
+  });
+  it("says what isn't known, and never as 0", () => {
+    draw(state({ log: log([noFeet, planned]) })); expect(total("Climbing")).toBe("1,029 ft, and 1 hike with unknown climbing"); expect(text(root.querySelector(".st-hike"))).toContain("5.0 mi, climbing unknown, 2 nights, difficulty unknown");
+    draw(state({ log: log([noFeet]) })); expect(total("Climbing")).toBe("unknown"); expect(total("Hardest trip")).toBe("unknown"); expect(text(root)).not.toMatch(/\b0 ft\b/);
+  });
+  it("one cut short says how much of it was walked", () => { draw(state({ log: log([listed[3]!]) })); expect(text(root.querySelector(".st-hike"))).toContain("Stopped early, 2.0 of 5.0 mi"); });
+  it("before the first hike says how to add one", () => {
+    draw(state({ log: log([]) })); expect(text(root.querySelector("h1"))).toBe("No hikes yet"); expect(text(root)).toContain("Tap Start hike on a trip when you set off, or I hiked this on a saved trip you've already done."); expect(root.querySelector("#to-saved")).not.toBeNull(); expect(text(root)).not.toMatch(/\b0(\.0)? miles/);
+  });
+  it.each<[string, Partial<State>]>([["not asked yet", {}], ["on its way", { logState: "loading" }], ["on its way, with a hike of this phone's", { logState: "loading", hikes: [record()], saved: [saved(1)] }], ["nobody known yet", { me: null, who: "me@x.com", log: { ...log([planned]), login: "me@x.com" } }]])(
+    "never says 0 miles while it isn't known: %s", (_, over) => { draw(state(over)); expect(text(root)).toContain("Getting your hikes."); expect(text(root)).not.toMatch(/miles hiked|No hikes/); expect(root.querySelector(".st-hike")).toBeNull(); });
+  it("with no signal and no copy says so, then the hikes on this phone", () => {
+    draw(state({ me: null, offline: true, logState: "failed", hikes: [record()], saved: [saved(1)] }));
+    expect(text(root)).toContain("Stats need a connection the first time."); expect(text(root)).not.toContain("miles hiked"); expect(root.querySelectorAll(".st-hike")).toHaveLength(1); expect(text(root.querySelector(".st-hike"))).toContain("Dec 20 to Dec 22, 2026"); expect(text(root)).toContain("Not sent yet.");
+  });
+  it("with a copy says how old it is, and counts today's hike too", () => {
+    draw(state({ me: null, offline: true, logState: "failed", log: log([planned]), hikes: [record()], saved: [saved(1)] }));
+    expect(text(root)).toContain("Can't reach the server. This is from Dec 24"); expect(text(root.querySelector("h1"))).toBe("9.9 miles hiked"); expect(text(root)).toContain("Not sent yet.");
+  });
+  it("a log the server can't read is its own words, never an empty log", () => {
+    draw(state({ logState: "failed", logProblem: "Your hike log can't be read right now." })); expect(text(root)).toContain("Your hike log can't be read right now."); expect(text(root)).not.toMatch(/No hikes yet|0 miles|need a connection/); expect(root.querySelector("#stats-again")).not.toBeNull();
+  });
+  it("a hike whose numbers aren't known here is listed, and said not to be counted", () => {
+    draw(state({ log: log([planned]), hikes: [record({ tripId: "gone-1" })] })); expect(text(root.querySelector("h1"))).toBe("5.0 miles hiked"); expect(text(root)).toContain("1 hike waiting to be sent isn't counted yet."); expect(text(root.querySelector(".st-hike"))).toContain("Dec 20 to Dec 22, 2026"); expect(text(root.querySelector(".st-hike"))).not.toMatch(/0\.0 mi|undefined|unknown/);
+    draw(state({ log: log([]), hikes: [record({ tripId: "gone-1" })] })); expect(text(root)).not.toMatch(/0\.0 miles|No hikes yet/); expect(root.querySelectorAll(".st-hike")).toHaveLength(1);
+  });
+  it("shows only the hikes of whoever is signed in", () => {
+    const s = state({ me: { beta: true, login: "kim@x.com", name: null }, who: "kim@x.com", log: { ...log([planned]), login: "me@x.com" }, hikes: [record({ by: "me@x.com" })], saved: [saved(1)], logState: "loading" });
+    draw(s); expect(root.querySelector(".st-hike")).toBeNull(); expect(text(root)).toContain("Getting your hikes.");
+  });
+  it("a hike's trip opens from here or the server; with neither its name isn't a button", () => {
+    const gone = { ...planned, trip: { ...planned.trip, available: false } };
+    draw(state({ log: log([planned]) })); expect(root.querySelector("[data-logged]")).not.toBeNull();
+    draw(state({ log: log([gone]) })); expect(root.querySelector("[data-logged]")).toBeNull(); expect(text(root)).toContain("Its trip is no longer on the server.");
+    draw(state({ log: log([gone]), saved: [saved(1)] })); expect(root.querySelector("[data-logged]")).not.toBeNull();
+  });
+  it("names this phone's areas for a hike the server hasn't seen, and leaves out one it can't name", () => {
+    const s = state({ log: log([]), hikes: [record()], saved: [saved(1)] }); draw(s); expect(text(root)).not.toMatch(/dolly_sods|this area/);
+    draw({ ...s, regions: [{ id: "dolly_sods", name: "Dolly Sods" } as Region] }); expect(text(root.querySelector(".st-hike"))).toContain("Dolly Sods");
+  });
+  it("text from the server is text", () => {
+    draw(state({ log: log([{ ...planned, name: "<img src=x onerror=alert(1)>", region_name: "<b>x</b>" }]) })); expect(root.querySelector("img, b")).toBeNull(); expect(text(root)).toContain("<img src=x onerror=alert(1)>");
+  });
+});
+
+describe("an answer arriving while it's open", () => {
+  it("leaves alone what didn't change, and puts new hikes in their place", () => {
+    const s = state({ log: log([planned]) }); draw(s); const row = root.querySelector(".st-hike")!, button = row.querySelector("button")!; button.focus();
+    expect(patchStats(root, { ...s, log: log([dayHike, noFeet, planned]) })).toBe(true); expect([...root.querySelectorAll<HTMLElement>(".st-hike")].map((e) => e.dataset.hike)).toEqual([dayHike, noFeet, planned].map((h) => h.hike_id));
+    expect(root.querySelectorAll(".st-hike")[2]).toBe(row); expect(document.activeElement).toBe(button); expect(text(root.querySelector("h1"))).toBe("12.4 miles hiked");
+    patchStats(root, { ...s, log: log([planned, dayHike].map((h) => h)) }); expect(root.querySelectorAll(".st-hike")).toHaveLength(2); expect(row.isConnected).toBe(true); expect(row.querySelector("button")).toBe(button);
+  });
+  it("goes from asking to the hikes", () => { const s = state({ logState: "loading" }); draw(s); patchStats(root, { ...s, logState: null, log: log([planned]) }); expect(text(root)).not.toContain("Getting"); expect(root.querySelectorAll(".st-hike")).toHaveLength(1); });
+  it("is drawn afresh when it isn't the page shown", () => { root.innerHTML = "<p>x</p>"; expect(patchStats(root, state())).toBe(false); });
+});
+
+describe("its buttons", () => {
+  const actions = () => ({ openLogged: vi.fn(), showSaved: vi.fn(), askLog: vi.fn(), removeHike: vi.fn() }) as unknown as StatsActions & Record<string, ReturnType<typeof vi.fn>>;
+  it("open a trip, lead to Saved, and ask again, also after the page was redrawn", () => {
+    const a = actions(); let s = state({ log: log([]) }); draw(s); bindStats(root, () => s, a); root.querySelector<HTMLElement>("#to-saved")!.click(); expect(a.showSaved).toHaveBeenCalled();
+    s = state({ log: log([planned]) }); patchStats(root, s); root.querySelector<HTMLElement>("[data-logged]")!.click(); expect(a.openLogged).toHaveBeenCalledWith(planned.hike_id);
+    s = state({ logState: "failed", logProblem: "No." }); patchStats(root, s); root.querySelector<HTMLElement>("#stats-again")!.click(); expect(a.askLog).toHaveBeenCalled();
+  });
+  it("the hardest trip leads to that hike in the list", () => {
+    const s = state({ log: log([dayHike, planned]) }); draw(s); bindStats(root, () => s, actions()); const row = root.querySelectorAll<HTMLElement>(".st-hike")[1]!; row.scrollIntoView = vi.fn();
+    root.querySelector<HTMLElement>("#hardest")!.click(); expect(row.scrollIntoView).toHaveBeenCalled(); expect(row.contains(document.activeElement)).toBe(true);
+  });
+});

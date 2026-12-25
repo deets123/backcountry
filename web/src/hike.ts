@@ -61,10 +61,14 @@ export function campChoices(h: Hike, now: Date, c: Candidate, alongM: number, da
   return [...new Set([night, day])].filter((n) => n >= 1 && n <= camps.length && "campsM" in moveCamp(camps, n, alongM, c.length_m));
 }
 
+/** "Oct 9 to Oct 11, 2026": plain dates, the same in every time zone. */
+export function hikeDates(started: string, finished: string): string {
+  const a = shortDate(started), b = shortDate(finished), sameYear = started.slice(0, 4) === finished.slice(0, 4);
+  return a === b ? a : `${sameYear ? a.replace(/, \d{4}$/, "") : a} to ${b}`;
+}
+
 export function hikedText(r: HikeRecord): string {
-  const a = shortDate(r.body.started_on), b = shortDate(r.body.finished_on), sameYear = r.body.started_on.slice(0, 4) === r.body.finished_on.slice(0, 4);
-  const when = a === b ? a : `${sameYear ? a.replace(/, \d{4}$/, "") : a} to ${b}`;
-  return `Hiked ${when}${r.body.walked_m === null ? "" : `, ${(r.body.walked_m / M_PER_MI).toFixed(1)} miles of it`}`;
+  return `Hiked ${hikeDates(r.body.started_on, r.body.finished_on)}${r.body.walked_m === null ? "" : `, ${(r.body.walked_m / M_PER_MI).toFixed(1)} miles of it`}`;
 }
 
 /** What to say about a hike the server doesn't have. */
