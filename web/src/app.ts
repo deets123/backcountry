@@ -625,7 +625,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!run) return store.set({ view: "plan" });
       const d = run.search.destination, ref = run.request.destination;
       const destination = d && ref ? { ref, name: d.name, center: d.center } : null;
-      const here = run.region === s.region, trip = { form: fromRun(run), destination, finishes: null };
+      const here = run.region === s.region, trip = { form: fromRun(run), destination, finishes: null, picked: false };
       // in one change: the page loads its area when it isn't here yet, and the starts are listed for this trip's place
       store.set({ view: "plan", status: "", error: null, ...(here ? trip : {}) });
       if (!here) {  // a saved trip or a friend's copy from another area (not always in this phone's lists: its route's bounds do)

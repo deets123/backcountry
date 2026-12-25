@@ -227,3 +227,9 @@ test("what was picked on Search reaches the planner after a reload too, once", a
   await page.goto("/"); await chip(page, "kind", "day_hike").click(); await chip(page, "miles", "over").click(); await page.reload(); await expect(chip(page, "kind", "day_hike")).toHaveAttribute("aria-pressed", "true"); await page.click("#to-planner");
   expect(await form(page)).toMatchObject({ dayHike: true, total: "10-20" }); await page.fill('input[name="total"]', "12-14"); await page.locator('input[name="total"]').blur(); await page.reload(); await page.click("#change-area"); await page.click("#to-planner"); expect(await form(page)).toMatchObject({ dayHike: true, total: "12-14" });
 });
+
+test("a trip's settings stay in the planner whatever was picked on Search before", async ({ page }) => {
+  await dayHikes(page); await page.click("#to-search"); await chip(page, "kind", "backpacking").click(); await page.click('[data-tab="explore"]');
+  await cards(page).first().locator(".card-open").click(); await page.click("#replan"); await expect(page).toHaveURL(/#\/plan$/); expect(await form(page)).toMatchObject({ dayHike: true, total: "1-5" });
+  await page.click("#change-area"); await expect(chip(page, "kind", "backpacking")).toHaveAttribute("aria-pressed", "true"); await page.click("#to-planner"); expect(await form(page)).toMatchObject({ dayHike: true, total: "1-5" });
+});
