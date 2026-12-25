@@ -23,6 +23,7 @@ export interface TripMap {
   /** Mark a searched place the trips go to (null: none) and zoom to it. */
   setDestination(d: Destination | null): void;
   onMapTap(fn: (lon: number, lat: number, trailName: string | null) => void): void;
+  /** With none selected (0) every route shows alike. */
   setCandidates(cands: Candidate[], selected: number, onSelect: (i: number) => void): void;
   clearCandidates(): void;
   setTrip(c: Candidate | null, popupHtml?: (f: RouteFeature) => string): void;
@@ -219,7 +220,7 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
         map.addSource(CANDS, { type: "geojson", data: { type: "FeatureCollection", features: cands.map((c) => ({
           type: "Feature", geometry: c.geometry, properties: { index: c.index, color: candidateColor(c.index) } })) } });
         map.addLayer({ id: `${CANDS}-dim`, type: "line", source: CANDS, filter: ["!=", ["get", "index"], selected],
-          paint: { "line-color": ["get", "color"], "line-width": 4, "line-opacity": 0.35 } });
+          paint: { "line-color": ["get", "color"], "line-width": 4, "line-opacity": selected ? 0.35 : 0.9 } });
         map.addLayer({ id: `${CANDS}-sel`, type: "line", source: CANDS, filter: ["==", ["get", "index"], selected],
           paint: { "line-color": ["get", "color"], "line-width": 6, "line-opacity": 0.95 } });
         onSelectCandidate = onSelect;

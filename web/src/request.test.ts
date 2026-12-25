@@ -124,3 +124,10 @@ describe("avoid trails that need a permit", () => {
     expect(fromRun({ request: { trailhead: "th1", total: [18, 26], type: "loop" } } as unknown as Run).avoidPermit).toBe(false);
   });
 });
+
+describe("pinned camps", () => {
+  const at = (over: object) => { const r = toRequest({ ...DEFAULT_FORM, trailhead: "x", ...over }); if ("error" in r) throw new Error(r.error); return r.request; };
+  it("blank boxes aren't sent, and a day hike has none", () => {
+    expect(at({ camps: ["", " 14 ", ""] }).camps).toEqual(["14"]); expect(at({ camps: ["6.5", "39.04,-79.38"] }).camps).toEqual(["6.5", "39.04,-79.38"]); expect(at({ dayHike: true, camps: ["6"], campsAtSites: true, total: "5-10" })).toMatchObject({ camps: [], camps_at_sites: false, nights: null });
+  });
+});

@@ -82,9 +82,7 @@ ul.notices li:last-child { border-bottom: 0; }
 #park-notices summary { font-size: 14px; color: var(--soft); min-height: 44px; padding: 10px 0; }
 
 /* Cards: results, saved trips, friends */
-.cards { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; } .cards .card { flex: 0 0 250px; cursor: pointer; }
 .card { border: 1.5px solid var(--line); border-radius: 18px; padding: 14px; }
-.card.selected { border-color: var(--green); background: var(--lichen); }
 .swatch { display: inline-block; width: 13px; height: 13px; border-radius: 4px; margin-right: 7px; vertical-align: -1px; }
 .saved-list .card, .panel > .card { margin: 0 0 12px; } .saved-list h2 { margin: 0 0 4px; }
 
@@ -191,3 +189,37 @@ body[data-layout="hike"] .maplibregl-ctrl-top-left, body[data-layout="hike"] .ma
 .card-options, #hiked-form { padding: 10px 0 2px; } .saved-list .trip-card:last-child { border-bottom: 0; }
 .people { list-style: none; margin: 0; padding: 0; } .person { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--line); } .person span { min-width: 0; overflow-wrap: anywhere; } .person .note { display: block; }
 #friend-form { margin-top: 16px; } #friend-form button { margin-top: 8px; } .card-options .row > * { flex: none; }
+
+/* The large card (panels/feedcard.ts): Explore and the planner's results */
+.feed-card { position: relative; margin: 0 0 28px; } .feed-card h2 { margin: 6px 0 0; font-size: 19px; } .feed-card .note { margin: 2px 0 0; }
+.feed-map { position: relative; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 18px; background: #DCE5DF; } .feed-map img { position: absolute; max-width: none; }
+.feed-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+svg.feed-profile { display: block; width: 100%; height: 44px; margin-top: 8px; }
+.feed-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 3px 0 0; font-size: 15px; font-weight: 600; }
+.feed-notes { margin: 4px 0 0; padding-left: 18px; font-size: 14px; color: var(--warn); } .feed-notes:empty { display: none; }
+.card-save { position: absolute; z-index: 1; top: 10px; right: 10px; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 48px; height: 48px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--paper); font-size: 14px; font-weight: 700; }
+.card-save svg { width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; } .card-save.on svg { fill: var(--green); stroke: var(--green); } .card-save span:empty { display: none; }
+
+/* Search and Explore (panels/searchpage.ts, explore.ts, trailpicker.ts) */
+.hidden-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.search-bar { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; margin: 4px 0 10px; padding: 9px 18px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--paper); text-align: left; line-height: 1.25; }
+.search-bar svg { flex: none; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .search-bar b, .search-bar .note { display: block; margin: 0; } .search-bar > span { min-width: 0; }
+.x-chips { margin-bottom: 16px; } #explore .nav-row { margin: 0 0 16px; }
+.x-state .primary { margin-bottom: 4px; } .x-state:not(:empty) { margin-bottom: 18px; }
+.pager { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px 0 14px; } .pager button { min-width: 48px; min-height: 48px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--paper); font-weight: 600; }
+.pager [aria-current="page"] { background: var(--green); border-color: var(--green); color: #fff; }
+.x-say { position: sticky; bottom: -8px; z-index: 3; } .x-message { padding: 12px 16px; border-radius: 14px; background: var(--ink); color: #fff; font-size: 15px; } .x-message.error { background: var(--bad); color: #fff; }
+.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 4px; } .kind-button { min-height: 76px; padding: 12px 14px; border: 2px solid var(--line); border-radius: 18px; background: var(--paper); text-align: left; line-height: 1.3; font-size: 15px; }
+.kind-button b { display: block; font-size: 18px; } .kind-button[aria-pressed="true"] { border-color: var(--green); background: var(--lichen); }
+.s-set { padding: 14px 0; border-bottom: 1px solid var(--line); } .s-set h2 { margin: 0 0 10px; font-size: 17px; } .s-chips { display: flex; flex-wrap: wrap; gap: 8px; } .s-more .s-set { padding-top: 0; }
+.s-step { display: flex; align-items: center; justify-content: space-between; } .s-step h2 { margin: 0; } .s-step > div { display: flex; align-items: center; gap: 14px; } .s-step output { min-width: 1.4em; text-align: center; font-size: 20px; font-weight: 700; } .round:disabled { opacity: .4; }
+.panel details.s-set { padding: 4px 0; } .s-count .note { margin-left: 8px; } #search-page .nav-row { margin: 18px 0; } #search-page .page-bar button { width: 100%; }
+#search .result[aria-current="true"] { border-color: var(--green); background: var(--lichen); } #search-page .link { min-height: 44px; }
+.picker { margin: 12px 0 16px; } .tags { display: flex; flex-wrap: wrap; gap: 8px; } .tags:not(:empty) { margin: 6px 0 8px; } .tag { min-height: 44px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--lichen); font-size: 15px; font-weight: 600; text-align: left; } .tag span { margin-left: 8px; font-size: 18px; }
+.offers { display: grid; gap: 6px; } .offers:not(:empty) { margin-top: 8px; } .offer { min-height: 46px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--paper); text-align: left; }
+/* The planner (panels/plan.ts) and its results */
+#planner section.s-set > h2 { margin-bottom: 4px; } #planner .area-row { margin-bottom: 4px; } #planner .area-row > * { flex: 0 1 auto; margin-right: 14px; } #planner .kinds { margin-top: 8px; } #planner .where { margin: 0; }
+.s-label { margin: 14px 0 0; font-size: 14px; color: var(--soft); } .pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0 10px; }
+#planner .page-bar button.primary { width: 100%; } #planner .page-bar .status { margin: 0 0 4px; } #planner .page-bar .status:empty { display: none; }
+#results .feed-card .swatch { display: none; } #results .x-cards { margin-top: 14px; }
+@media (min-width: 900px) { #results .feed-card .swatch { display: inline-block; } }

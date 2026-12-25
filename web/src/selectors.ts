@@ -4,7 +4,7 @@ import { withCamps } from "./resplit";
 import type { State, View } from "./store";
 import { M_PER_MI } from "./format";
 import { type Box, tripBox } from "./offline/tiles";
-import type { Candidate, Region, Run } from "./types";
+import type { Candidate, Region, Run, TrailFeatureCollection } from "./types";
 
 let memo: { run: State["run"]; selected: number; campsM: number[]; out: Candidate } | null = null;
 
@@ -13,8 +13,20 @@ export function onTrip(view: View): boolean {
   return view === "trip" || view === "before" || view === "chat" || view === "hike";
 }
 
-/** Explore's own pages, the form and the results: the only ones a search may change. */
-export function onExplore(view: View): boolean { return view === "plan" || view === "compare"; }
+/** The planner's own pages, the form and the results: the only ones a planner search may change. */
+export function onPlanner(view: View): boolean { return view === "plan" || view === "compare"; }
+
+/** The names of an area's trails and roads, longest first. */
+export function trailNamesOf(fc: TrailFeatureCollection): State["trailNames"] {
+  const by = new Map<string, { m: number; road: boolean }>();
+  for (const { properties: p } of fc.features) if (p.name) { const x = by.get(p.name); by.set(p.name, { m: (x?.m ?? 0) + p.length_m, road: (x?.road ?? true) && p.is_road }); }
+  return [...by].sort((a, b) => b[1].m - a[1].m).map(([name, { road }]) => ({ name, road }));
+}
+
+/** An area's name, from whatever this phone knows of it. */
+export function areaName(s: State, id: string): string {
+  return s.regions.find((r) => r.id === id)?.name ?? s.recentAreas.find((r) => r.id === id)?.name ?? (s.asked?.region === id ? s.asked.regionName : null) ?? "this area";
+}
 
 /** The id of the trip open on the trip or Before you go page (`<run_id>-<n>`), or null. */
 export function openTripId(s: State): string | null {
@@ -43,6 +55,12 @@ export function runBox(run: Run, n: number): Region["bbox"] | null {
   const c = run.candidates[n - 1];
   const b = c ? tripBox(c) : null;
   return b ? { west: b[0], south: b[1], east: b[2], north: b[3] } : null;
+}
+
+/** Around every one of a search's trips, with a tenth of a mile to spare. */
+export function resultsBox(run: Run): Box | null {
+  const all = run.candidates.map((c) => tripBox(c, M_PER_MI / 10)).filter((b): b is Box => b !== null);
+  return all.length ? [Math.min(...all.map((b) => b[0])), Math.min(...all.map((b) => b[1])), Math.max(...all.map((b) => b[2])), Math.max(...all.map((b) => b[3]))] : null;
 }
 
 /** What the map shows for the picked day (null: the whole trip), with a tenth of a mile around it. */

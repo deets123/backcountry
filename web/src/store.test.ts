@@ -15,7 +15,7 @@ describe("store", () => {
     s.subscribe((next, prev) => seen.push(`${prev.view}->${next.view}`));
     s.set({ view: "compare" });
     s.set((st) => ({ status: `was ${st.view}` }));
-    expect(seen).toEqual(["plan->compare", "compare->compare"]);
+    expect(seen).toEqual(["explore->compare", "compare->compare"]);
     expect(s.get().status).toBe("was compare");
   });
   it("persists region, form and basemap only, and survives bad JSON", () => {
@@ -50,4 +50,19 @@ describe("store", () => {
     storage.setItem("backcountry.v1", JSON.stringify({ look: 2, basemap: "hybrid" }));  // USGS retired that layer in November 2026
     expect(loadPersisted(storage).basemap).toBeUndefined();
   });
+});
+
+it("keeps the search on the phone: what is picked, what was searched for, and the place it goes to", () => {
+  const store = createStore(), stop = persist(store), destination = { ref: "node/1", name: "Angels Landing", center: [-113, 37] as [number, number] };
+  expect(loadPersisted().asked).toBeUndefined(); const filters = { ...store.get().filters, kind: "day_hike" as const, levels: ["easy" as const] }, asked = { region: "zion", regionName: "Zion", filters, destination };
+  store.set({ filters, asked, destination, region: "zion" }); stop();
+  expect(loadPersisted()).toMatchObject({ filters, asked, destination, region: "zion" });
+  localStorage.setItem("backcountry.v1", JSON.stringify({ region: "zion", form: {}, destination: { ref: 3 } }));  // from before Search, or damaged
+  const old = loadPersisted(); expect(old.asked).toBeUndefined(); expect(old.destination).toBeUndefined(); expect(old.filters).toBeUndefined();
+});
+
+it("remembers that something was picked on Search until the planner has it", () => {
+  const store = createStore(), stop = persist(store); expect(store.get().picked).toBe(false);
+  store.set({ picked: true }); expect(loadPersisted().picked).toBe(true); store.set({ picked: false }); expect(createStore(loadPersisted()).get().picked).toBe(false); stop();
+  localStorage.setItem("backcountry.v1", JSON.stringify({ region: "zion", picked: "yes" })); expect(createStore(loadPersisted()).get().picked).toBe(false);
 });

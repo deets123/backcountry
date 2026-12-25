@@ -15,34 +15,29 @@ function meta(r: { type_label: string | null; state: string | null }): string {
   return [r.type_label, r.state].filter(Boolean).join(" · ");
 }
 
-function where(s: State): string {
-  const name = s.regions.find((r) => r.id === s.region)?.name ?? s.recentAreas.find((r) => r.id === s.region)?.name;
-  return name ? `<p class="where">Planning in <b>${esc(name)}</b></p>` : "";
+/** This server's own areas, then the ones opened lately, each once. */
+export function knownAreas(s: State): { id: string; name: string; meta: string }[] {
+  const own = s.regions.map((r) => ({ id: r.id, name: r.name, meta: "" })), had = new Set(own.map((r) => r.id));
+  return [...own, ...s.recentAreas.filter((r) => !had.has(r.id)).map((r) => ({ id: r.id, name: r.name, meta: meta(r) }))];
 }
+
+const row = (attr: string, name: string, sub: string, on = false) => `<li><button type="button" class="result" ${attr}${on ? ' aria-current="true"' : ""}><span class="r-name">${esc(name)}</span>${sub ? `<span class="r-meta">${esc(sub)}</span>` : ""}</button></li>`;
 
 export function renderResults(s: State): string {
   if (!s.searchQuery.trim()) {
-    if (!s.recentAreas.length) return "";
-    return `<p class="note">Recent</p><ul class="results">${s.recentAreas.map((r, i) =>
-      `<li><button type="button" class="result" data-recent="${i}"><span class="r-name">${esc(r.name)}</span>`
-      + `<span class="r-meta">${esc(meta(r))}</span></button></li>`).join("")}</ul>`;
+    const known = knownAreas(s);
+    return known.length ? `<ul class="results">${known.map((r) => row(`data-known="${esc(r.id)}"`, r.name, r.meta, r.id === s.region)).join("")}</ul>` : "";
   }
   if (s.searchError) return `<p class="status error">${esc(s.searchError)}</p>`;
   if (s.searchResults === null) return "";
   if (!s.searchResults.length) return `<p class="note">No places match “${esc(s.searchQuery.trim())}”.</p>`;
-  return `<ul class="results">${s.searchResults.map((r, i) =>
-    `<li><button type="button" class="result" data-result="${i}"><span class="r-name">${esc(r.name)}</span>`
-    + `<span class="r-meta">${esc(meta(r))}</span></button></li>`).join("")}</ul>`;
+  return `<ul class="results">${s.searchResults.map((r, i) => row(`data-result="${i}"`, r.name, meta(r))).join("")}</ul>`;
 }
 
-/** Note: no `name` attributes here; the plan form binds every [name] element as a form field. */
+/** The box and its list. */
 export function renderSearch(s: State): string {
-  return `<div id="search">
-${where(s)}
-<label>Where<input id="area-search" type="search" placeholder="Park, place or trail" autocomplete="off" value="${esc(s.searchQuery)}"></label>
-<div id="search-results">${renderResults(s)}</div>
-<button type="button" class="link" id="plan-here">Plan in this map area</button>
-</div>`;
+  return `<div id="search"><label class="hidden-title" for="area-search">Where</label><input id="area-search" type="search" placeholder="Park, place or trail" autocomplete="off" value="${esc(s.searchQuery)}">
+<div id="search-results">${renderResults(s)}</div></div>`;
 }
 
 export interface SearchActions {
@@ -50,27 +45,19 @@ export interface SearchActions {
   setQuery(q: string): void;
   searchAreas(q: string): Promise<void>;
   openTarget(t: Target): Promise<void>;
-  openRecent(r: RecentArea): Promise<void>;
-  planHere(): Promise<void>;
+  /** An area this phone knows: one of the server's own, or opened lately. */
+  openKnown(id: string): Promise<void>;
 }
 
-export function bindSearch(root: HTMLElement, get: () => State, actions: SearchActions, debounceMs = 250): void {
+export function bindSearch(root: ParentNode, get: () => State, actions: SearchActions, debounceMs = 250): void {
   const input = root.querySelector<HTMLInputElement>("#area-search");
-  if (!input || !root.querySelector("#search-results")) return;
+  if (!input) return;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  // The list is looked up when results arrive: the panel may have been redrawn since the keystroke.
-  const bindList = () => {
-    const list = root.querySelector<HTMLElement>("#search-results");
-    if (!list) return;
-    list.querySelectorAll<HTMLElement>("[data-result]").forEach((b) => b.addEventListener("click", () => {
-      const r = get().searchResults?.[Number(b.dataset.result)];
-      if (r) void actions.openTarget(r);
-    }));
-    list.querySelectorAll<HTMLElement>("[data-recent]").forEach((b) => b.addEventListener("click", () => {
-      const r = get().recentAreas[Number(b.dataset.recent)];
-      if (r) void actions.openRecent(r);
-    }));
-  };
+  root.querySelector("#search")!.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest<HTMLElement>("[data-result], [data-known]"), r = b?.dataset.result === undefined ? null : get().searchResults?.[Number(b.dataset.result)];
+    if (r) void actions.openTarget(r);
+    else if (b?.dataset.known) void actions.openKnown(b.dataset.known);
+  });
   input.addEventListener("input", () => {
     actions.setQuery(input.value);
     if (timer) clearTimeout(timer);
@@ -78,11 +65,8 @@ export function bindSearch(root: HTMLElement, get: () => State, actions: SearchA
       await actions.searchAreas(get().searchQuery);  // the latest text, even if typed in a redrawn box
       const list = root.querySelector<HTMLElement>("#search-results");
       if (list) list.innerHTML = renderResults(get());  // in place: re-rendering the panel would drop the keyboard
-      bindList();
     }, debounceMs);
   });
-  bindList();
-  root.querySelector("#plan-here")?.addEventListener("click", () => void actions.planHere());
 }
 
 export interface WaitDeps {

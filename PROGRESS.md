@@ -1713,6 +1713,77 @@ show a many-named start's full name while its card shows the first name (cosmeti
 Left as they are: unknown climbing for moved camps when the profile has gaps (the engine can't know it); the hike log
 file rewritten whole on each save (fine for the beta); replacing Tavily (later, your call).
 
+## Redesign milestone 4: Search, Explore and the planner (2026-12-24; branch `search-feed`)
+
+Design: `docs/superpowers/specs/2026-12-23-redesign-design.md`. Plan: `docs/superpowers/plans/2026-12-24-redesign-m4-search-explore-planner.md`.
+Only the web app changed. It uses the real feed from piece 1, not sample answers.
+
+**Built**
+- **Search** (`#/search`): where, then day hike or backpacking, nights, miles, difficulty, shape, and more filters. Trails to include or
+  avoid are picked by name from the ones the area has. A first visit starts here.
+- **Explore** (`#/explore`, `#/explore/2`): the feed as large cards, ten to a page: aerial map with each day in its color, elevation, facts,
+  Save. New trips go below and nothing moves. A reload, Back, and opening the app again keep the same list and place.
+- **Plan from a trailhead** (`#/plan`): the exact planner, with everything it had. Its results are the same cards, opened with one tap.
+- The app reconnects by itself when the phone's signal returns. Before, it stayed offline until it was opened again.
+
+**Measured** (laptop, copies of real data, beta off)
+- Opening 18 feed trips in Dolly Sods: name, miles, climbing, difficulty and days all match the card, and every line point is on its route.
+- Ten cards load about 100 tiles, 0.7 MB.
+- Zion day hikes through the app: first cards at 12 s, ten at 35 s, with other searches running on the laptop.
+- Shenandoah: first cards 3 s after the search once the area is loaded. Its first load after the server starts took several minutes with
+  another project keeping the laptop busy (load average 35 to 60), against 83 s measured for piece 1. The page says what it waits for.
+- Trips per start with one filter on (day hikes of 5 to 10 mi; without any, 2.0 in both): the order "Search without…" offers them in.
+
+| Filter | Dolly Sods | Zion |
+|---|---|---|
+| A trail to include | 0.96 (its longest trail) | 0 |
+| Difficulty: easy / hard | 0 / 0.44 | 0.33 / 0.33 |
+| Shape: loop | 0.84 | 0.71 |
+| No roads | 1.60 | 0.63 |
+| Mapped campsites only (backpacking) | no change | not counted |
+| Climbing up to 1,500 ft | 2.00 | 2.00 |
+| A trail to avoid | 1.92 | not counted |
+| No permit trails | 2.53 | 2.00 |
+
+**My calls, easy to change**
+- Under 6 miles a day searches 2 to 6, over 11 searches 11 to 18; day hikes 1 to 5 and 10 to 20. A miss against an end nobody picked isn't shown.
+- When a list has ended (an hour unread, or a search on another device), it says so and waits for "Search again". Two devices that
+  restarted by themselves would end each other's for ever.
+- The chips on Explore open Search instead of switching on and off, because each change is a new search.
+
+**Found while building**
+- In beta mode no trip on Explore could be opened or saved: the request to open one didn't say it was JSON, and the beta server refuses
+  those. Only the two-person check on a beta server showed it; a test now covers every such request.
+- A start nobody waits for any more is still answered by the server, and its list replaces the newer one. After a start that overtook
+  another, one lost list is started again by itself.
+- The planner said a start can be tapped anywhere on a trail. The engine takes points within 650 ft of a junction only; the page now says that.
+
+**Review.** An independent reviewer found 17 problems (1 critical, 8 important, 8 minor). All are fixed; nearly all were reproduced by a
+failing test first. The critical one: opened again while a list was still filling, Explore never asked for more. The important ones:
+- the planner's own numbers were replaced by Search's though nothing had been picked there;
+- a searched place could be sent with the area shown before it;
+- text being typed was wiped when an area's trails arrived, in the planner and in the area box;
+- on a slow signal, Back between pages held up every tap after it;
+- opened with no connection and nothing saved, there was no way to try again;
+- leaving a slow search for another could end the new one, with a false reason;
+- "Change the settings" could bring someone back who had moved on.
+
+**PR 27 review** (Codex and a second Claude reviewer). Seven findings, all fixed, each with a test that failed first:
+- the planner missed what arrived late: a park's notices, who is signed in, one-way finishes that couldn't be looked up, and the name of an
+  included trailhead. A test now compares the updated page with one drawn afresh for each of these, so another can't go missing unseen;
+- "No start reaches it" was said of a saved trip's place when the area's plain list came last, also when it was on its way already;
+- a planner search that failed while they were on Explore left half-finished results that could never be opened;
+- choices made on Search didn't reach the planner after a reload. The latest choice wins: editing the planner, or
+  opening a trip's settings in it, drops what was picked before.
+
+GitHub's browser tests then found one more: a page tapped while the server was still to give its first answer was swapped back for the one the
+app was opened on. The tapped page now stays, and Back leads to the other. A slow signal shows it best.
+
+**Known gaps**
+- Not tried on a real phone.
+- A trip saved from an earlier search shows as not saved when a new search finds it again: the server gives it a new id.
+- The planner takes one difficulty, so a search for several carries none over, and it says so.
+
 ## Web notices: closures that have ended (2026-12-24; branch `stale-closures`)
 
 Seen live on the beta server: the Forest Service's Dolly Sods page says "The closure is anticipated to remain in place
