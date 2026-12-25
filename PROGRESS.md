@@ -1722,6 +1722,8 @@ until April 19, 2026", shown in December with no page date. Your call: the bette
   April 15, 2026", or the last day of "closed April 19-22, 2026") and every end date falls in a month before the trip's.
   "to" counts only right after a date (never "due to", "prior to"); a range counts only right after "closed"/"closure"
   (not "the April 19-22, 2026 storms"); an "until" with no date ("until repairs are complete") counts as not ended.
+  Each closure the quote names needs its own passed end ("FR 19 was closed until April 19, 2026. FR 75 remains closed."
+  is kept), and "until April 30, 2027 or May 15, 2027" is judged by both dates.
 - Start, "since", "effective" and posting dates are never ends; anything saying "until further notice", "each year",
   "annually", "seasonal", "indefinitely", "extended" or "or longer/later" is never dropped by its dates.
 - An undated closure sentence is dropped only when the very next sentence in its paragraph starts "The closure" or
@@ -1735,7 +1737,8 @@ the whole page); rewritten as above, with each of its cases as a test that the f
 trial's saved pages: no good quote lost (103 picks before and after), though those pages hold no ended closure, so the
 live Dolly Sods page is the only real example of a drop so far. The PR review (Codex and a second Claude reviewer)
 found more ways to hide an open closure ("due to April 2026 flooding", "the April 19-22, 2026 storms", a different
-closure in the next sentence, "until April 19, 2026 or until repairs are complete", "or longer", "has been extended");
+closure in the next sentence, "until April 19, 2026 or until repairs are complete", "or longer", "has been extended",
+an ended closure beside an open one in the same quote, alternative end dates);
 each is now a test.
 
 Known limits: two-digit years ("12/17/26") aren't read; an undated closure whose ending is stated two sentences later

@@ -307,7 +307,8 @@ _SLASH_DATE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})\b")
 _ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})\b")
 # an end date follows one of these words directly ("until April 19, 2026", "through 4/15/2026"); "to" counts only
 # right after a date ("from March 1 to April 15, 2026"), never "due to" or "prior to"
-_END_WORD = re.compile(r"\b(until|through|thru|(?<=\d )to)\b[\s:,]*", re.I)
+# "or" right after a date gives another end ("until April 30, 2027 or May 15, 2027")
+_END_WORD = re.compile(r"\b(until|through|thru|(?<=\d )to|(?<=\d )or|(?<=\d, )or)\b[\s:,]*", re.I)
 # a closure that says it goes on is never judged ended by its dates
 _GOES_ON = re.compile(r"\b(until further notice|until rescinded|each year|every year|annually|seasonal(ly)?|"
                       r"indefinitely|year[- ]round|each (spring|summer|fall|autumn|winter)|extended|or (longer|later))\b", re.I)
@@ -342,12 +343,15 @@ def end_dates(text: str) -> list[tuple[int, int]]:
 
 
 def closure_ended(text: str, month: str) -> bool:
-    """The sentence gives an end date, every end date is before the trip's month, and it doesn't say it goes on."""
+    """The text gives an end date for each closure it names, every end date is before the trip's month, and it
+    doesn't say it goes on."""
     if _GOES_ON.search(text):
         return False
     ends = end_dates(text)
     trip = tuple(map(int, month.split("-")))
-    return bool(ends) and all(e < trip for e in ends)
+    # each closure it names needs its own end: "FR 19 was closed until April 19, 2026. FR 75 remains closed." is kept
+    closures = len(re.findall(r"\bclos(ed|ure|ing)\b", text, re.I))
+    return bool(ends) and len(ends) >= closures and all(e < trip for e in ends)
 
 
 def _next_sentence(page_text: str, end: int) -> str:

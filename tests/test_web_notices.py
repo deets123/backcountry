@@ -1029,3 +1029,20 @@ def test_a_closure_from_one_date_to_another_that_has_ended_is_dropped():
     q = "The road is closed from March 1 to April 15, 2026."
     ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
     assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is None
+
+
+@pytest.mark.parametrize("quote, month", [
+    ("Forest Road 19 was closed until April 19, 2026. Forest Road 75 remains closed due to storm damage.", "2026-12"),
+    ("Forest Road 19 was closed until April 19, 2026 and Forest Road 75 is closed due to storm damage.", "2026-12"),
+    ("The road is closed until April 30, 2027 or May 15, 2027, depending on snow conditions.", "2027-05"),
+])
+def test_a_quote_with_a_closure_not_shown_ended_is_kept(quote, month):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month=month)
+    assert ok is not None, why
+
+
+def test_a_closure_whose_alternative_ends_have_both_passed_is_dropped():
+    q = "The road is closed until April 30, 2026 or May 15, 2026, depending on snow conditions."
+    ps = pages([{"url": FS, "title": "t", "raw_content": q}], [])
+    assert check({"page": 1, "kind": "closure", "quote": q}, ps, month="2026-12")[0] is None
