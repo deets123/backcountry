@@ -1727,6 +1727,8 @@ until April 19, 2026", shown in December with no page date. Your call: the bette
   An end word counts only when it belongs to the closure: within 10 words after "closed"/"closure"/"closing" with no
   other clause between ("due", "because", "after", "that", "which"...), so "closed due to storms that continued through
   April 19, 2026" is kept; an "or" with no date ("or completion of repairs") counts as not ended, like "until".
+  And nothing in the quote may point later: any date from the trip's month on, or any year after the trip's, keeps it
+  ("closed April 19-22, 2026 and May 19-22, 2027").
 - Start, "since", "effective" and posting dates are never ends; anything saying "until further notice", "each year",
   "annually", "seasonal", "indefinitely", "extended", "or longer/later", "at least", "at the earliest", "no earlier
   than" or "not before" is never dropped by its dates.

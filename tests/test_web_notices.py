@@ -1069,3 +1069,14 @@ def test_an_end_date_must_belong_to_the_closure(quote):
     ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
     ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month="2026-12")
     assert ok is not None, why
+
+
+@pytest.mark.parametrize("quote, month", [
+    ("The road is closed April 19-22, 2026 and May 19-22, 2027.", "2027-05"),
+    ("The road was closed until April 19, 2026; repairs resume in June 2027.", "2027-05"),
+    ("The road was closed until April 19, 2026 and closes again in 2027.", "2026-12"),
+])
+def test_a_later_date_anywhere_in_the_quote_keeps_it(quote, month):
+    ps = pages([{"url": FS, "title": "t", "raw_content": quote}], [])
+    ok, why = check({"page": 1, "kind": "closure", "quote": quote}, ps, month=month)
+    assert ok is not None, why

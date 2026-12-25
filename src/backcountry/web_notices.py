@@ -369,7 +369,20 @@ def closure_ended(text: str, month: str) -> bool:
     trip = tuple(map(int, month.split("-")))
     # each closure it names needs its own end: "FR 19 was closed until April 19, 2026. FR 75 remains closed." is kept
     closures = len(re.findall(r"\bclos(ed|ure|ing)\b", text, re.I))
-    return bool(ends) and len(ends) >= closures and all(e < trip for e in ends)
+    return bool(ends) and len(ends) >= closures and all(e < trip for e in ends) and not _later_date(text, trip)
+
+
+def _later_date(text: str, trip: tuple[int, int]) -> bool:
+    """Any date in the text from the trip's month on, or any year after the trip's: a later window or step may apply
+    ("closed April 19-22, 2026 and May 19-22, 2027")."""
+    if any(int(y) > trip[0] for y in re.findall(r"\b(\d{4})\b", text)):
+        return True
+    dates = [(int(m.group(3)), _MONTH_NUM[m.group(1).lower()[:3]]) for rx in (_RANGE_DATE, _DAY_DATE)
+             for m in rx.finditer(text)]
+    dates += [(int(m.group(2)), _MONTH_NUM[m.group(1).lower()[:3]]) for m in _MONTH_DATE.finditer(text)]
+    dates += [(int(m.group(3)), int(m.group(1))) for m in _SLASH_DATE.finditer(text) if 1 <= int(m.group(1)) <= 12]
+    dates += [(int(m.group(1)), int(m.group(2))) for m in _ISO_DATE.finditer(text) if 1 <= int(m.group(2)) <= 12]
+    return any(d >= trip for d in dates)
 
 
 def _next_sentence(page_text: str, end: int) -> str:
