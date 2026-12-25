@@ -3,7 +3,8 @@ import { runOf, trip } from "../fixtures/trip";
 import { startHike, type HikeRecord } from "../hike";
 import type { SavedTrip } from "../offline/db";
 import { INITIAL, type State } from "../store";
-import type { FriendTripItem, MyTrip } from "../types";
+import fixture from "../fixtures/hikelog.json";
+import type { FriendTripItem, LoggedHike, MyTrip } from "../types";
 import { currentCandidate } from "../selectors";
 import { cardMap } from "./tripcard";
 import { bindSaved, renderSaved } from "./saved";
@@ -70,6 +71,23 @@ describe("a card", () => {
   });
   it("names the start from the route, not by an id it was saved under", () => { expect(text(state({ saved: [t("r1-1", { startName: "bear_rocks" })] }))).toContain("From Bear Rocks Trailhead"); });
   it("escapes names", () => { const x = t(); x.run.candidates[0]!.name = "<img src=x>"; x.startName = "<img src=y>"; expect(dom(state({ saved: [x] })).querySelector("img")).toBeNull(); });
+});
+
+describe("Saved agrees with Stats", () => {
+  const far = (over: Partial<LoggedHike> = {}): LoggedHike => ({ ...(fixture.list.hikes[5] as unknown as LoggedHike), hike_id: "far", started_on: "2026-08-01", finished_on: "2026-08-03", trip: { run_id: "r1", candidate: 1, available: true, length_m: 9 }, ...over }), log = (hikes: LoggedHike[]) => ({ login: null, hikes, at: "x" });
+  it("a trip hiked on another device is under Hiked, with its dates", () => {
+    const s = state({ who: null, log: log([far()]) }); expect(names({ ...s, savedFilter: "hiked" })).toEqual(["r1-1"]); expect(names({ ...s, savedFilter: "to-hike" })).toEqual(["r2-1"]); expect(text(s)).toContain("Hiked Aug 1 to Aug 3, 2026"); expect(text(s)).toContain("Hiked it again");
+  });
+  it("one removed there isn't, and one not sent yet still is", () => {
+    const s = state({ who: null, log: log([]), savedFilter: "hiked", hikes: [hiked("r1-1", { by: null }), hiked("r2-1", { by: null, sent: false })] }); expect(names(s)).toEqual(["r2-1"]);
+  });
+  it("a hike whose dates are being changed shows the new ones", () => {
+    const s = state({ who: null, log: log([far()]), hikes: [{ ...hiked("r1-1", { by: null, sent: false }), hike_id: "far" }] }); expect(text(s)).toContain("Hiked Oct 9 to Oct 11, 2026 Your change isn't sent yet."); expect(text(s)).not.toContain("Aug 1");
+  });
+  it("shows nobody else's, and the server's reasons as text", () => {
+    expect(text(state({ who: "kim@x.com", hikes: [hiked("r1-1", { by: "me@x.com" })] }))).not.toContain("Hiked Oct 9");
+    expect(dom(state({ hikes: [hiked("r1-1", { sent: "refused", why: "<img src=x>" })] })).querySelector("img")).toBeNull();
+  });
 });
 
 describe("I hiked this", () => {

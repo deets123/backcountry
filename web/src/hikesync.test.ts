@@ -3,18 +3,19 @@ import { ApiError } from "./api";
 import { hikeStore, sentNote, type HikeRecord } from "./hike";
 import { lastLogin, removeHike, syncHikes, type HikeSync } from "./hikesync";
 import { storedDeletes } from "./friends";
+import type { LoggedHike } from "./types";
 
 const rec = (id: string): HikeRecord => ({ hike_id: id, tripId: "r1-1", sent: false, by: "me@x.com", body: { run_id: "r1", candidate: 1, started_on: "2026-10-09", finished_on: "2026-10-11", walked_m: null, day_ends_m: null } });
 let who: string | null | undefined;
 let d: HikeSync & { put: ReturnType<typeof vi.fn>; del: ReturnType<typeof vi.fn> };
-beforeEach(() => { who = "me@x.com"; localStorage.clear(); d = { hikes: hikeStore(localStorage), login: () => who, deletes: (l) => storedDeletes(localStorage, `t:${l}`), put: vi.fn(async () => ({})), del: vi.fn(async () => ({})) }; });
+beforeEach(() => { who = "me@x.com"; localStorage.clear(); d = { hikes: hikeStore(localStorage), login: () => who, deletes: (l) => storedDeletes(localStorage, `t:${l}`), put: vi.fn(async () => ({}) as LoggedHike), del: vi.fn(async () => ({})) }; });
 const offline = () => { throw new ApiError("no", 0); };
 
 describe("sending hikes", () => {
   it("sends each once, oldest first, and says how many", async () => {
     d.hikes.add(rec("a")); d.hikes.add(rec("b"));
     expect(await syncHikes(d)).toBe(2); expect(d.put.mock.calls).toEqual([["a", rec("a").body], ["b", rec("b").body]]);
-    expect(await syncHikes(d)).toBe(0); expect(d.put).toHaveBeenCalledTimes(2); expect(d.hikes.records().map((r) => r.sent)).toEqual([true, true]);
+    expect(await syncHikes(d)).toBe(0); expect(d.put).toHaveBeenCalledTimes(2); expect(d.hikes.records().map((r) => r.sent)).toEqual([true, true]); expect(Date.now() - Date.parse(d.hikes.records()[0]!.sentAt!)).toBeLessThan(5000);
   });
   it("tries again after no signal or a server error, with the same id", async () => {
     d.hikes.add(rec("a")); d.put.mockImplementationOnce(offline).mockImplementationOnce(() => { throw new ApiError("oops", 500); });
@@ -44,7 +45,31 @@ describe("sending hikes", () => {
   });
 });
 
+describe("what the server answers", () => {
+  it("is passed on, once the record says it's sent, with whose it is", async () => {
+    const got: unknown[] = []; d.put.mockImplementation(async (id: string) => ({ hike_id: id })); d.took = (h, login) => { got.push([h.hike_id, login, d.hikes.records().find((r) => r.hike_id === h.hike_id)!.sent]); };
+    d.hikes.add(rec("a")); d.hikes.add(rec("b")); await syncHikes(d); expect(got).toEqual([["a", "me@x.com", true], ["b", "me@x.com", true]]);
+  });
+  it("isn't for a hike removed meanwhile", async () => {
+    let got = 0; d.took = () => { got++; }; d.hikes.add(rec("a")); d.put.mockImplementationOnce(async () => { d.hikes.remove("a"); return { hike_id: "a" }; }); await syncHikes(d); expect(got).toBe(0);
+  });
+});
+
+describe("a hike changed while it was being sent", () => {
+  const later = (r: HikeRecord): HikeRecord => ({ ...r, body: { ...r.body, finished_on: "2026-10-12" } });
+  it("is sent again: what the server took was the older one", async () => {
+    d.hikes.add(rec("a")); d.put.mockImplementationOnce(async () => { d.hikes.add(later(rec("a"))); return {} as LoggedHike; });
+    await syncHikes(d); expect(d.hikes.records()[0]!.sent).toBe(false); await syncHikes(d); expect(d.put.mock.calls[1]).toEqual(["a", later(rec("a")).body]); expect(d.hikes.records()[0]!.sent).toBe(true);
+  });
+  it("isn't refused for what the older one said", async () => {
+    d.hikes.add(rec("a")); d.put.mockImplementationOnce(async () => { d.hikes.add(later(rec("a"))); throw new ApiError("bad date", 400); }); await syncHikes(d); expect(d.hikes.records()[0]!.sent).toBe(false);
+  });
+});
+
 describe("removing one", () => {
+  it("another device recorded, with no signal: it waits for the person whose it is", async () => {
+    who = undefined; await removeHike("far", d, "me@x.com"); expect(d.deletes("me@x.com").list()).toEqual(["far"]); expect(d.deletes(null).list()).toEqual([]);
+  });
   it("tells the server, now or when it can", async () => {
     d.hikes.add({ ...rec("a"), sent: true }); d.del.mockImplementationOnce(offline);
     await removeHike("a", d); expect(d.hikes.records()).toEqual([]); expect(d.deletes("me@x.com").list()).toEqual(["a"]);
@@ -54,6 +79,10 @@ describe("removing one", () => {
     let answer!: () => void; d.del.mockImplementationOnce(() => new Promise<void>((r) => { answer = r; }));
     d.hikes.add({ ...rec("a"), sent: true }); const removing = removeHike("a", d);
     expect(d.deletes("me@x.com").list()).toEqual(["a"]); answer(); await removing; expect(d.deletes("me@x.com").list()).toEqual([]);
+  });
+  it("a list the server read before it was removed is out of date the moment nothing else keeps the hike out of it", async () => {
+    const order: string[] = []; d.changed = () => { order.push(`changed, still waiting: ${d.deletes("me@x.com").list()}`); };
+    d.hikes.add({ ...rec("a"), sent: true }); await removeHike("a", d); expect(order).toEqual(["changed, still waiting: a"]); expect(d.deletes("me@x.com").list()).toEqual([]);
   });
   it("one the server never had counts as removed", async () => {
     d.hikes.add(rec("a")); d.del.mockImplementationOnce(() => { throw new ApiError("no such hike", 404); });
@@ -76,6 +105,9 @@ describe("whose hike it is", () => {
   it("tells nobody known yet from beta mode off", () => {
     const last = lastLogin(localStorage);
     expect(last.get()).toBeUndefined(); last.set("me@x.com"); expect(last.get()).toBe("me@x.com"); last.set(null); expect(last.get()).toBeNull();
+  });
+  it("knows a phone more than one person has signed in on", () => {
+    const last = lastLogin(localStorage); last.set("me@x.com"); last.set("me@x.com"); expect(last.shared()).toBe(false); last.set("kim@x.com"); expect(last.shared()).toBe(true); expect(lastLogin(localStorage).shared()).toBe(true);
   });
   it("waits until it's known who is signed in", async () => { d.hikes.add(rec("a")); who = undefined; expect(await syncHikes(d)).toBe(0); expect(d.put).not.toHaveBeenCalled(); });
   it("keeps the server's own reason for refusing one", async () => {

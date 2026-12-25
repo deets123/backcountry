@@ -223,3 +223,18 @@ svg.feed-profile { display: block; width: 100%; height: 44px; margin-top: 8px; }
 #planner .page-bar button.primary { width: 100%; } #planner .page-bar .status { margin: 0 0 4px; } #planner .page-bar .status:empty { display: none; }
 #results .feed-card .swatch { display: none; } #results .x-cards { margin-top: 14px; }
 @media (min-width: 900px) { #results .feed-card .swatch { display: inline-block; } }
+
+/* Stats (panels/stats.ts) */
+.st-head h1 { margin-bottom: 2px; } .st-head .note { margin: 2px 0 0; } .st-head .primary { margin-bottom: 6px; }
+.st-totals dl { margin: 14px 0 0; } .st-totals dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; min-height: 48px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.st-totals dt { flex: none; } .st-totals dd { margin: 0; min-width: 0; font-size: 21px; line-height: 1.25; font-weight: 700; text-align: right; overflow-wrap: anywhere; } .st-totals small { font-size: 14px; font-weight: 400; color: var(--soft); }
+#hardest { min-height: 44px; margin: -8px 0; padding: 8px 0; border: 0; background: none; font-size: 17px; font-weight: 700; text-align: right; } #hardest small { display: block; } #hardest span, .st-open { text-decoration: underline; text-decoration-color: #A9B6B0; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.st-hike { padding: 10px 0 12px; border-bottom: 1px solid var(--line); } .st-hike:last-child { border-bottom: 0; } .st-hike h3 { margin: 0; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; } .st-hike p { margin: 2px 0 0; font-size: 15px; } .st-hike p.note { font-size: 14px; }
+.st-open { min-height: 44px; padding: 8px 0; border: 0; background: none; font: inherit; text-align: left; } .st-hike:focus { outline: none; } .st-hike:focus-visible { outline: 3px solid var(--here); outline-offset: 4px; border-radius: 6px; }
+body[data-view="stats"] .panel { overflow-anchor: none; }  /* patchStats keeps the place itself, in every browser */
+.st-hike p.st-buttons { display: flex; gap: 22px; margin: 0; } .st-form:not(:empty) { padding: 2px 0 6px; } .edit-hike fieldset { margin: 12px 0 0; padding: 0; border: 0; } .edit-hike legend { padding: 0; font-size: 14px; color: var(--soft); }
+.edit-hike input[type="radio"] { width: 22px; height: 22px; min-height: 0; margin: 0 10px 0 0; accent-color: var(--green); } label:has(> input[type="radio"]) { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: 16px; color: var(--ink); } .st-miles { margin: 0 0 4px 32px; }
+.edit-hike .row > .link { flex: 0 1 auto; margin: 12px 14px 0; }
+.sky { display: flex; gap: 3px; overflow-x: auto; overflow-y: hidden; margin: 16px -18px 0; scrollbar-width: none; } .sky:empty, .sky-note:empty { display: none; } .sky-hikes { display: flex; gap: 3px; } .sky-hike svg { display: block; width: 100%; height: 180px; }
+.sky-group { height: 204px; } .sky-year { position: sticky; left: 18px; display: inline-block; margin: 3px 0 0 4px; font-size: 14px; line-height: 20px; color: var(--soft); white-space: nowrap; } #stats .sky-note { margin: 4px 0 0; }
+.edit-hike [role="alert"] { margin: 6px 0 0; font-size: 15px; } .edit-hike [role="alert"]:empty { display: none; }

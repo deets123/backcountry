@@ -5,7 +5,7 @@ import type { Feed } from "./feed";
 import { createStore, INITIAL, type Store } from "./store";
 import type { FriendTripView } from "./types";
 
-const routes: Route[] = [{ page: "explore", n: 1 }, { page: "explore", n: 12 }, { page: "search" }, { page: "plan" }, { page: "results" }, { page: "saved" }, { page: "friends" }, { page: "hike" }, { page: "chat", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "trip", runId: "20261202T023354Z-c1ef", n: 2 },
+const routes: Route[] = [{ page: "explore", n: 1 }, { page: "explore", n: 12 }, { page: "search" }, { page: "plan" }, { page: "results" }, { page: "saved" }, { page: "stats" }, { page: "friends" }, { page: "hike" }, { page: "chat", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "trip", runId: "20261202T023354Z-c1ef", n: 2 },
   { page: "before", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "friend-trip", owner: "sam+a@x.com", tripId: "r1-2" },
   // the server's ids are URL-safe base64: they can hold _ and - anywhere
   { page: "trip", runId: "20261223T160201Z-a_B-9xQ_z0Lk", n: 1 }, { page: "before", runId: "20261223T160201Z-a_B-9xQ_z0Lk", n: 1 },
@@ -13,12 +13,12 @@ const routes: Route[] = [{ page: "explore", n: 1 }, { page: "explore", n: 12 }, 
 
 describe("addresses", () => {
   it.each(routes)("round-trips %o", (r) => { expect(parseRoute(hashOf(r))).toEqual(r); });
-  it.each(["", "#", "#/nope", "#/trip/../../etc/1", "#/trip/r1/0", "#/trip/r1/x", "#/trip/r1/1.5", "#/trip/r1/100", "#/trip/r1", "#/trip/r%2F1/1", "#/trip/r1/1/nope", "#/friends/%E0%A4%A/1", "#/saved/x", "#/explore/0", "#/explore/x", "#/explore/1/2", "#/explore/100", "#/search/1"])(
+  it.each(["", "#", "#/nope", "#/trip/../../etc/1", "#/trip/r1/0", "#/trip/r1/x", "#/trip/r1/1.5", "#/trip/r1/100", "#/trip/r1", "#/trip/r%2F1/1", "#/trip/r1/1/nope", "#/friends/%E0%A4%A/1", "#/saved/x", "#/stats/x", "#/explore/0", "#/explore/x", "#/explore/1/2", "#/explore/100", "#/search/1"])(
     "rejects %s", (h) => { expect(parseRoute(h)).toBeNull(); });
   it("come from what's on screen", () => {
     const run = runOf(trip(6, null)), s = { ...INITIAL, run, selected: 1 };
     expect(hashOf(routeOf({ ...s, view: "trip" }))).toBe("#/trip/r1/1"); expect(hashOf(routeOf({ ...s, view: "before" }))).toBe("#/trip/r1/1/before");
-    expect(routeOf({ ...s, view: "compare" })).toEqual({ page: "results" }); expect(routeOf({ ...s, view: "plan" })).toEqual({ page: "plan" }); expect(routeOf({ ...s, view: "search" })).toEqual({ page: "search" });
+    expect(routeOf({ ...s, view: "compare" })).toEqual({ page: "results" }); expect(routeOf({ ...s, view: "plan" })).toEqual({ page: "plan" }); expect(routeOf({ ...s, view: "search" })).toEqual({ page: "search" }); expect(hashOf(routeOf({ ...s, view: "stats" }))).toBe("#/stats");
     expect(hashOf(routeOf({ ...s, view: "explore" }))).toBe("#/explore"); expect(hashOf(routeOf({ ...s, view: "explore", feed: { page: 3 } as Feed }))).toBe("#/explore/3");
     expect(routeOf({ ...INITIAL, view: "trip" })).toEqual({ page: "explore", n: 1 });
     const friendTrip = { owner: { login: "sam@x.com" }, trip_id: "r1-2" } as FriendTripView;
@@ -117,7 +117,7 @@ describe("opening an address", () => {
     const store = createStore(over);
     const deps = { store, results: () => null as typeof run | null, getRun: vi.fn(async () => run), openSaved: vi.fn(async () => { store.set({ view: "trip" }); }),
       openRun: vi.fn(() => { store.set({ view: "trip" }); }), openFriendTrip: vi.fn(async () => {}),
-      showExplore: vi.fn(() => { store.set({ view: "plan" }); }), showSaved: vi.fn(async () => { store.set({ view: "saved" }); }), showFriends: vi.fn(async () => { store.set({ view: "friends" }); }),
+      showExplore: vi.fn(() => { store.set({ view: "plan" }); }), showSaved: vi.fn(async () => { store.set({ view: "saved" }); }), showStats: vi.fn(() => { store.set({ view: "stats" }); }), showFriends: vi.fn(async () => { store.set({ view: "friends" }); }),
       showSearch: vi.fn(() => { store.set({ view: "search" }); }), showPlanner: vi.fn(() => { store.set({ view: "plan" }); }), showResults: vi.fn(() => { store.set({ view: "compare" }); }), inBeta: async () => true, refreshNotices: vi.fn(), resumeHike: vi.fn(async () => false) };
     return { store, deps };
   };

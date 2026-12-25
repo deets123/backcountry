@@ -1,3 +1,4 @@
+import { finishOn } from "../hike";
 import type { Level } from "../types";
 
 export function levelName(level: Level): string {
@@ -31,4 +32,11 @@ const KIND_NAMES: Record<string, string> = { loop: "loop", lollipop: "lollipop",
 /** A trip's shape in words ("out and back", not "out_and_back"). */
 export function kindName(kind: string): string {
   return KIND_NAMES[kind] ?? kind;
+}
+
+/** A hike's two dates in a form with its nights in `data-nights`: the finish moves with the start until it's set by hand. */
+export function followStart(form: HTMLElement, changed: EventTarget | null): void {
+  const box = (name: string) => form.querySelector<HTMLInputElement>(`[name="${name}"]`)!, finish = box("finished");
+  if (changed === finish) finish.dataset.byHand = "1";  // on the box, so it's kept when the page is drawn again
+  else if (changed === box("started") && !finish.dataset.byHand) finish.value = finishOn(box("started").value, Number(form.dataset.nights));
 }

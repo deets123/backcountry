@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { acceptFriend, ApiError, cancelRequest, chat, copyFriendTrip, declineFriend, deleteMyTrip, friendGpxUrl, generate, getFriends,
   getFriendTrip, getFriendTrips, getMe, getMyTrips, getRegionNotices, getRegions, getRunNotices, gpxUrl, putMyTrip, requestFriend, setTripVisible,
-  unfriend } from "./api";
+  unfriend, getHikes } from "./api";
 
 function respond(status: number, body: unknown, json = true) {
   return vi.fn(async () => new Response(json ? JSON.stringify(body) : String(body), {
@@ -170,4 +170,12 @@ it("every request that changes something says it's JSON: the beta server refuses
   await Promise.all([api.openArea(b), api.updateTrip("r", 1), api.generate("a", b), api.startPlan("a", b), api.chat(b), api.difficulty(b), api.requestFriend("x"), api.acceptFriend("x"), api.declineFriend("x"), api.putMyTrip("t", b), api.setTripVisible("t", true),
     api.copyFriendTrip("x", "t"), api.startFeed("a", b), api.openFeedTrip("f", "t"), api.putHike("h", b)]);
   expect(sent).toHaveLength(15); for (const [url, i] of sent) { expect(i.method, url).toMatch(/POST|PUT|PATCH/); expect(new Headers(i.headers).get("content-type"), url).toBe("application/json"); }
+});
+
+describe("the hike log", () => {
+  it("is asked for, and the server's words say why it can't be read", async () => {
+    const fetch = respond(200, { hikes: [], totals: { hikes: 0 } }); vi.stubGlobal("fetch", fetch); const { signal } = new AbortController();
+    expect((await getHikes(signal)).hikes).toEqual([]); expect(fetch).toHaveBeenCalledWith("/api/hikes", { signal });
+    vi.stubGlobal("fetch", respond(503, { error: "Your hike log can't be read right now." })); await expect(getHikes()).rejects.toMatchObject({ status: 503, message: "Your hike log can't be read right now." });
+  });
 });

@@ -127,7 +127,7 @@ export async function saveTrip(run: Run, n: number, startName: string, onProgres
     const rec: SavedTrip = {
       id: tripId(run, n), savedAt: deps.now().toISOString(), startName, run, index: n, campsM: now ? now.campsM : campsM,
       gpx: { whole, days }, trails, box, tiles: { cache: cacheName, total: tiles.length, saved, missingByZoom: missing, basemaps: SAVED_BASEMAPS },
-      bytes, persisted, complete: problems.length === 0, problems,
+      bytes, persisted, complete: problems.length === 0, problems, ...(now?.replaces ? { replaces: now.replaces } : {}),
     };
     await putTrip(rec);
     if (before && before.tiles.cache !== cacheName) await cs.delete(before.tiles.cache).catch(() => false);

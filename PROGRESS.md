@@ -1837,3 +1837,61 @@ that doesn't start "The/This closure" is kept. Some ended closures are still sho
 A place the data names several ways was shown with every name joined ("Doyles River Falls | Doyles River Parking |
 Browns Gap to ..."). Trip titles, waypoints and day labels now use its first name, as trip names already did; the
 run's `start.name` keeps all the data's names. The CLI's own output files are unchanged.
+
+## Redesign milestone 5: Stats (2026-12-25; branch `stats`)
+
+Design: `docs/superpowers/specs/2026-12-23-redesign-design.md`. Plan: `docs/superpowers/plans/2026-12-24-redesign-m5-stats.md`.
+It uses the real hike log from piece 2, not sample answers.
+
+**Built**
+- **Stats** (`#/stats`), a fourth tab: miles hiked, then every hike's elevation end to end in the colors of its days, then climbing, nights
+  out, areas visited, longest day and hardest trip, then the hikes. The skyline opens at the newest hike and scrolls back through the years.
+- Every total is added up from the list on the page, so they can't disagree. Unknown climbing is said, not counted as 0.
+- **Edit** changes a hike's dates or how far they got; **Remove** takes it off the phone and the server. Both work with no signal.
+- With no signal: the last copy, with its date, and hikes still waiting to be sent, worked out on the phone by the server's rules.
+- **Saved agrees with Stats.** A trip hiked on another device is under Hiked, and one removed there isn't.
+- **One server change**, added fields only: a hike's answer now says where its days ended, how far they got, and how long the whole trip is.
+  Without it, changing only the dates of a hike with moved camps put the camps back.
+
+**Measured** (laptop, throwaway servers with copies of real trips)
+- Six real trips in four areas, one with moved camps, one stopped early, two from before trips had levels: 82.8 miles, 14,874 ft, 8 nights,
+  longest day 7.7 mi. The page, the server's totals and the trips' own pages agree, and the sums were checked by hand.
+- The phone's numbers for a hike not sent yet are within 1 m and 1 ft of the server's, in six kinds of hike. A test holds them together.
+- 300 hikes open in 61 to 74 ms. The most one person can have is 1,000.
+- Two people on a beta server: neither sees the other's hikes, nothing on Friends mentions them, and after one signs in on the other's phone
+  nothing of the first person's showed at any moment, with or without a signal.
+
+**My calls, easy to change**
+- With no signal and no copy yet, the hikes on the phone are listed but no totals are shown: part of a history would add up wrong.
+- The skyline covers at least 1,000 ft of height, so a flat hike looks flat.
+- In the first moment after opening, before the server says who is signed in, Saved shows the hikes of whoever used the phone last, so that
+  cards don't jump. Stats waits, and so does Saved on a phone more than one person has signed in on.
+
+**Found while building**
+- A hike changed while its older version was being sent was marked as sent, so the change would have been lost.
+- On a slow signal the kept copy didn't show until the server's whole list had arrived.
+- The Friends tab didn't appear on Explore when the server took a moment to say it was the beta. That was there since milestone 4.
+- A server's reason for refusing a hike was put on Saved as HTML. It's text now.
+
+**Review.** An independent reviewer found 11 problems (1 critical, 3 important, 7 minor). All are fixed, nearly all shown by a failing test first.
+The critical one: a hike removed with no signal came back when the signal did, because the server's list, read just before, arrived last.
+It never showed on the laptop's fast connection; the reviewer slowed the network down and saw it every time. The important ones:
+- "Not sent yet" could stay for ever when the server was back but the phone's network had never said it was gone (a VPN switched on again);
+- changing a hike twice with no signal could undo the first change, when its trip wasn't on the phone;
+- a form being filled in on the very first visit was emptied when the signal returned.
+
+The minor ones: an error lay over the Save button on a small phone; the hardest trip didn't say that some hikes have no known difficulty; a
+hike the server refused was said to be waiting; the keyboard's place was lost after saving; and Edit and Remove didn't say which hike.
+
+**PR 30 review.** Codex found nothing. A second Claude reviewer found one problem, fixed with a test that failed first: on a phone two people use,
+one could briefly see the other's hikes when the hike log couldn't be read, because the app took that for having no server. The same happened when
+the server answered but wouldn't say who was signed in. The last person's hikes now show only when there's no server to ask.
+GitHub's Python tests failed once: the hike fixture's test searched for its trips again, and the test grid has loops that are equally good, so Linux
+picked another one than a Mac. It now starts from the stored trips.
+
+**Known gaps**
+- Not tried on a real phone.
+- A trip planned before the redesign has no name on the server. On a phone where it isn't saved, Stats calls it by its start ("Loop from Bear
+  Rocks Trailhead"), while its own page works out a name from its trails.
+- A hike edited from "stopped early" to "all of it" on a device without the trip, when its camps had been moved, gets one long last day.
+- The heights under the skyline come from about 120 points a hike, so a sharp summit can be a few feet higher than written.
