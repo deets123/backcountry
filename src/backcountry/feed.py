@@ -213,15 +213,16 @@ class FeedRequest:
     def day_hike(self) -> bool:
         return self.kind == "day_hike"
 
-    def for_start(self, trailhead: str):
-        """The engine's request for one start: the same settings, a few trips to choose from."""
+    def for_start(self, trailhead: str, destination: bool = True):
+        """The engine's request for one start: the same settings, a few trips to choose from. destination=False:
+        a nearby trip, which doesn't have to reach the place."""
         from backcountry.planning import GenerateRequest
 
         body = {"trailhead": trailhead, "total": list(self.total), "nights": self.nights,
                 "daily": list(self.daily) if self.daily else None, "max_gain_day": self.max_gain_day, "type": self.type,
                 "count": PER_START, "no_roads": self.no_roads, "avoid_permit": self.avoid_permit,
                 "camps_at_sites": self.camps_at_sites, "must_visit": list(self.must_visit), "avoid": list(self.avoid),
-                "destination": self.destination}
+                "destination": self.destination if destination else None}
         return GenerateRequest.from_dict(body)
 
     def key(self) -> str:
@@ -245,6 +246,7 @@ class Pages:
         self.pages: list[list[dict]] = []
         self.waiting: list[dict] = []
         self.done = False
+        self.flushed = False
 
     def _fits(self, page: list[dict], trip: dict) -> bool:
         return len(page) < self.size and sum(1 for x in page if x["start"] == trip["start"]) < self.per_start
@@ -277,15 +279,20 @@ class Pages:
         else:
             self._wait(trip)
 
-    def finish(self, limit: int | None = None) -> None:
-        """No more trips are coming: place what waited, on new pages as needed (still at most `per_start` from one
-        start on a page)."""
+    def flush(self) -> None:
+        """Place every trip that waited, on new pages as needed (still at most `per_start` from one start on a
+        page), so that every trip added after it comes after them."""
         while self.waiting:
             if self.pages and self._fill(self.pages[-1]):
                 continue
             if not self._open():
                 break
         self.waiting = []
+        self.flushed = True
+
+    def finish(self, limit: int | None = None) -> None:
+        """No more trips are coming: place what waited (see flush)."""
+        self.flush()
         if limit is not None:
             keep = limit
             for page in self.pages:
