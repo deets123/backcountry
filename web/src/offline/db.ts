@@ -1,6 +1,6 @@
 // Saved trips in IndexedDB (the browser's on-device database), written without a library.
 // Tiles live in Cache Storage under `trip-<id>`; this record says which cache is the trip's.
-import type { Run, TrailFeatureCollection } from "../types";
+import type { Run, TrailFeatureCollection, WebNotices } from "../types";
 import type { Basemap } from "../store";
 import type { Box } from "./tiles";
 
@@ -17,6 +17,8 @@ export interface SavedTrip {
   declinedCut?: string;
   /** The ids it had before it was updated to newer trail data: hikes recorded under them are hikes of this trip. */
   replaces?: string[];
+  /** What web pages said, the last time it was asked for this trip, with its month and the day it was checked. */
+  web?: WebNotices;
   /** Private beta: whether "My trips" on the server has this trip ("pending" = not yet; retried when online).
    * Missing on trips saved before friends existed: uploaded once, as private. */
   server?: "done" | "pending";
@@ -50,6 +52,25 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 
 export async function putTrip(rec: SavedTrip): Promise<void> { await run("readwrite", (s) => s.put(rec)); }
 export function getTrip(id: string): Promise<SavedTrip | undefined> { return run<SavedTrip | undefined>("readonly", (s) => s.get(id)); }
+
+/** Changes a trip as it is stored now, reading and writing in one step, so two changes at the same moment both stay.
+ * False when it isn't there any more: a deleted trip is never brought back. */
+export async function changeTrip(id: string, change: (rec: SavedTrip) => SavedTrip): Promise<boolean> {
+  const db = await open();
+  try {
+    return await new Promise<boolean>((resolve, reject) => {
+      const t = db.transaction(STORE, "readwrite"), store = t.objectStore(STORE), req = store.get(id) as IDBRequest<SavedTrip | undefined>;
+      let found = false, failed: unknown = null;
+      req.onsuccess = () => {
+        if (!req.result) return;
+        try { store.put(change(req.result)); found = true; } catch (e) { failed = e; t.abort(); }
+      };
+      t.oncomplete = () => resolve(found);
+      t.onerror = () => reject(t.error ?? req.error);
+      t.onabort = () => reject(failed ?? t.error ?? new Error("The saved-trip database refused the change."));
+    });
+  } finally { db.close(); }
+}
 
 export async function listTrips(): Promise<SavedTrip[]> {
   const all = await run<SavedTrip[]>("readonly", (s) => s.getAll());

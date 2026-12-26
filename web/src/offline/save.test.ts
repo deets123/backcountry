@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Candidate, Run, TrailFeatureCollection } from "../types";
-import { getTrip, putTrip } from "./db";
+import { getTrip, putTrip, type SavedTrip } from "./db";
 import { saveTrip, trailsInBox, type SaveDeps, type SaveProgress } from "./save";
 import { tileList, tripBox } from "./tiles";
 
@@ -152,5 +152,10 @@ describe("saving again", () => {
     let moved = false;
     const later = { ...d, now: () => new Date("2026-10-15T12:00:00Z"), trails: async () => { if (!moved) { moved = true; await putTrip({ ...(await getTrip("r1-1"))!, campsM: [555] }); } return trails; } };
     expect((await saveTrip(run, 1, "x", () => {}, new AbortController().signal, later, [400])).campsM).toEqual([555]);
+  });
+  it("a re-save keeps what web pages said", async () => {
+    const { d } = deps(), web = { status: "ready", month: "2026-12", checked_at: "2026-12-25T00:00:00Z", items: [] } as unknown as SavedTrip["web"];
+    await saveTrip(run, 1, "x", () => {}, new AbortController().signal, d); await putTrip({ ...(await getTrip("r1-1"))!, web });
+    expect((await saveTrip(run, 1, "x", () => {}, new AbortController().signal, { ...d, now: () => new Date("2026-10-15T12:00:00Z") })).web).toEqual(web);
   });
 });

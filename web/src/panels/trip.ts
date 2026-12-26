@@ -8,6 +8,7 @@ import type { State, Store } from "../store";
 import { startName, tripName } from "../tripname";
 import type { Candidate, Run } from "../types";
 import { beforeSummary, routeNoticesHtml } from "./before";
+import { onWebSummary } from "./onweb";
 import { esc, kindName, knownGapsHtml, levelName, notesHtml } from "./common";
 import { segmentNames, startLabel } from "./compare";
 import { bindDays, daysHtml, type DayActions } from "./days";
@@ -113,7 +114,7 @@ ${s.mapNote ? `<p class="note" id="map-note">${esc(s.mapNote)}</p>` : ""}
 ${notesHtml(c.notes)}
 ${routeNoticesHtml(c.notices, new Set(s.noticesNew))}
 ${daysHtml(c, s.day, { editable: saved !== null, markerM: null })}
-<button class="nav-row" id="open-before"><span><b>Before you go</b><span class="note">${beforeSummary(c.notices, !!run.search.notices_pending)}</span></span><span aria-hidden="true">›</span></button>
+<button class="nav-row" id="open-before"><span><b>Before you go</b><span class="note">${[beforeSummary(c.notices, !!run.search.notices_pending), onWebSummary(s)].filter(Boolean).join(". ")}</span></span><span aria-hidden="true">›</span></button>
 ${shuttleHtml(c)}
 ${hasJunctions ? `<label><input type="checkbox" id="junctions"${s.junctions ? " checked" : ""}> Show trail junctions on the map</label>` : ""}
 <h2>About this route</h2>${routeDetailsHtml(c)}

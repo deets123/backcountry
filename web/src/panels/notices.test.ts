@@ -66,7 +66,7 @@ describe("refreshNotices", () => {
     const rec = { id: "r1-1", run: base([n("fee", "Entrance fee"), unknown]), index: 1 } as unknown as import("../offline/db").SavedTrip;
     const out = await refreshNotices(base([n("fee", "Entrance fee"), unknown]), 1, rec, {
       getRunNotices: async () => ({ notices: fresh, pending: false, checked_at: "2026-11-26T10:04:00Z" }),
-      put: async (r) => { puts.push(r); },
+      update: async (_id, change) => { puts.push(change(rec)); return true; },
     });
     expect(out?.run.candidates[0]?.notices).toEqual(fresh);
     expect(out?.run.search.notices_pending).toBe(false);
@@ -76,7 +76,7 @@ describe("refreshNotices", () => {
   it("stores the notices with the trip as it is now: a camp moved meanwhile stays, a deleted trip stays deleted", async () => {
     const run = base([n("fee", "Entrance fee")]), before = { id: "r1-1", run, index: 1, campsM: null } as unknown as SavedTrip;
     const puts: SavedTrip[] = [], fresh = [n("closure", "Trail closed")];
-    const deps = (now: SavedTrip | undefined) => ({ getRunNotices: async () => ({ notices: fresh, pending: false, checked_at: null }), get: async () => now, put: async (r: SavedTrip) => { puts.push(r); } });
+    const deps = (now: SavedTrip | undefined) => ({ getRunNotices: async () => ({ notices: fresh, pending: false, checked_at: null }), update: async (_id: string, change: (t: SavedTrip) => SavedTrip) => { if (now) puts.push(change(now)); return !!now; } });
     await refreshNotices(run, 1, before, deps({ ...before, campsM: [1200] }));
     expect(puts[0]!.campsM).toEqual([1200]); expect(puts[0]!.run.candidates[0]!.notices).toEqual(fresh);
     await refreshNotices(run, 1, before, deps(undefined)); expect(puts).toHaveLength(1);
@@ -84,7 +84,7 @@ describe("refreshNotices", () => {
   it("does nothing for a snapshot run and stores nothing for an unsaved trip", async () => {
     expect(await refreshNotices({ ...base(undefined), run_id: "partial" }, 1, null, { getRunNotices: async () => { throw new Error("not called"); } })).toBeNull();
     const puts: unknown[] = [];
-    const out = await refreshNotices(base(undefined), 1, null, { getRunNotices: async () => ({ notices: [unknown], pending: false, checked_at: null }), put: async (r) => { puts.push(r); } });
+    const out = await refreshNotices(base(undefined), 1, null, { getRunNotices: async () => ({ notices: [unknown], pending: false, checked_at: null }), update: async (_id, change) => { puts.push(change); return true; } });
     expect(out?.noticesNew).toEqual([]);
     expect(puts).toHaveLength(0);
   });
@@ -105,7 +105,7 @@ describe("review fixes", () => {
         geometry: { type: "LineString" as const, coordinates: [] }, pieces: [], waypoints: [], plan: null, features: [], profile: null, title: "", description: "", notes: [], notices: [unknown] }],
       data_sources: [], known_gaps: [], diff: null };
     const rec = { id: "r1-1", run, index: 1 } as unknown as import("../offline/db").SavedTrip;
-    const out = await refreshNotices(run, 1, rec, { getRunNotices: async () => ({ notices: [unknown], pending: true, checked_at: null }), put: async (r) => { puts.push(r); } });
+    const out = await refreshNotices(run, 1, rec, { getRunNotices: async () => ({ notices: [unknown], pending: true, checked_at: null }), update: async (_id, change) => { puts.push(change(rec)); return true; } });
     expect(out?.pending).toBe(true);
     expect(out?.run.search.notices_pending).toBe(true);  // the live view may keep polling
     expect(puts[0].run.search.notices_pending).toBe(false);  // the offline copy never says "Checking…"

@@ -20,7 +20,7 @@ describe("the Before you go page", () => {
   it("groups notices in order, with the ones about this route first, and ends with what's unknown", () => {
     const html = renderBefore(state([notice("info", "Info A"), notice("closure", "Park closure"), notice("fee", "Fee A"), notice("closure", "Route closure", true),
       notice("ticket", "Ticket A"), notice("rule", "Rule A"), notice("caution", "Caution A"), notice("camp", "Camp A"), unknown]));
-    expect([...dom(html).querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Permits", "Closures", "Rules and fees", "Good to know", "Still unknown"]);
+    expect([...dom(html).querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Permits", "Closures", "Rules and fees", "Good to know", "Found on the web", "Still unknown"]);
     const t = text(html), order = ["Ticket A", "Route closure", "Park closure", "Rule A", "Caution A", UNKNOWN].map((x) => t.indexOf(x));
     expect(order.every((i) => i >= 0)).toBe(true); expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(t).toContain("Fee A"); expect(t).toContain("Camp A"); expect(t).toContain("Info A");
@@ -45,7 +45,7 @@ describe("the Before you go page", () => {
   });
   it("goes back to the trip", () => {
     const root = dom(renderBefore(state([unknown]))), closeBefore = vi.fn();
-    bindBefore(root, { closeBefore });
+    bindBefore(root, { closeBefore, webMonth: vi.fn(), webAgain: vi.fn() });
     root.querySelector<HTMLElement>("#close-before")!.click();
     expect(closeBefore).toHaveBeenCalled();
   });

@@ -1,5 +1,5 @@
 import { acceptFriend, ApiError, areaStatus, cancelPlan, cancelRequest, chat, copyFriendTrip, declineFriend, deleteMyTrip, difficulty, getFinishes,
-  deleteHike, putHike, getFriends, getFriendTrip, getFriendTrips, getMe, getMyTrips, getRun, putMyTrip, requestFriend, setTripVisible, unfriend, getHikes, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
+  deleteHike, putHike, getFriends, getFriendTrip, getFriendTrips, getMe, getMyTrips, getRun, putMyTrip, requestFriend, setTripVisible, unfriend, getHikes, getPlan, getRegionNotices, getRegions, getRunNotices, getWebNotices, refreshWebNotices, getTrailheads, getTrails,
   getFeedPage, openArea, openFeedTrip, search, startFeed, startPlan, updateCheck, updateTrip } from "./api";
 import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
@@ -10,14 +10,14 @@ import type { Fix } from "./gps";
 import { editRecord, finishHike, hikedText, hikeStore, startHike, walked, type Hike, type HikeEnd } from "./hike";
 import { createLog } from "./hikelog";
 import { createMap, type TripMap } from "./map";
-import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
+import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent, changeTrip } from "./offline/db";
 import { refreshLevels } from "./offline/levels";
 import { keepLog, readLog } from "./offline/logcopy";
 import { saveTrip, tripId } from "./offline/save";
 import { createNav, openRoute, parseRoute } from "./nav";
 import { afterFailedPlan, runPlanJob, startInPlace } from "./planjob";
 import { coverageNote } from "./offline/tiles";
-import { bindBefore, renderBefore } from "./panels/before";
+import { bindBefore, patchBefore, renderBefore } from "./panels/before";
 import { foundText, historyFor } from "./chatlog";
 import { bindChat, patchChat, renderChatPage } from "./panels/chat";
 import { bindCompare, patchCompare, renderCompare, startLabel } from "./panels/compare";
@@ -29,7 +29,7 @@ import { bindSaved, renderSaved } from "./panels/saved";
 import { bindStats, patchStats, renderStats } from "./panels/stats";
 import { bindFriends, bindFriendTrip, friendRoutes, friendTitle, openFriendTripPatch, renderFriends, renderFriendTrip, routeKey, tripOnMap } from "./panels/friends";
 import { knownAreas, openSearchResult, type Target } from "./panels/search";
-import { sameControl } from "./panels/parts";
+import { sameControl, setPart } from "./panels/parts";
 import { bindSearchPage, patchSearchPage, renderSearchPage } from "./panels/searchpage";
 import { acceptUpdate, checkForUpdate, declineUpdate, reviewUpdate } from "./panels/update";
 import { lastLogin, removeHike, syncHikes, type HikeSync } from "./hikesync";
@@ -47,6 +47,7 @@ import type { Box } from "./offline/tiles";
 import { track } from "./track";
 import { startName, tripName } from "./tripname";
 import { createWakeLock } from "./wakelock";
+import { createOnWeb, monthsAhead } from "./webnotices";
 import { M_PER_MI } from "./format";
 import type { ChatMessage, Destination, GenerateRequest, Me, RecentArea, Region, Run, TrailFeatureCollection, Trailhead } from "./types";
 
@@ -56,11 +57,11 @@ const DRAG_SNAP_M = 150; // a dropped camp must land this close to the route lin
 const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", "selected", "trailheads", "regions", "recentAreas",
   "saved", "savedId", "campsM", "gps", "saving", "offline", "updateReady", "mapNote", "tilesMissing", "junctions",
   "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination",
-  "me", "myTrips", "friends", "friendTrips", "friendTrip", "day",
+  "me", "myTrips", "friends", "friendTrips", "friendTrip", "day", "web",
   "savedFilter", "cardOpen", "hikedForm", "hikes", "log", "logState", "logProblem", "who", "editHike", "ending", "awake", "following",
   "feed", "filters", "asked", "savingCard", "planNote", "pickingArea", "areaBusy", "trailNames", "parkNotices", "finishes"];
 // These draw only the pages that show them: an answer or a sent hike arriving must not touch a form elsewhere.
-const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { chat: ["chat"], chatBusy: ["chat"], chatError: ["chat"], hikes: ["saved", "trip", "stats"], log: ["saved", "trip", "stats"], who: ["saved", "trip", "stats"], logState: ["stats"], logProblem: ["stats"], editHike: ["stats"],
+const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { web: ["before", "trip"], chat: ["chat"], chatBusy: ["chat"], chatError: ["chat"], hikes: ["saved", "trip", "stats"], log: ["saved", "trip", "stats"], who: ["saved", "trip", "stats"], logState: ["stats"], logProblem: ["stats"], editHike: ["stats"],
   feed: ["explore"], asked: ["explore"], savingCard: ["explore"], planNote: ["explore", "search", "plan"], filters: ["search"], pickingArea: ["search"], trailNames: ["search"], areaBusy: ["search", "plan"], parkNotices: ["plan"], finishes: ["plan"] };
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving", "awake", "following"]); // updated in place (patchTrip, patchHike)
 const HIKE_KEYS = new Set<keyof State>(["hikes", "log", "who"]);  // on Saved and a trip's page these matter only when they'd say something else
@@ -230,7 +231,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       let out, waited = false;
       try {
         // a friend's trip whose area was removed to make room: it's being set up again; ask until it's back
-        ({ value: out, waited } = await whilePreparing(() => refreshNotices(cur.run!, n, rec, { getRunNotices, put: putTrip, get: getTrip }), {
+        ({ value: out, waited } = await whilePreparing(() => refreshNotices(cur.run!, n, rec, { getRunNotices, update: changeTrip }), {
           wait: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now(),
           onWait: (message) => { if (ask === noticesRefreshAsk) store.set({ status: message }); },
         }, NOTICES_POLL_MS, NOTICES_GIVE_UP_MS));
@@ -248,6 +249,21 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       await new Promise((r) => setTimeout(r, NOTICES_POLL_MS));
     }
   }
+
+  /** What web pages say about the open trip's area: asked for when Before you go is open, and once after a save, so the
+   * copy on the phone has it. Each check uses the month's searches, so no other page asks. */
+  const onWeb = createOnWeb({ get: () => store.get().web, set: (web) => store.set({ web }), ask: getWebNotices, refresh: refreshWebNotices, thisMonth: () => monthsAhead(new Date(), 1)[0]!,
+    keep: async (id, web) => {
+      const rec = store.get().saved.find((t) => t.id === id);
+      if (!rec || JSON.stringify(rec.web) === JSON.stringify(web)) return;
+      try { if (await changeTrip(id, (t) => ({ ...t, web }))) await refreshSaved(); } catch { /* it's on the page all the same, and is asked for again next time */ }
+    } });
+  function lookOnWeb() {
+    const s = store.get(), id = openTripId(s);
+    if (s.view !== "before" || !id || !s.run || s.offline || win?.navigator.onLine === false) return;
+    void onWeb.open(id, s.run.region, s.saved.find((t) => t.id === id)?.web ?? null);
+  }
+  win?.addEventListener("online", lookOnWeb);
 
   /** Offer newer trail data for an open saved trip, if the server has it. */
   async function offerUpdate(rec: SavedTrip) {
@@ -272,8 +288,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     const id = store.get().savedId;
     if (id) {
       try {
-        const rec = await getTrip(id);
-        if (rec) await putTrip({ ...rec, campsM });
+        await changeTrip(id, (rec) => ({ ...rec, campsM }));
       } catch (e) {
         store.set({ error: `Couldn't store the camp change on this phone: ${(e as Error).message}` });
         syncMap(store.get()); // markers go back to the stored camps
@@ -639,6 +654,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     /** A trip from a run already in hand (an address, or one from another device). */
     openRun(run: Run, n: number) { actions.openTrip(n, run); },
     openBefore() { store.set({ view: "before" }); },
+    webMonth(month: string) { void onWeb.pick(month); },
+    webAgain() { void onWeb.again(); },
     closeBefore() { nav.back(() => nav.replace(() => store.set({ view: "trip" }))); },  // replaced: else the two pages lead only to each other
     pickDay(day: number | null) {
       store.set({ day });
@@ -749,6 +766,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         let rec = await saveTrip(run, n, name, (p) => store.set({ saving: { id, ...p } }), saveAbort.signal, undefined, before?.campsM ?? null);
         if (inBeta()) { rec = await recordSave(rec, sync); await refreshMyTrips(); }
         await refreshSaved();
+        void onWeb.fetchFor(rec.id, run.region, rec.web ?? null);
         // The save took a while: only mark the trip on screen as saved if it is still this one.
         const open = openTripId(store.get()) === rec.id;
         store.set(open ? { saving: null, savedId: rec.id, campsM: rec.campsM, tilesMissing: false, status: rec.complete ? "Saved for offline." : "" }
@@ -891,6 +909,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         store.set({ saving: null, tripUpdate: null, hikes: hikes.records() });
         await actions.openSaved(saved.id);
         store.set({ status: "Updated to the newer trail data." });
+        void onWeb.fetchFor(saved.id, saved.run.region, rec.web ?? null);
       } catch (e) {
         store.set({ saving: null, tripUpdate: { id: rec.id, phase: "failed", message: `Couldn't save the updated trip: ${(e as Error).message} Your trip is unchanged.` } });
       }
@@ -1148,7 +1167,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     doc.body.dataset.layout = layoutOf(s.view);
     doc.body.dataset.view = s.view;
     tabs.hidden = !showTabs(s.view);
-    tabs.innerHTML = renderTabs(s);
+    setPart(tabs, renderTabs(s));  // only when it changes, and the tab with the keyboard keeps it
     if (sky !== null) panel.querySelector(".sky")!.scrollLeft = sky;
     if (strip) panel.querySelector(".day-nav")!.scrollLeft = strip;
     else if (s.view !== shownView) showPickedDay();
@@ -1223,10 +1242,10 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // don't touch other views, so buttons and form fields aren't replaced under the user's finger.
     // Explore and Search are updated in place while they stay open: trips and areas arrive at any moment
     const inPlace = s.view === prev.view && !changed.includes("offline") && !changed.includes("updateReady") && (changed.length > 0 || formChanged)
-      && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : s.view === "compare" ? patchCompare(panel, s) : s.view === "stats" ? patchStats(panel, s) : s.view === "plan" && !formChanged ? patchPlan(panel, s) : false);
+      && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : s.view === "compare" ? patchCompare(panel, s) : s.view === "before" ? patchBefore(panel, s) : s.view === "stats" ? patchStats(panel, s) : s.view === "plan" && !formChanged ? patchPlan(panel, s) : false);
     if (s.sheet !== prev.sheet) handle.parentElement!.className = `sheet sheet-${s.sheet}`;  // never a redraw: a drag mid-typing keeps the text
     if (s.view !== "explore") tapped = null;
-    if (inPlace) { if (s.me !== prev.me) tabs.innerHTML = renderTabs(s); }  // Friends is only there in the beta
+    if (inPlace) { if (s.me !== prev.me) setPart(tabs, renderTabs(s)); }  // Friends is only there in the beta
     else if (live && (s.view === "hike" ? patchHike(panel, s) : s.view === "chat" ? patchChatPage(s, prev) : s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
     else if (changed.length || formChanged) {
       render();
@@ -1238,6 +1257,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (usesArea(s.view) || (s.view === "trip" && !s.savedId && s.run?.region === s.region)) needArea();  // a trip's map shows the trails around it
     }
     if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);
+    if (s.view === "before" && (prev.view !== "before" || openTripId(s) !== openTripId(prev) || s.offline !== prev.offline)) lookOnWeb();
     if (s.day !== prev.day && s.view !== "hike") map?.setDay(s.day);
     const wasOpen = openTripId(prev), isOpen = openTripId(s);
     if (wide() && s.view === "compare" && s.run && (prev.view !== "compare" || s.run !== prev.run)) { const box = resultsBox(s.run); if (box) { map?.setInset(0); map?.fitBounds(box); } }

@@ -10,6 +10,7 @@ import type { Awake } from "./wakelock";
 import type { SavedTrip } from "./offline/db";
 import type { SaveProgress } from "./offline/save";
 import type { TripUpdate } from "./panels/update";
+import type { WebAsk } from "./webnotices";
 
 /** What Explore's list was searched for. The choices on Search can be changed without touching it. */
 export interface Asked { region: string; regionName: string; filters: Filters; destination: Destination | null }
@@ -42,6 +43,8 @@ export interface State {
   parkNotices: ParkNotices | null;
   /** Keys ("kind|text") of the open trip's notices that weren't in its saved copy. */
   noticesNew: string[];
+  /** What web pages say, for the trip whose Before you go was opened last. */
+  web: WebAsk | null;
   /** The plan screen's park-notices sheet is open (kept across re-renders). */
   parkNoticesOpen: boolean;
   /** Who is signed in (private beta), from /api/me; null until known. */
@@ -82,7 +85,7 @@ export const INITIAL: State = {
   saved: [], savedId: null, campsM: null, gps: { mode: "off" }, saving: null, tilesMissing: false, junctions: false, offline: false, updateReady: false, mapNote: null,
   chat: [], chatBusy: null, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
-  destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null, who: undefined, log: null, logState: null, logProblem: null,
+  destination: null, finishes: null, parkNotices: null, noticesNew: [], web: null, parkNoticesOpen: false, me: null, who: undefined, log: null, logState: null, logProblem: null,
   myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], savedFilter: "all", cardOpen: null, hikedForm: null, editHike: null, awake: "off", following: true, ending: false,
   filters: DEFAULT_FILTERS, picked: false, asked: null, feed: null, savingCard: null, results: null, planNote: null, pickingArea: false, areaBusy: false, trailNames: [],
 };
