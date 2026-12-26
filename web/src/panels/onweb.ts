@@ -33,14 +33,19 @@ function pagesHtml(items: WebItem[]): string {
 
 const off = (a: WebNotices | null) => a?.status === "off";
 
-/** When they're going, and Check again: apart from the answer, so one arriving never closes a picker that is open. */
+/** When they're going. Drawn from the month alone, so nothing that arrives closes a picker that is open. */
 export function webWhen(s: State): string {
   const { ask } = known(s);
   if (s.offline || !ask || off(ask.answer)) return "";
   const months = monthsAhead(), all = months.includes(ask.month) ? months : [ask.month, ...months];
+  return `<label for="web-month">Going in</label> <select id="web-month">${all.map((m) => `<option value="${m}"${m === ask.month ? " selected" : ""}>${monthName(m)}</option>`).join("")}</select>`;
+}
+/** While a check runs it says it can't be used, without being disabled: that would drop the keyboard. */
+export function webAgain(s: State): string {
+  const { ask } = known(s);
+  if (s.offline || !ask || off(ask.answer)) return "";
   const wait = ask.state === "looking" || (!ask.answer && !ask.problem);
-  return `<label for="web-month">Going in</label> <select id="web-month">${all.map((m) => `<option value="${m}"${m === ask.month ? " selected" : ""}>${monthName(m)}</option>`).join("")}</select>${
-    wait && !ask.answer?.checked_at ? "" : `<button type="button" class="link" id="web-again"${wait ? " disabled" : ""}>Check again</button>`}`;
+  return wait && !ask.answer?.checked_at ? "" : `<button type="button" class="link" id="web-again"${wait ? ' aria-disabled="true"' : ""}>Check again</button>`;
 }
 
 /** What the check is doing, or why there's no newer answer. */
@@ -51,7 +56,8 @@ export function webSaid(s: State): string {
   if (ask?.state === "slow") return "Still looking. It carries on without you, so come back in a few minutes.";
   if (!answer && !ask?.problem) return s.offline || !ask ? "Not checked for this trip. Open it online to look." : "";
   const why = answer?.message && !read ? answer.message.replace(/ The last answer is kept\.$/, "") : answer?.message;
-  return [ask?.problem, why].filter(Boolean).join(" ");
+  const n = answer?.items.length ?? 0;  // said aloud when it lands: the lines themselves are too long for that
+  return [ask?.problem, why].filter(Boolean).join(" ") || (read ? `${n || "No"} line${n === 1 ? "" : "s"} found.` : "");
 }
 
 export function webPages(s: State): string {
@@ -68,6 +74,7 @@ export function webPages(s: State): string {
 export function onWebSummary(s: State): string {
   const items = known(s).answer?.items ?? [], n = (k: WebKind) => items.filter((i) => i.kind === k).length;
   if (!items.length) return "";
-  const named = ([["closure", "closure"], ["permit", "permit"]] as const).flatMap(([k, w]) => (n(k) ? [`${n(k)} ${w}${n(k) === 1 ? "" : "s"}`] : [])), rest = items.length - n("closure") - n("permit");
-  return `On the web: ${named.length ? [...named, ...(rest ? [`${rest} more`] : [])].join(", ") : `${rest} line${rest === 1 ? "" : "s"}`}`;
+  // lines about closures, not closures: one can say a road has opened again
+  const named = MISSING.slice(0, 2).reverse().filter(([k]) => n(k)), rest = items.length - n("closure") - n("permit"), lines = (x: number) => `${x} line${x === 1 ? "" : "s"}`;
+  return `On the web: ${named.length ? [...named.map(([k, w], i) => `${i ? n(k) : lines(n(k))} about ${w}`), ...(rest ? [`${rest} more`] : [])].join(", ") : lines(rest)}`;
 }

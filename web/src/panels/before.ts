@@ -6,7 +6,7 @@ import { tripName } from "../tripname";
 import type { Notice, NoticeKind } from "../types";
 import { esc } from "./common";
 import { noticesHtml } from "./notices";
-import { saysPermit, webPages, webSaid, webWhen } from "./onweb";
+import { saysPermit, webAgain, webPages, webSaid, webWhen } from "./onweb";
 import { type Part, patchParts } from "./parts";
 
 const PERMITS: NoticeKind[] = ["permit", "ticket"];
@@ -56,9 +56,9 @@ const mine = (s: State) => currentCandidate(s)?.notices, pending = (s: State) =>
 const PARTS: Part[] = [
   ["b-status", (s) => (pending(s) ? `<p class="status" id="notices-status">Checking park notices…</p>` : "")],
   ["b-listed", (s) => listedHtml(mine(s), new Set(s.noticesNew), "h2", pending(s), saysPermit(s) ? " A web page below has a line about permits." : "")],
-  ["b-when", webWhen], ["b-said", (s) => esc(webSaid(s))], ["b-web", webPages],
+  ["b-when", webWhen], ["b-again", webAgain], ["b-said", (s) => esc(webSaid(s))], ["b-web", webPages],
   ["b-unknown", (s) => unknownHtml(mine(s), "h2")]];
-const HEADED: Record<string, string> = { "b-when": "<h2>Found on the web</h2>" };
+const AROUND: Record<string, [before: string, after: string]> = { "b-when": [`<h2>Found on the web</h2><div class="b-ask">`, ""], "b-again": ["", "</div>"] };
 
 /** The page is made of parts, so an answer that arrives redraws its own lines and nothing under a finger. */
 export function renderBefore(s: State): string {
@@ -66,7 +66,7 @@ export function renderBefore(s: State): string {
   const back = `<button class="link" id="close-before">Back to the trip</button><h1>Before you go</h1>`;
   if (!s.run || !c) return `${back}<p class="note">This trip isn't open any more.</p>`;
   return `<div id="before-page" data-trip="${esc(openTripId(s) ?? "")}">${back}<p class="note">${esc(tripName(s.run, c))}</p>
-${PARTS.map(([cls, html]) => `${HEADED[cls] ?? ""}<div class="${cls}"${cls === "b-said" ? ' role="status"' : ""}>${html(s)}</div>`).join("")}</div>`;
+${PARTS.map(([cls, html]) => `${AROUND[cls]?.[0] ?? ""}<div class="${cls}"${cls === "b-said" ? ' role="status"' : ""}>${html(s)}</div>${AROUND[cls]?.[1] ?? ""}`).join("")}</div>`;
 }
 
 /** False for another trip, which is drawn afresh. */

@@ -9,6 +9,7 @@ import { startName, tripName } from "../tripname";
 import type { Candidate, Run } from "../types";
 import { beforeSummary, routeNoticesHtml } from "./before";
 import { onWebSummary } from "./onweb";
+import { setPart } from "./parts";
 import { esc, kindName, knownGapsHtml, levelName, notesHtml } from "./common";
 import { segmentNames, startLabel } from "./compare";
 import { bindDays, daysHtml, type DayActions } from "./days";
@@ -114,7 +115,7 @@ ${s.mapNote ? `<p class="note" id="map-note">${esc(s.mapNote)}</p>` : ""}
 ${notesHtml(c.notes)}
 ${routeNoticesHtml(c.notices, new Set(s.noticesNew))}
 ${daysHtml(c, s.day, { editable: saved !== null, markerM: null })}
-<button class="nav-row" id="open-before"><span><b>Before you go</b><span class="note">${[beforeSummary(c.notices, !!run.search.notices_pending), onWebSummary(s)].filter(Boolean).join(". ")}</span></span><span aria-hidden="true">›</span></button>
+<button class="nav-row" id="open-before"><span><b>Before you go</b><span class="note">${beforeWords(s)}</span></span><span aria-hidden="true">›</span></button>
 ${shuttleHtml(c)}
 ${hasJunctions ? `<label><input type="checkbox" id="junctions"${s.junctions ? " checked" : ""}> Show trail junctions on the map</label>` : ""}
 <h2>About this route</h2>${routeDetailsHtml(c)}
@@ -124,6 +125,13 @@ ${hasJunctions ? `<label><input type="checkbox" id="junctions"${s.junctions ? " 
 ${knownGapsHtml(run.known_gaps)}
 <div class="page-bar">${status ? `<p class="status${s.error ? " error" : ""}" id="status">${esc(status)}</p>` : ""}
 ${s.saving ? saveHtml(s, c, saved) : ""}<div class="page-bar-row"><button class="primary" id="start-hike"${s.saving ? " disabled" : ""}>${s.hike?.tripId === `${run.run_id}-${c.index}` ? "Back to your hike" : "Start hike"}</button>${run.partial ? "" : `<button class="primary quiet" id="to-chat">Chat</button>`}<button class="primary quiet" id="to-files">GPX</button></div></div>`;
+}
+
+function beforeWords(s: State): string { return [beforeSummary(currentCandidate(s)?.notices, !!s.run?.search.notices_pending), onWebSummary(s)].filter(Boolean).join(". "); }
+/** What the web said, arriving while the trip is open: its row only, never a button someone is about to tap. */
+export function patchBeforeRow(root: ParentNode, s: State): void {
+  const row = root.querySelector("#open-before .note");
+  if (row) setPart(row, beforeWords(s));
 }
 
 /** Updates save progress in place, so a saved tile doesn't rebuild the panel under the user's finger. Returns false

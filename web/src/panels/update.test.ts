@@ -75,9 +75,9 @@ describe("the update steps", () => {
     expect(u).toEqual({ id: "old-1", phase: "failed", message: "missing: Canyon Trail. Your trip is unchanged." });
   });
   it("Keep my trip remembers the declined version on the phone", async () => {
-    const put = vi.fn(async () => {});
-    await declineUpdate(rec(), "2026-11-20", { put });
-    expect(put).toHaveBeenCalledWith(expect.objectContaining({ id: "old-1", declinedCut: "2026-11-20", run: rec().run }));
+    const stored: SavedTrip[] = [];
+    await declineUpdate("old-1", "2026-11-20", { change: async (_id, change) => { stored.push(change(rec())); return true; } });
+    expect(stored[0]).toEqual(expect.objectContaining({ id: "old-1", declinedCut: "2026-11-20", run: rec().run }));
   });
   it("Accept saves the new trip for offline, keeps moved camps that still fit, then removes the old one", async () => {
     const calls: string[] = [];

@@ -1,5 +1,6 @@
 // Every page has an address (after the #, which browsers never send to a server), so reload and the phone's back
 // button work. The store stays in charge: a change of page writes the address; going back opens what it says.
+import { ApiError } from "./api";
 import { onTrip } from "./selectors";
 import type { State, Store } from "./store";
 import type { Run } from "./types";
@@ -145,7 +146,7 @@ export interface OpenDeps {
   openSaved(id: string): Promise<void>;
   openRun(run: Run, n: number): void;
   openFriendTrip(owner: string, tripId: string): Promise<void>;
-  showExplore(page?: number): void | Promise<void>; showSearch(): void; showPlanner(): void; showResults(): void; showSaved(): Promise<void>; showStats(): void; showFriends(): Promise<void>;
+  showExplore(page?: number): void | Promise<void>; showSearch(): void; showPlanner(): void; /** Those of `run`, else the last ones there are. */ showResults(run?: Run): void; showSaved(): Promise<void>; showStats(): void; showFriends(): Promise<void>;
   inBeta(): Promise<boolean>;
   /** Opens the hike under way from the phone's copy of its trip; false when there is none. */
   resumeHike(): Promise<boolean>;
@@ -162,12 +163,12 @@ export async function openRoute(r: Route, d: OpenDeps): Promise<void> {
   if (r.page === "plan") return d.showPlanner();
   if (r.page === "results") {
     const have = d.results(), { view } = store.get();
-    if (!r.runId || have?.run_id === r.runId) return have ? d.showResults() : d.showExplore();
+    if (!r.runId || have?.run_id === r.runId) return have ? d.showResults(r.runId ? have : undefined) : d.showExplore();
     let run: Run | null = null, error: string | null = null;
-    try { run = await d.getRun(r.runId); } catch (e) { error = (e as Error).message; }
+    try { run = await d.getRun(r.runId); } catch (e) { error = e instanceof ApiError && e.status === 404 ? "Those results aren't on the server any more." : (e as Error).message; }
     if (store.get().view !== view) return;  // they went somewhere else while it loaded
     if (run) store.set({ results: run });
-    if (run || have) d.showResults(); else void d.showExplore();
+    if (run || have) d.showResults(run ?? have ?? undefined); else void d.showExplore();
     if (error) store.set({ error });
     return;
   }

@@ -1909,7 +1909,7 @@ Plan: `docs/superpowers/plans/2026-12-26-redesign-m6-connect.md`. The last miles
 - **A saved trip keeps the last answer** with its month and date, for offline. Two changes to a saved trip at the same moment
   (a camp, the park's notices, a web answer) no longer undo each other.
 - **The web is asked only** when Before you go opens and once after a save: each check uses 2 of the 900 searches a month, and
-  the chat's model. The trip page's row counts what is already known ("On the web: 1 closure, 4 more").
+  the chat's model. The trip page's row counts what is already known ("On the web: 1 line about closures, 4 more").
 - **Searching a place looks like that place**: its name is the heading, with its area under it, and "Search all of ... instead".
   Trips to it come first, then "Trails near ...". A name that only comes close is said to be that. The server half is
   branch `place-trips`; without it the page still works, with no nearby trails.
@@ -1922,6 +1922,18 @@ Plan: `docs/superpowers/plans/2026-12-26-redesign-m6-connect.md`. The last miles
   others near it. Before, it was the whole park, with trips up to 56 mi.
 - Web lines: Great Smoky Mountains 2 (nps.gov: a permit and reservation for all backcountry camping, the fee), Zion 8,
   Dolly Sods 6 (fs.usda.gov, page dated Apr 23, 2026). 25 to 66 s each.
+
+**Review.** A fresh reviewer found nothing critical, 4 important and 11 minor problems, all proven; all fixed test-first.
+- Important: the month picker closed when the first answer arrived (the pick was lost); a save's own check could put another
+  month's lines in the trip's copy; the trip page was redrawn under a finger when an answer landed; a trip deleted while it was
+  being saved again came back (older than this milestone; in the beta it could have come back shared with friends).
+- Minor: "Check again" was a dead end after a lost connection; three more places could undo another change to a saved trip; an
+  update to newer trail data dropped the web lines; an empty answer hid lines read before; stepping through months by keyboard
+  asked for each; "it carries on" was said when the server was gone; "1 closure" is now "1 line about closures"; two walks of
+  the same length from one start were taken for one trip; going back to older results during a search showed the new ones;
+  plain words for results that are gone; keyboard focus and screen readers.
+- Found while fixing those: a tab tapped while Saved was still reading its list was undone; a message said on opening an address
+  was wiped when the area's trails loaded. Both older than this milestone, both fixed.
 
 **Known gaps**
 - Not tried on a real phone.

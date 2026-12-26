@@ -3,7 +3,7 @@
 import { ApiError } from "./api";
 import type { WebNotices } from "./types";
 
-export const POLL_MS = 5_000, GIVE_UP_MS = 180_000;
+export const POLL_MS = 5_000, GIVE_UP_MS = 180_000, PICK_MS = 700;
 
 /** This month and the ones after it, as the server names them ("2026-12"), by the phone's calendar. */
 export function monthsAhead(now = new Date(), n = 12): string[] {
@@ -20,13 +20,14 @@ export interface Waiting { now(): number; wait(ms: number): Promise<void> }
 const REAL: Waiting = { now: () => Date.now(), wait: (ms) => new Promise((r) => setTimeout(r, ms)) };
 
 /** Passes on each answer until its check is done ("done"), three minutes have gone ("slow"), or `on` says nobody wants
- * it any more ("left"). A connection lost on the way is tried again; the first ask's failure is the caller's. */
+ * it any more ("left"). A connection lost on the way is tried again, and is the caller's when it never comes back; so is
+ * the first ask's failure. */
 export async function followCheck(ask: () => Promise<WebNotices>, on: (a: WebNotices) => boolean, { now, wait }: Waiting = REAL): Promise<"done" | "slow" | "left"> {
   const until = now() + GIVE_UP_MS;
   let answered = false;
   for (;;) {
     let a: WebNotices | null = null;
-    try { a = await ask(); answered = true; } catch (e) { if (!answered) throw e; }
+    try { a = await ask(); answered = true; } catch (e) { if (!answered || now() >= until) throw e; }
     if (a && !on(a)) return "left";
     if (a && !a.checking) return "done";
     if (now() >= until) return "slow";
@@ -57,31 +58,39 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function createOnWeb(d: OnWebDeps): OnWeb {
   let turn = 0;  // the latest ask: an earlier one's answer is for a month or a trip nobody is looking at
+  let unreached = false;  // the last ask never got to the server
+  const picked = new Map<string, string>();  // the month picked for each trip: a check for another one never replaces its copy
+  const { wait } = d.waiting ?? REAL;
   const change = (over: Partial<WebAsk>) => { const w = d.get(); if (w && !same({ ...w, ...over }, w)) d.set({ ...w, ...over }); };
 
   async function follow(first: (region: string, month: string) => Promise<WebNotices>): Promise<void> {
     const mine = ++turn, w = d.get();
     if (!w) return;
-    let ask = first;
+    let ask = first, last: WebNotices | null = null;
+    unreached = false;
     try {
       const how = await followCheck(() => { const f = ask; ask = d.ask; return f(w.region, w.month); }, (a) => {
         if (mine !== turn) return false;
-        change({ answer: a, state: a.checking ? "looking" : null, problem: null });
+        last = a;
+        const had = d.get()!.answer;  // lines that were read before stay, with their date, when the server has none to give
+        change({ answer: !worthKeeping(a) && had && worthKeeping(had) ? { ...had, status: a.status, message: a.message, checking: a.checking } : a, state: a.checking ? "looking" : null, problem: null });
         return true;
       }, d.waiting);
       if (mine !== turn || how === "left") return;
       if (how === "slow") change({ state: "slow" });
-      const { answer } = d.get()!;
-      if (answer && worthKeeping(answer)) await d.keep(w.tripId, answer);
+      const a = last as WebNotices | null;
+      if (a && worthKeeping(a)) await d.keep(w.tripId, a);
     } catch (e) {
-      if (mine === turn) change({ state: null, problem: e instanceof ApiError && e.status === 0 ? "Couldn't reach the server, so the web wasn't checked." : (e as Error).message });
+      if (mine !== turn) return;
+      unreached = e instanceof ApiError && e.status === 0;
+      change({ state: null, problem: unreached ? "Couldn't reach the server, so the web wasn't checked." : (e as Error).message });
     }
   }
   /** The month this trip is looked at for: the one picked here, else the one its copy is for, unless that has passed. */
   const monthFor = (tripId: string, region: string, kept: WebNotices | null) => {
     const w = d.get(), now = d.thisMonth();
-    const picked = w?.tripId === tripId ? w.month : kept?.month ?? (w?.region === region ? w.month : now);
-    return picked < now ? now : picked;
+    const month = picked.get(tripId) ?? kept?.month ?? (w?.region === region ? w.month : now);
+    return month < now ? now : month;
   };
 
   return {
@@ -96,14 +105,18 @@ export function createOnWeb(d: OnWebDeps): OnWeb {
     async pick(month) {
       const w = d.get();
       if (!w || w.month === month) return;
+      picked.set(w.tripId, month);
       d.set({ ...w, month, answer: null, state: "looking", problem: null });
-      await follow(d.ask);
+      const mine = ++turn;
+      await wait(PICK_MS);  // a keyboard steps through the months, and each one asked for uses the month's searches
+      if (mine === turn) await follow(d.ask);
     },
     async again() {
       const w = d.get();
       if (!w || w.state === "looking") return;
+      const has = w.answer && w.answer.status !== "pending" && !unreached;  // else see first what the server already has
       change({ state: "looking", problem: null });
-      await follow(d.refresh);
+      await follow(has ? d.refresh : d.ask);
     },
     async fetchFor(tripId, region, kept) {
       const w = d.get(), month = monthFor(tripId, region, kept);
@@ -111,7 +124,7 @@ export function createOnWeb(d: OnWebDeps): OnWeb {
       let last: WebNotices | null = null;
       try { await followCheck(() => d.ask(region, month), (a) => { last = a; return true; }, d.waiting); } catch { return; }  // the copy goes without: the page says so
       const a = last as WebNotices | null;
-      if (a && worthKeeping(a)) await d.keep(tripId, a);
+      if (a && worthKeeping(a) && (picked.get(tripId) ?? month) === month) await d.keep(tripId, a);
     },
   };
 }

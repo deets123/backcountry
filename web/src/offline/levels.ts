@@ -19,9 +19,9 @@ export interface DifficultyAnswer {
   level: Level | null; rating: Rating | null; difficulty_rules: DifficultyRules;
 }
 export interface LevelDeps {
-  difficulty(body: DifficultyBody): Promise<DifficultyAnswer>; put(t: SavedTrip): Promise<void>; now(): string;
-  /** The trip as stored now: the levels are added to it, so changes made while they were fetched are kept. */
-  get?(id: string): Promise<SavedTrip | undefined>;
+  difficulty(body: DifficultyBody): Promise<DifficultyAnswer>; now(): string;
+  /** The levels are added to the trip as stored now, so changes made while they were fetched are kept. */
+  change(id: string, change: (now: SavedTrip) => SavedTrip): Promise<boolean>;
 }
 
 export function needsLevels(t: SavedTrip): boolean {
@@ -48,11 +48,7 @@ export async function refreshLevels(trips: SavedTrip[], deps: LevelDeps): Promis
       const a = await deps.difficulty({ region: t.run.region, cut: t.run.data_cut ?? null, nights: c.plan?.nights ?? null,
         camps_m: c.plan ? c.plan.camps.map((cp) => cp.dist_m) : null, profile: c.profile!, segments: c.segments,
         geometry: c.geometry.coordinates });
-      const now = deps.get ? await deps.get(t.id) : t;
-      if (!now) continue;  // deleted while the levels were fetched
-      const leveled = withLevels(t, a, deps.now());
-      await deps.put({ ...now, run: leveled.run, levelsRefreshedAt: leveled.levelsRefreshedAt });
-      done.push(t.id);
+      if (await deps.change(t.id, (now) => withLevels(now, a, deps.now()))) done.push(t.id);  // else it was deleted meanwhile
     } catch { /* offline, or the region is gone from the server: try again next time */ }
   }
   return done;

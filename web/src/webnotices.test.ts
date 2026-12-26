@@ -81,7 +81,7 @@ describe("asking for the open trip", () => {
   it("an answer for the month before the last pick changes nothing", async () => {
     const x = setup(); await x.web.open("r1-1", "zion", null);
     let land!: (a: WebNotices) => void; vi.mocked(x.d.ask).mockImplementationOnce(() => new Promise((r) => { land = r; }));
-    const slow = x.web.pick("2027-01"); await x.web.pick("2027-02"); land(answer({ month: "2027-01" })); await slow;
+    const slow = x.web.pick("2027-01"); await new Promise((r) => setTimeout(r, 0)); expect(x.d.ask).toHaveBeenLastCalledWith("zion", "2027-01"); await x.web.pick("2027-02"); land(answer({ month: "2027-01" })); await slow;
     expect(x.now()).toMatchObject({ month: "2027-02", state: null }); expect(x.now().answer!.month).toBe("2027-02"); expect(x.kept.map(([, a]) => a.month)).not.toContain("2027-01");
   });
   it("waits while the server reads, and draws nothing again when nothing changed", async () => {
@@ -108,6 +108,29 @@ describe("asking for the open trip", () => {
   it("a check that never ends stops being waited for", async () => {
     const x = setup(); vi.mocked(x.d.ask).mockResolvedValue(looking); await x.web.open("r1-1", "zion", null);
     expect(x.now().state).toBe("slow"); expect(x.kept).toEqual([]);
+  });
+  it("the copy ends with the month they picked, though the save's own check lands last", async () => {
+    const x = setup(), lands: (() => void)[] = []; vi.mocked(x.d.ask).mockImplementation((_r, m) => (m === "2026-12" ? new Promise((r) => { lands.push(() => r(answer({ month: m }))); }) : Promise.resolve(answer({ month: m }))));
+    const save = x.web.fetchFor("r1-1", "zion", null); void x.web.open("r1-1", "zion", null); await x.web.pick("2027-04"); void x.web.open("r2-1", "zion", null); lands.forEach((l) => l()); await save;
+    expect(x.kept.filter(([id]) => id === "r1-1").map(([, a]) => a.month)).toEqual(["2027-04"]);  // even with another trip open by then
+  });
+  it("Check again, after the server couldn't be reached, first asks for what it already has", async () => {
+    const x = setup(); vi.mocked(x.d.ask).mockRejectedValueOnce(new ApiError("x", 0)); await x.web.open("r1-1", "zion", null); await x.web.again(); expect(x.d.refresh).not.toHaveBeenCalled(); expect(x.now()).toMatchObject({ problem: null, answer: { status: "ready" } });
+    await x.web.again(); expect(x.d.refresh).toHaveBeenCalledTimes(1);
+  });
+  it("stepping through the months asks only for the one they stop at", async () => {
+    const x = setup(); await x.web.open("r1-1", "zion", null); vi.mocked(x.d.ask).mockClear();
+    await Promise.all([x.web.pick("2027-01"), x.web.pick("2027-02"), x.web.pick("2027-03")]); expect(vi.mocked(x.d.ask).mock.calls.map(([, m]) => m)).toEqual(["2027-03"]); expect(x.now()).toMatchObject({ month: "2027-03", state: null });
+  });
+  it("an empty answer never takes away lines that were read before", async () => {
+    for (const status of ["off", "failed", "pending"] as const) {
+      const x = setup(), empty = answer({ status, checked_at: null, items: [], message: "why", checking: false }); vi.mocked(x.d.ask).mockResolvedValue(empty); await x.web.open("r1-1", "zion", answer());
+      expect(x.now().answer).toMatchObject({ status, message: "why", checked_at: answer().checked_at, items: answer().items }); expect(x.kept).toEqual([]);
+    }
+  });
+  it("a server that goes away while it checks isn't said to carry on", async () => {
+    const x = setup(); vi.mocked(x.d.ask).mockResolvedValueOnce(looking).mockRejectedValue(new ApiError("x", 0)); await x.web.open("r1-1", "zion", null);
+    expect(x.now()).toMatchObject({ state: null, problem: "Couldn't reach the server, so the web wasn't checked." });
   });
   it("a trip just saved gets the answer without changing the page", async () => {
     const x = setup(); vi.mocked(x.d.ask).mockResolvedValueOnce(looking); await x.web.fetchFor("r1-1", "zion", null);

@@ -26,11 +26,12 @@ test("web lines come in while it looks, under the page each is on, and nothing i
   const log = await web(page, (month, n) => (n < 3 ? answer({ month, status: "pending", checked_at: null, items: [], checking: true }) : answer({ month })));
   await planGrid(page); await openTrip(page); await expect(page.locator("#open-before")).toBeVisible(); expect(log.asked).toEqual([]);  // each check uses the month's searches
   await page.click("#open-before"); await expect(said(page)).toContainText("Looking at web pages for December 2026."); await expect(page.locator("#web-again")).toHaveCount(0);
-  const picker = page.locator("#web-month"); await picker.focus();
-  await expect(box(page)).toContainText("“Groups over 10 persons are prohibited in the Wilderness.”", { timeout: 20_000 }); await expect(picker).toBeFocused(); expect(log.asked).toEqual(["2026-12", "2026-12", "2026-12"]);
+  const picker = page.locator("#web-month"); await picker.focus(); await picker.evaluate((e) => { (window as unknown as { picker: Element }).picker = e; });
+  await expect(box(page)).toContainText("“Groups over 10 persons are prohibited in the Wilderness.”", { timeout: 20_000 }); await expect(picker).toBeFocused(); expect(await page.evaluate(() => (window as unknown as { picker: Element }).picker.isConnected)).toBe(true);  // else a phone's open picker closes, and the pick is lost
+  expect(log.asked).toEqual(["2026-12", "2026-12", "2026-12"]);
   await expect(box(page)).toContainText("fs.usda.gov, page date unknown"); await expect(box(page).getByRole("heading", { name: "Local news, not official" })).toBeVisible(); await expect(box(page)).toContainText("Nothing found about permits or fees. There may still be some.");
   await expect(box(page).getByRole("link", { name: "Dolly Sods Wilderness | Forest Service" })).toHaveAttribute("href", FS); await expect(page.locator("#before-page h2").last()).toHaveText("Still unknown");
-  await page.click("#close-before"); await expect(page.locator("#open-before")).toContainText("On the web: 1 closure, 1 more");
+  await page.click("#close-before"); await expect(page.locator("#open-before")).toContainText("On the web: 1 line about closures, 1 more");
 });
 
 test("another month asks for that month, and Check again says when it's too soon", async ({ page }) => {
@@ -46,7 +47,7 @@ test("a server without a search key says web pages aren't checked", async ({ pag
 
 test("a saved trip keeps the lines and its month for offline", async ({ page, context }) => {
   const log = await web(page, (month) => answer({ month })); await saveOne(page); await expect.poll(() => log.asked).toEqual(["2026-12"]);  // once, for the copy
-  await page.click("[data-open]"); await expect(page.locator("#open-before")).toContainText("On the web: 1 closure, 1 more"); await page.click("#open-before"); await page.selectOption("#web-month", "2027-05"); await expect(box(page)).toContainText("For May 2027");
+  await page.click("[data-open]"); await expect(page.locator("#open-before")).toContainText("On the web: 1 line about closures, 1 more"); await page.click("#open-before"); await page.selectOption("#web-month", "2027-05"); await expect(box(page)).toContainText("For May 2027");
   await page.waitForTimeout(300); log.down = true; await context.setOffline(true); await page.reload(); await expect(box(page)).toContainText("For May 2027, checked Dec 25, 2026."); await expect(box(page)).toContainText("Groups over 10"); await expect(page.locator("#web-month, #web-again")).toHaveCount(0);
 });
 
@@ -76,4 +77,29 @@ test("the tab someone is on by keyboard keeps the focus when the page changes un
 test("typing where to go before the areas have loaded isn't interrupted when they do", async ({ page }) => {
   let go = () => {}; const held = new Promise<void>((r) => { go = r; }); await page.route("**/api/regions", async (route) => { await held; await route.continue(); });
   await page.goto("/#/search"); const box = page.locator("#area-search"); await box.click(); await page.keyboard.type("al"); go(); await expect(page.locator("#keep-area")).toBeVisible(); await expect(box).toBeFocused(); await page.keyboard.type("um"); await expect(box).toHaveValue("alum");
+});
+
+test("an answer arriving on the trip page changes its row, and nothing under a finger", async ({ page }) => {
+  let ready = false; await web(page, (month) => (ready ? answer({ month }) : answer({ month, status: "pending", checked_at: null, items: [], checking: true })));
+  await toBefore(page); await expect(said(page)).toContainText("Looking"); await page.click("#close-before"); const save = page.locator("#save-offline"); await save.focus(); const at = (await save.boundingBox())!;
+  await page.mouse.move(at.x + 20, at.y + 10); await page.mouse.down(); ready = true; await expect(page.locator("#open-before")).toContainText("On the web: 1 line about closures, 1 more", { timeout: 9000 }); await expect(save).toBeFocused(); await page.mouse.up(); await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
+});
+
+test("a trip deleted while it's saved again stays deleted", async ({ page }) => {
+  await saveOne(page); await page.click("[data-open]"); await expect(page.locator("#saved-line")).toBeVisible(); let go = () => {}; const held = new Promise<void>((r) => { go = r; }); await page.route(/basemap\.nationalmap\.gov/, async (route) => { await held; await route.fulfill({ status: 200, contentType: "image/png", path: "e2e/tile.png", headers: { "access-control-allow-origin": "*" } }).catch(() => {}); });
+  await page.evaluate(() => { const { actions, store } = (window as unknown as { backcountry: { actions: { save(): Promise<void> }; store: { get(): { saving: unknown } } } }).backcountry; void actions.save(); return store.get().saving; });
+  await page.evaluate(() => { location.hash = "#/saved"; }); await expect(page.locator(".saved-trip")).toHaveCount(1); page.on("dialog", (d) => void d.accept()); await page.locator("[data-more]").first().click(); await page.locator("[data-delete]").first().click(); await expect(page.locator(".saved-trip")).toHaveCount(0);
+  go(); await page.waitForTimeout(1500); await expect(page.locator(".saved-trip")).toHaveCount(0); expect((await page.locator("#status").allInnerTexts()).join()).not.toMatch(/Saved|cancelled/); await page.reload(); await expect(page.getByText("No saved trips yet")).toBeVisible();
+});
+
+test("an address of results that aren't there any more says so plainly", async ({ page }) => {
+  await page.goto("/#/results/gone123"); await expect(page.locator("#status")).toContainText("Those results aren't on the server any more."); await expect(page.locator("#status")).not.toContainText("Loading"); await expect(page.locator("#status")).toContainText("Those results");
+});
+
+test("a tab tapped while Saved is still reading its list isn't undone by it", async ({ page }) => {
+  await page.addInitScript(() => {  // the tap lands exactly while the page's own read of the list is on its way
+    const real = IDBObjectStore.prototype.getAll; let n = 0;
+    IDBObjectStore.prototype.getAll = function (...a: Parameters<typeof real>) { if (this.name === "trips" && ++n === 3) void Promise.resolve().then(() => document.querySelector<HTMLElement>('[data-tab="stats"]')!.click()); return real.apply(this, a); };
+  });
+  await page.goto("/#/saved"); await expect(page).toHaveURL(/#\/stats$/); await page.waitForTimeout(500); await expect(page).toHaveURL(/#\/stats$/); await expect(page.locator('[data-tab="stats"]')).toHaveAttribute("aria-current", "page");
 });

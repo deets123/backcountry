@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./api";
 import { runOf, trip } from "./fixtures/trip";
 import { createNav, hashOf, openRoute, parseRoute, routeOf, type Nav, type Route } from "./nav";
 import type { Feed } from "./feed";
@@ -179,6 +180,12 @@ describe("opening an address", () => {
   });
   it("results that are here already aren't asked for", async () => {
     const { store, deps } = setup(); deps.results = () => run; await openRoute({ page: "results", runId: "r1" }, deps); expect(deps.getRun).not.toHaveBeenCalled(); expect(store.get().view).toBe("compare");
+  });
+  it("results that aren't on the server any more, or are someone else's, are said so in plain words", async () => {
+    const { store, deps } = setup(); deps.getRun = vi.fn(async () => { throw new ApiError("No run 'gone123'", 404); }); await openRoute({ page: "results", runId: "gone123" }, deps); expect(store.get().error).toBe("Those results aren't on the server any more.");
+  });
+  it("results opened by address are the ones shown, though another search is running", async () => {
+    const { deps } = setup(); deps.results = () => run; await openRoute({ page: "results", runId: "r1" }, deps); expect(deps.showResults).toHaveBeenCalledWith(run);
   });
   it("results that are gone say so, on Explore, or over the last ones there are", async () => {
     const a = setup(); a.deps.getRun = vi.fn(async () => { throw new Error("No run 'r7'"); }); await openRoute({ page: "results", runId: "r7" }, a.deps); expect(a.store.get()).toMatchObject({ view: "plan", error: "No run 'r7'" });

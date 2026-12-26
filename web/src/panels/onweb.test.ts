@@ -68,7 +68,7 @@ describe("while it looks, and when it can't", () => {
     const s = state(ask({ state: "looking" })); expect(words(s)).toContain("Looking at web pages for December 2026. It takes about a minute."); expect(words(s)).not.toContain("Nothing found"); expect(again(s)).toBeNull();
   });
   it("keeps the earlier answer in sight while it checks again", () => {
-    const s = state(ask({ state: "looking", answer: answer([RULE], { checking: true }) })); expect(words(s)).toContain("Checking again…"); expect(words(s)).toContain("Dogs must be leashed."); expect(again(s)!.disabled).toBe(true);
+    const s = state(ask({ state: "looking", answer: answer([RULE], { checking: true }) })); expect(words(s)).toContain("Checking again…"); expect(words(s)).toContain("Dogs must be leashed."); expect(again(s)!.getAttribute("aria-disabled")).toBe("true");
   });
   it("says it's slow, and that it goes on by itself", () => { expect(words(state(ask({ state: "slow" })))).toContain("Still looking. It carries on without you, so come back in a few minutes."); });
   it("a failed check says why, over the last good answer; with none, it doesn't speak of one", () => {
@@ -84,6 +84,7 @@ describe("while it looks, and when it can't", () => {
     const s = state(null, { offline: true, ...saved(answer([RULE], { month: "2026-10" })) }); expect(words(s)).toContain("Dogs must be leashed."); expect(words(s)).toContain("For October 2026, checked Dec 25, 2026."); expect(again(s)).toBeNull(); expect(renderBefore(s)).not.toContain("web-month");
     expect(words(state(null, { offline: true, ...saved() }))).toContain("Not checked for this trip. Open it online to look.");
     expect(words(state(ask({ problem: "Couldn't reach the server, so the web wasn't checked." }), saved(answer([RULE]))))).toContain("Dogs must be leashed.");
+    const off = words(state(ask({ answer: answer([RULE], { status: "off" }) }))); expect(off).toContain("Web pages aren't checked on this server."); expect(off).toContain("Dogs must be leashed.");  // read before: still these pages' words, with their date
   });
   it("another trip's answer isn't this one's", () => { expect(words(state(ask({ tripId: "r9-1", answer: answer([RULE]) })))).not.toContain("Dogs must be leashed."); });
 });
@@ -102,13 +103,21 @@ describe("the month and Check again", () => {
     const p = pick(); p.focus(); store.set({ web: ask({ answer: answer([RULE, CLOSED]) }) }); store.set({ run: { ...run, search: { ...run.search, notices_pending: true } } });
     expect(pick()).toBe(p); expect(document.activeElement).toBe(p); expect(root.textContent).toContain("Forest Road 75"); expect(root.textContent).toContain("Checking park notices");
   });
+  it("nor does the first answer, or a check starting and ending; what they pick meanwhile is heard", () => {
+    store.set({ web: ask({ state: "looking" }) }); const p = pick(); p.focus(); a.webMonth.mockClear(); store.set({ web: ask({ answer: answer([RULE]) }) }); expect(pick()).toBe(p);
+    store.set({ web: ask({ state: "looking", answer: answer([RULE]) }) }); store.set({ web: ask({ answer: answer([RULE]) }) }); expect(pick()).toBe(p); p.value = "2027-04"; p.dispatchEvent(new Event("change", { bubbles: true })); expect(a.webMonth).toHaveBeenCalledWith("2027-04");
+  });
+  it("Check again keeps the keyboard while it checks", () => {
+    root.querySelector<HTMLElement>("#web-again")!.focus(); store.set({ web: ask({ state: "looking", answer: answer([RULE]) }) }); expect(document.activeElement?.id).toBe("web-again"); expect(document.activeElement?.getAttribute("aria-disabled")).toBe("true");
+    store.set({ web: ask({ answer: answer([RULE, CLOSED]) }) }); expect(document.activeElement?.id).toBe("web-again"); expect(root.querySelector(".b-said")!.textContent).toBe("2 lines found.");  // said aloud when it lands
+  });
   it("another trip draws the page afresh", () => { expect(patchBefore(root, { ...store.get(), selected: 2 })).toBe(false); });
 });
 
 describe("the trip page's row", () => {
   it("counts what the web had, when that is already known", () => {
-    expect(onWebSummary(state(ask({ answer: answer([RULE, CLOSED, NEWS]) })))).toBe("On the web: 2 closures, 1 more"); expect(onWebSummary(state(null, saved(answer([item("permit", "P."), RULE, RULE]))))).toBe("On the web: 1 permit, 2 more"); expect(onWebSummary(state(null, saved(answer([RULE]))))).toBe("On the web: 1 line");
+    expect(onWebSummary(state(ask({ answer: answer([RULE, CLOSED, NEWS]) })))).toBe("On the web: 2 lines about closures, 1 more"); expect(onWebSummary(state(null, saved(answer([item("permit", "P."), RULE, RULE]))))).toBe("On the web: 1 line about permits, 2 more"); expect(onWebSummary(state(null, saved(answer([RULE]))))).toBe("On the web: 1 line"); expect(onWebSummary(state(null, saved(answer([RULE, CLOSED, item("permit", "P.")]))))).toBe("On the web: 1 line about closures, 1 about permits, 1 more");
     expect(onWebSummary(state(null))).toBe(""); expect(onWebSummary(state(ask({ answer: answer([]) })))).toBe("");
-    expect(dom(renderTrip(state(ask({ answer: answer([CLOSED]) }), { view: "trip" }))).querySelector("#open-before")!.textContent).toContain("permits and closures unknown. On the web: 1 closure");
+    expect(dom(renderTrip(state(ask({ answer: answer([CLOSED]) }), { view: "trip" }))).querySelector("#open-before")!.textContent).toContain("permits and closures unknown. On the web: 1 line about closures");
   });
 });
