@@ -507,7 +507,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (a && a.region === s.region) store.set({ filters: a.filters, destination: a.destination });
       actions.showSearch();
     },
-    showSearch() { store.set((s) => ({ view: "search", pickingArea: false, error: null, ...(s.areaBusy || loadingRegion ? {} : { status: "" }) })); },
+    showSearch() { store.set((s) => ({ view: "search", pickingArea: s.view === "search" && s.pickingArea, error: null, ...(s.areaBusy || loadingRegion ? {} : { status: "" }) })); },
     showTrips() {
       const s = store.get();
       if (!s.region) return;
@@ -1349,7 +1349,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const saved = store.get().region;
       const known = (id: string) => regions.some((r) => r.id === id) || recentAreas.some((r) => r.id === id);
       const id = saved && known(saved) ? saved : regions[0]?.id;
-      if (id && id !== saved) store.set((s) => ({ ...cleared(s), region: id }));
+      const typing = store.get().view === "search" && !saved && (!!store.get().searchQuery || doc.activeElement?.id === "area-search");  // where they want to go: the box stays theirs
+      if (id && id !== saved) store.set((s) => ({ ...cleared(s), region: id, pickingArea: s.pickingArea || typing }));
       if (opened) { if (usesArea(store.get().view)) needArea(); return; }  // else the area is loaded when a page needs it
       if (kept) store.set({ error: kept });
       if (addressed) { if (store.get().view === "explore") void actions.showFeed(store.get().feed?.page); }  // tried again

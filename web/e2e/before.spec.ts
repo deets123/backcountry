@@ -72,3 +72,8 @@ test("a trip saved from an earlier search is shown as saved by the next one, and
 test("the tab someone is on by keyboard keeps the focus when the page changes under it", async ({ page }) => {
   await page.goto("/#/saved"); const stats = page.locator('[data-tab="stats"]'); await stats.focus(); await page.keyboard.press("Enter"); await expect(page).toHaveURL(/#\/stats$/); await expect(stats).toHaveAttribute("aria-current", "page"); await expect(stats).toBeFocused();
 });
+
+test("typing where to go before the areas have loaded isn't interrupted when they do", async ({ page }) => {
+  let go = () => {}; const held = new Promise<void>((r) => { go = r; }); await page.route("**/api/regions", async (route) => { await held; await route.continue(); });
+  await page.goto("/#/search"); const box = page.locator("#area-search"); await box.click(); await page.keyboard.type("al"); go(); await expect(page.locator("#keep-area")).toBeVisible(); await expect(box).toBeFocused(); await page.keyboard.type("um"); await expect(box).toHaveValue("alum");
+});

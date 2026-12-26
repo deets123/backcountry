@@ -1895,3 +1895,37 @@ picked another one than a Mac. It now starts from the stored trips.
   Rocks Trailhead"), while its own page works out a name from its trails.
 - A hike edited from "stopped early" to "all of it" on a device without the trip, when its camps had been moved, gets one long last day.
 - The heights under the skyline come from about 120 points a hike, so a sharp summit can be a few feet higher than written.
+
+## Redesign milestone 6 — Found on the web, and searching a place (built 2026-12-26; awaiting your check)
+
+Plan: `docs/superpowers/plans/2026-12-26-redesign-m6-connect.md`. The last milestone of the redesign.
+
+**Built**
+- **Before you go has "Found on the web"**: sentences copied from official pages, then "Local news, not official". Each is in
+  quotation marks under the page it's on, with a link, the site, and the page's date or "page date unknown". It says what
+  nothing was found about ("There may still be some."), and the page still ends with what is unknown.
+- **You pick the month you're going** (this one or the next 11), and "Check again" asks for a fresh check, once an hour for an
+  area. While a check runs (about a minute) the page says so and keeps the earlier answer in sight.
+- **A saved trip keeps the last answer** with its month and date, for offline. Two changes to a saved trip at the same moment
+  (a camp, the park's notices, a web answer) no longer undo each other.
+- **The web is asked only** when Before you go opens and once after a save: each check uses 2 of the 900 searches a month, and
+  the chat's model. The trip page's row counts what is already known ("On the web: 1 closure, 4 more").
+- **Searching a place looks like that place**: its name is the heading, with its area under it, and "Search all of ... instead".
+  Trips to it come first, then "Trails near ...". A name that only comes close is said to be that. The server half is
+  branch `place-trips`; without it the page still works, with no nearby trails.
+- **The results keep their address** (`#/results/<id>`), so a reload stays on them. **A saved trip is recognized** when another
+  search finds it again. The tab bar keeps the keyboard focus. Typing on Search before the areas have loaded isn't interrupted.
+- Server: a web answer says whether its check is still going (`checking`; contract section 3).
+
+**Checked on real data** (both branches together, throwaway server, real search and model, 6 searches used)
+- "alum cave bluffs", day hike under 5 mi: the 4.6 mi out and back to Alum Cave first, then Chimney Tops, Road Prong and
+  others near it. Before, it was the whole park, with trips up to 56 mi.
+- Web lines: Great Smoky Mountains 2 (nps.gov: a permit and reservation for all backcountry camping, the fee), Zion 8,
+  Dolly Sods 6 (fs.usda.gov, page dated Apr 23, 2026). 25 to 66 s each.
+
+**Known gaps**
+- Not tried on a real phone.
+- Some Zion lines are for commercial guides, or have the wrong subject (a fine for hiking without a permit is under "Fee"). The
+  words and the link are right; choosing them is the server's part.
+- A search of the web is by area, not by trail, so a line can be about another part of the park.
+- The month you pick is kept with a saved trip, but not for an unsaved one after a reload.
