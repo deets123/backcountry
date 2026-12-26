@@ -1,7 +1,7 @@
 import type { SavedTrip } from "../offline/db";
 import { describe, expect, it } from "vitest";
 import { INITIAL } from "../store";
-import type { Candidate, Run } from "../types";
+import type { Candidate, LoggedHike, Run } from "../types";
 import { startHike } from "../hike";
 import { patchTrip, renderTrip } from "./trip";
 
@@ -89,6 +89,11 @@ describe("renderTrip, offline parts", () => {
     expect(html).toContain('id="start-hike">Start hike'); expect(html).not.toContain('id="locate"');
     expect(renderTrip({ ...base, hike: startHike("r1-1", new Date(), "u") })).toContain('id="start-hike">Back to your hike');
     expect(renderTrip({ ...base, hike: startHike("other-1", new Date(), "u") })).toContain('id="start-hike">Start hike');
+  });
+  it("lists another device's hikes of it too, not those removed there", () => {
+    const t = saved(), body = { run_id: "r1", candidate: 1, started_on: "2026-10-09", finished_on: "2026-10-11", walked_m: null, day_ends_m: null }, far = { hike_id: "far", started_on: "2026-08-01", finished_on: "2026-08-03", walked_m: null, day_ends_m: null, name: "x", days: [], trip: { run_id: "r1", candidate: 1 } } as unknown as LoggedHike;
+    const html = renderTrip({ ...INITIAL, run: t.run, view: "trip", saved: [t], savedId: t.id, who: null, log: { login: null, hikes: [far], at: "x" }, hikes: [{ hike_id: "h1", tripId: "r1-1", sent: true, by: null, body }] });
+    expect(html).toContain("Hiked Aug 1 to Aug 3, 2026"); expect(html).toContain('data-unhike="far"'); expect(html).not.toContain('data-unhike="h1"');
   });
   it("lists when this trip was hiked, each with Remove", () => {
     const t = saved(), body = { run_id: "r1", candidate: 1, started_on: "2026-10-09", finished_on: "2026-10-11", walked_m: null, day_ends_m: null };

@@ -1,13 +1,13 @@
 // Saved trips as cards: what's on this phone, what has been hiked, friends' trips, and trips saved on other devices.
 import { shortLocalDate } from "../format";
-import { finishOn, hikedText, localDate, sentNote } from "../hike";
+import { finishOn, hikedText, localDate } from "../hike";
 import { megabytes } from "../offline/tiles";
 import type { SavedTrip } from "../offline/db";
-import { campsApplied } from "../selectors";
+import { campsApplied, hikesOfTrip } from "../selectors";
 import type { State } from "../store";
 import { startName, tripName } from "../tripname";
 import type { Candidate, MyTrip } from "../types";
-import { esc } from "./common";
+import { esc, followStart } from "./common";
 import { friendCard, summaryFacts } from "./friends";
 import { cardFacts, tripCard } from "./tripcard";
 
@@ -45,9 +45,9 @@ function hikedForm(t: SavedTrip, now: Date): string {
 }
 
 function savedCard(s: State, t: SavedTrip, now: Date): string {
-  const c = candidate(t), id = esc(t.id), hikes = s.hikes.filter((h) => h.tripId === t.id), hiking = s.hike?.tripId === t.id;
+  const c = candidate(t), id = esc(t.id), hikes = hikesOfTrip(s, t.id), hiking = s.hike?.tripId === t.id;
   const notes = [`<p>From ${esc((c && startName(c)) ?? t.startName)}${t.campsM ? ", camps moved by you" : ""}</p>`,
-    ...hikes.map((h) => `<p class="hiked">${esc(hikedText(h))}${sentNote(h) ? ` <span class="note">${sentNote(h)}</span>` : ""}</p>`), t.complete ? "" : `<p class="error">Offline map incomplete</p>`];
+    ...hikes.map((h) => `<p class="hiked">${esc(hikedText(h))}${h.note ? ` <span class="note">${esc(h.note)}</span>` : ""}</p>`), t.complete ? "" : `<p class="error">Offline map incomplete</p>`];
   const button = hiking ? `<span class="hiking-now">Hiking now</span>` : `<button type="button" class="chip-button" data-hiked="${id}">${hikes.length ? "Hiked it again" : "I hiked this"}</button>`;
   return tripCard({ name: c ? tripName(t.run, c) : "Trip", facts: c ? cardFacts(c) : "", c, basemap: maps(t).includes(s.basemap) ? s.basemap : "topo", cls: "saved-trip", open: `data-open="${id}"`,
     body: `${notes.join("")}<div class="card-buttons">${button}<button type="button" class="round small" data-more="${id}" aria-label="Options" aria-expanded="${s.cardOpen === t.id}">···</button></div>`,
@@ -62,7 +62,7 @@ function otherDevice(m: MyTrip): string {
 
 export function renderSaved(s: State, now = new Date()): string {
   const beta = s.me?.beta === true, filter: Filter = s.savedFilter === "friends" && !beta ? "all" : s.savedFilter;
-  const status = [s.status, s.error].filter(Boolean).join(" "), hiked = (t: SavedTrip) => s.hikes.some((h) => h.tripId === t.id);
+  const status = [s.status, s.error].filter(Boolean).join(" "), hiked = (t: SavedTrip) => hikesOfTrip(s, t.id).length > 0;
   const chips = FILTERS.filter(([k]) => beta || k !== "friends").map(([k, label]) => `<button type="button" class="chip-button" data-filter="${k}" aria-pressed="${k === filter}">${label}</button>`).join("");
   const head = `<h1>Saved trips</h1>${status ? `<p class="status${s.error ? " error" : ""}" id="status">${esc(status)}</p>` : ""}<div class="ask" role="group" aria-label="Show">${chips}</div>`;
   if (filter === "friends") {
@@ -101,7 +101,6 @@ export function bindSaved(root: HTMLElement, get: () => State, actions: SavedAct
   const form = root.querySelector<HTMLElement>("#hiked-form");
   if (!form) return;
   const [start, finish] = ["started", "finished"].map((n) => form.querySelector<HTMLInputElement>(`[name="${n}"]`)!) as [HTMLInputElement, HTMLInputElement];
-  finish.addEventListener("input", () => { finish.dataset.byHand = "1"; });  // on the box, so it's kept when the page is drawn again
-  start.addEventListener("input", () => { if (!finish.dataset.byHand) finish.value = finishOn(start.value, Number(form.dataset.nights)); });
+  for (const box of [start, finish]) box.addEventListener("input", () => followStart(form, box));
   form.querySelector<HTMLElement>("#hiked-save")!.addEventListener("click", (e) => actions.recordPast((e.currentTarget as HTMLElement).dataset.trip!, start.value, finish.value));
 }

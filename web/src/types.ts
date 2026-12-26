@@ -197,3 +197,19 @@ export interface FriendTripView {
   trip_id: string; owner: Person; name: string; region: string; data_cut: string | null;
   data_sources: Run["data_sources"]; known_gaps: string[]; candidate: Candidate;
 }
+
+// --- the hike log (docs/superpowers/specs/2026-12-23-redesign-backend-contract.md, section 2) ---
+/** Each point is [meters from the trip's start, feet]; feet are null where the elevation is unknown. */
+export interface LoggedDay { index: number; length_m: number; gain_ft: number | null; profile: [number, number | null][] }
+export interface LoggedHike {
+  hike_id: string; name: string; region: string | null; region_name: string; kind: Candidate["kind"]; level: Level | null;
+  started_on: string; finished_on: string; nights: number; complete: boolean; length_m: number; gain_ft: number | null; days: LoggedDay[];
+  /** As they were sent: how far they got when they stopped early, and where the days ended when camps were moved. */
+  walked_m: number | null; day_ends_m: number[] | null;
+  /** The trip it was planned as, all of it. */
+  trip: { run_id: string; candidate: number; available: boolean; length_m: number };
+}
+export interface HikeLogAnswer {
+  hikes: LoggedHike[];
+  totals: { hikes: number; length_m: number; gain_ft: number; gain_unknown: number; nights: number; areas: number; longest_day_m: number | null; hardest: { hike_id: string; level: Level } | null };
+}

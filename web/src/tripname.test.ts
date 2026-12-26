@@ -50,3 +50,15 @@ describe("names made from a start's description", () => {
     const c = trip(5, null, { name: "Loop from A | B @ C" }); expect(tripName(runOf(c), c)).toBe("Loop from A");
   });
 });
+
+describe("names from before trips had names", () => {
+  it.each([
+    ["trailhead bear_rocks (Bear Rocks Trailhead) to trailhead bear_rocks (Bear Rocks Trailhead) (loop)", "Loop from Bear Rocks Trailhead"],
+    ["Bear Rocks Trailhead to Bear Rocks Trailhead (loop)", "Loop from Bear Rocks Trailhead"],
+    ["West Rim Trailhead North | West Rim Trail @ Lava Point Road to Grotto Trailhead (one way)", "One way from West Rim Trailhead North to Grotto Trailhead"],
+    ["Saddle Trail @ Old Rag Fire Road to Saddle Trail @ Old Rag Fire Road (lollipop)", "Lollipop from Saddle Trail at Old Rag Fire Road"],
+    ["Artist In-Residence Parking | Grotto Trail @ unnamed track out and back", "Out and back from Artist In-Residence Parking"],
+    ["osm:node/12 to osm:node/12 (loop)", "Unnamed loop"], ["osm:node/12 to Grotto Trailhead (one way)", "One way to Grotto Trailhead"],
+    ["Bear Rocks out and back", "Bear Rocks out and back"], ["Road to Nowhere and Red Creek loop", "Road to Nowhere and Red Creek loop"],
+  ])("%s", async (name, expected) => { const { tidyName } = await import("./tripname"); expect(tidyName(name)).toBe(expected); });
+});

@@ -22,9 +22,24 @@ export function finishName(c: Candidate): string | null {
   return placeName(c.waypoints.find((w) => w.kind === "end")?.desc);
 }
 
+/** Trips from before names had only a description, with ids in it: "trailhead x (Bear Rocks Trailhead) to … (loop)". */
+function fromDescription(name: string): string | null {
+  const round = /^(.+) to \1 \((loop|lollipop)\)$/.exec(name) ?? /^((?:trailhead \S+ \(|.* [@|] |\S*osm:).*)( )out and back$/.exec(name);
+  if (round) {
+    const shape = round[2] === " " ? "out and back" : round[2]!, start = placeName(round[1]);
+    return start ? `${shape[0]!.toUpperCase()}${shape.slice(1)} from ${start}` : `Unnamed ${shape}`;
+  }
+  const oneWay = /^(trailhead \S+ \(.+?\)|.+?) to (.+) \(one way\)$/.exec(name);
+  if (!oneWay) return null;
+  const a = placeName(oneWay[1]), b = placeName(oneWay[2]);
+  return a || b ? `One way${a ? ` from ${a}` : ""}${b ? ` to ${b}` : ""}` : "Unnamed one way";
+}
+
 /** The server names a trip without named trails by its start's whole description ("Loop from Lot | Trail @ Road"): only
  * the start's own name is kept, with the miles added when two trips share a name. */
 export function tidyName(name: string): string {
+  const old = fromDescription(name);
+  if (old) return old;
   return /^(Loop|Lollipop|Out and back|One way) from /.test(name) ? name.replace(/ \| .*?(, \d+(?:\.\d+)? mi)?$/, "$1").replaceAll(" @ ", " at ") : name;
 }
 

@@ -1,7 +1,7 @@
 // Start hike: the map follows you, and this says which day it is, what's left to camp and what comes next. A fix arrives
 // every second or so, so each part is redrawn only when its words change, and buttons never are.
 import { FT_PER_M, M_PER_MI } from "../format";
-import { campChoices, localDate } from "../hike";
+import { campChoices, localDate, type HikeEnd } from "../hike";
 import { dayProfileSvg } from "../profile";
 import { currentCandidate } from "../selectors";
 import type { State } from "../store";
@@ -113,7 +113,6 @@ export function patchHike(root: HTMLElement, s: State, now = Date.now()): boolea
   return true;
 }
 
-export interface HikeEnd { startedOn: string; finishedOn: string; walkedM: number | null }
 export interface HikeActions {
   campTonight(n: number): void; thisPass(m: number): void; recenter(): void; keepAwake(on: boolean): void;
   askEnd(): void; cancelEnd(): void; end(e: HikeEnd): void; discardHike(): void; leaveHike(): void;

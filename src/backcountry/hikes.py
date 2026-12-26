@@ -168,7 +168,8 @@ def answer(hike_id: str, rec: dict, available: bool) -> dict:
             "complete": walked is None, "length_m": end, "gain_ft": gain,
             "days": [{"index": i + 1, "length_m": length, "gain_ft": gain_ft, "profile": prof}
                      for i, ((_, _, length, gain_ft), prof) in enumerate(zip(days, profiles))],
-            "trip": {"run_id": rec["run_id"], "candidate": rec["candidate"], "available": available}}
+            "walked_m": walked, "day_ends_m": ends,  # as sent: a PUT replaces a hike whole, so an edit sends them back
+            "trip": {"run_id": rec["run_id"], "candidate": rec["candidate"], "available": available, "length_m": full}}
 
 
 def totals(hikes: list[dict]) -> dict:

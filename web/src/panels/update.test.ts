@@ -82,23 +82,24 @@ describe("the update steps", () => {
   it("Accept saves the new trip for offline, keeps moved camps that still fit, then removes the old one", async () => {
     const calls: string[] = [];
     const review: Extract<TripUpdate, { phase: "review" }> = { id: "old-1", phase: "review", latest: "2026-11-20", run: newRun, changes: [] };
-    const saved = await acceptUpdate(rec(), review, {
+    const saved = await acceptUpdate(rec({ replaces: ["older-1"] }), review, {
       save: async (run, n, name, campsM) => { calls.push(`save ${run.run_id} ${n} ${name} ${JSON.stringify(campsM)}`); return { ...rec(), id: "new-1", run }; },
+      put: async (t) => { calls.push(`put ${t.id} for ${t.replaces}`); },
       remove: async (id) => { calls.push(`remove ${id}`); },
     });
-    expect(calls).toEqual([`save new 1 Rim Trailhead ${JSON.stringify([9 * MI])}`, "remove old-1"]);
-    expect(saved.id).toBe("new-1");
+    expect(calls).toEqual([`save new 1 Rim Trailhead ${JSON.stringify([9 * MI])}`, "put new-1 for older-1,old-1", "remove old-1"]);  // its hikes, from any device, are found by the ids it had
+    expect(saved).toMatchObject({ id: "new-1", replaces: ["older-1", "old-1"] });
   });
   it("moved camps that no longer fit the new route are dropped (the engine's camps are used)", async () => {
     const calls: unknown[] = [];
     const review = { id: "old-1", phase: "review" as const, latest: "x", run: newRun, changes: [] };
-    await acceptUpdate(rec({ campsM: [25 * MI] }), review, { save: async (run, n, name, campsM) => { calls.push(campsM); return rec(); }, remove: async () => {} });
+    await acceptUpdate(rec({ campsM: [25 * MI] }), review, { save: async (run, n, name, campsM) => { calls.push(campsM); return rec(); }, put: async () => {}, remove: async () => {} });
     expect(calls).toEqual([null]);
   });
   it("a failed save keeps the old trip", async () => {
     const remove = vi.fn(async () => {});
     const review = { id: "old-1", phase: "review" as const, latest: "x", run: newRun, changes: [] };
-    await expect(acceptUpdate(rec(), review, { save: async () => { throw new Error("quota"); }, remove })).rejects.toThrow("quota");
+    await expect(acceptUpdate(rec(), review, { save: async () => { throw new Error("quota"); }, put: async () => {}, remove })).rejects.toThrow("quota");
     expect(remove).not.toHaveBeenCalled();
   });
 });

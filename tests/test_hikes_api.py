@@ -12,7 +12,7 @@ from backcountry.api.store import Settings
 from conftest import BetaClient
 
 HIKE_KEYS = {"hike_id", "name", "region", "region_name", "kind", "level", "started_on", "finished_on", "nights",
-             "complete", "length_m", "gain_ft", "days", "trip"}
+             "complete", "length_m", "gain_ft", "days", "walked_m", "day_ends_m", "trip"}
 DAY_KEYS = {"index", "length_m", "gain_ft", "profile"}
 TOTAL_KEYS = {"hikes", "length_m", "gain_ft", "gain_unknown", "nights", "areas", "longest_day_m", "hardest"}
 FT = 3.28084
@@ -101,7 +101,8 @@ def test_the_answer_has_the_contracts_shape(app, client):
     assert h["region_name"] and h["kind"] == "loop" and h["level"] == "hard" and h["complete"] is True
     assert h["nights"] == 2 and h["length_m"] == 30000.0 and h["gain_ft"] == 984.0
     assert [d["gain_ft"] for d in h["days"]] == [600.0, 384.0, 0.0]  # as planned: the plan's own figures
-    assert h["trip"] == {"run_id": run, "candidate": 1, "available": True}
+    assert h["trip"] == {"run_id": run, "candidate": 1, "available": True, "length_m": 30000.0}
+    assert h["walked_m"] is None and h["day_ends_m"] is None
     assert abs(h["days"][0]["profile"][0][1] - 1000 * FT) < 6
     listed = client.get("/api/hikes").json()
     assert set(listed) == {"hikes", "totals"} and set(listed["totals"]) == TOTAL_KEYS and listed["hikes"] == [h]
@@ -447,3 +448,44 @@ def test_one_unreadable_record_among_good_ones_is_skipped_and_logged(app, client
     next(iter(data["local"].values()))["snap"].pop("gain_ft")
     path.write_text(json.dumps(data))
     assert len(client.get("/api/hikes").json()["hikes"]) == 1 and "1 hike record couldn't be read" in caplog.text
+
+
+# --- what was walked, so a hike can be edited from another device (milestone 5, Stats) --------------------------
+
+
+@pytest.mark.parametrize("gone", [False, True])
+@pytest.mark.parametrize("walk", [{}, {"day_ends_m": [5000.0, 20000.0]}, {"walked_m": 15000.0}, {"walked_m": 10050.0},
+                                  {"walked_m": 15000.0, "day_ends_m": [4000.0]}, {"day_ends_m": []}])
+def test_sending_a_listed_hike_back_with_other_dates_changes_only_the_dates(app, client, settings, walk, gone):
+    run, hid = save_run(app), new_id()
+    put(client, hid, body(run) | walk)
+    if gone:
+        (settings.runs_dir / f"{run}.json").unlink()
+    was = client.get("/api/hikes").json()["hikes"][0]
+    assert was["walked_m"] == walk.get("walked_m") and was["day_ends_m"] == walk.get("day_ends_m")
+    r = put(client, hid, {"run_id": was["trip"]["run_id"], "candidate": was["trip"]["candidate"], "walked_m": was["walked_m"],
+                          "day_ends_m": was["day_ends_m"], "started_on": "2026-09-01", "finished_on": "2026-09-05"})
+    assert r.status_code == 200, r.text
+    assert r.json() == was | {"started_on": "2026-09-01", "finished_on": "2026-09-05", "nights": 4}
+
+
+def test_a_hike_that_stopped_early_still_says_how_long_the_trip_is(app, client):
+    h = put(client, new_id(), body(save_run(app), walked_m=12000.0)).json()
+    assert h["length_m"] == 12000.0 and h["trip"]["length_m"] == 30000.0
+
+
+def test_the_web_apps_fixture_matches_what_the_server_answers(client, grid):
+    from hikelog_fixture import FIXTURE, KEEP, build
+    from test_resplit_fixture import _rounded
+
+    assert FIXTURE.exists(), "run `uv run python tests/hikelog_fixture.py`"
+    stored = json.loads(FIXTURE.read_text())
+    now = json.loads(json.dumps(build(stored["run"])))
+    assert _rounded(stored) == _rounded(now)
+    planned = client.post("/api/regions/dolly_sods/generate", json={"trailhead": str(grid.ids["g00"]), "total": "2.4-5.1"})
+    assert set(KEEP) <= set(planned.json()["candidates"][0])  # trips still look like the ones in the file
+    cases = {c["name"]: c["answer"] for c in now["cases"]}
+    assert len(cases) == 6 and cases["no elevation"]["gain_ft"] is None and cases["as planned"]["gain_ft"] > 300
+    assert len(cases["camps moved"]["days"]) == 3 and len(cases["stopped 50 m past a camp"]["days"]) == 1
+    assert len(cases["day hike"]["days"]) == 1 and cases["stopped early"]["complete"] is False
+    assert len({c["level"] for c in cases.values()}) >= 3  # more than one level, and unknown

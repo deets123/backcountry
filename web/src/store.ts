@@ -4,6 +4,7 @@ import { DEFAULT_FORM, type FormState } from "./request";
 import type { ChatMessage, Destination, Finish, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, ParkNotices, RecentArea, Region, Run, SearchResult, Trailhead } from "./types";
 import type { Fix } from "./gps";
 import type { Hike, HikeRecord } from "./hike";
+import type { HikeLog, LogAsk } from "./hikelog";
 import type { Track } from "./track";
 import type { Awake } from "./wakelock";
 import type { SavedTrip } from "./offline/db";
@@ -13,7 +14,7 @@ import type { TripUpdate } from "./panels/update";
 /** What Explore's list was searched for. The choices on Search can be changed without touching it. */
 export interface Asked { region: string; regionName: string; filters: Filters; destination: Destination | null }
 
-export type View = "explore" | "search" | "plan" | "compare" | "trip" | "before" | "chat" | "hike" | "saved" | "friends" | "friend-trip";
+export type View = "explore" | "search" | "plan" | "compare" | "trip" | "before" | "chat" | "hike" | "saved" | "stats" | "friends" | "friend-trip";
 export type Basemap = "topo" | "satellite";
 export type Gps = { mode: "off" } | { mode: "waiting" } | { mode: "on"; fix: Fix; track: Track; at: number } | { mode: "error"; message: string };
 
@@ -45,6 +46,11 @@ export interface State {
   parkNoticesOpen: boolean;
   /** Who is signed in (private beta), from /api/me; null until known. */
   me: Me | null;
+  /** Whose hikes these are: who is signed in, or until the server says, who was last. null: beta mode off; undefined: not known yet,
+   * or on a phone more than one person uses, not said yet. */
+  who: string | null | undefined;
+  /** The server's hike log, or the last copy of it (null: not known), how the last asking went, and the server's words if it couldn't. */
+  log: HikeLog | null; logState: LogAsk; logProblem: string | null;
   /** Private beta: my trips as the server has them (null until fetched), friends, and friends' trips. */
   myTrips: MyTrip[] | null;
   friends: FriendsList | null;
@@ -57,6 +63,8 @@ export interface State {
   hike: Hike | null; hikes: HikeRecord[];
   /** Saved: which trips are listed, the one whose options are open, and the one being marked as hiked. */
   savedFilter: "all" | "to-hike" | "hiked" | "friends"; cardOpen: string | null; hikedForm: string | null;
+  /** Stats: the hike being fixed. */
+  editHike: string | null;
   awake: Awake; following: boolean; ending: boolean;
   /** Search: what's picked. Explore: what was last searched for, its list, and the trip whose Save was just tapped. */
   filters: Filters; asked: Asked | null; feed: Feed | null; savingCard: string | null;
@@ -74,8 +82,8 @@ export const INITIAL: State = {
   saved: [], savedId: null, campsM: null, gps: { mode: "off" }, saving: null, tilesMissing: false, junctions: false, offline: false, updateReady: false, mapNote: null,
   chat: [], chatBusy: null, chatError: null,
   searchQuery: "", searchResults: null, searchError: null, recentAreas: [], tripUpdate: null, elevationPending: false, canRetryOpen: false,
-  destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null,
-  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], savedFilter: "all", cardOpen: null, hikedForm: null, awake: "off", following: true, ending: false,
+  destination: null, finishes: null, parkNotices: null, noticesNew: [], parkNoticesOpen: false, me: null, who: undefined, log: null, logState: null, logProblem: null,
+  myTrips: null, friends: null, friendTrips: null, friendTrip: null, day: null, hike: null, hikes: [], savedFilter: "all", cardOpen: null, hikedForm: null, editHike: null, awake: "off", following: true, ending: false,
   filters: DEFAULT_FILTERS, picked: false, asked: null, feed: null, savingCard: null, results: null, planNote: null, pickingArea: false, areaBusy: false, trailNames: [],
 };
 

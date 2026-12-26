@@ -1,16 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { planGrid, resultCards, openTrip, toPlanner } from "./helpers";
+import { mapTiles, resultCards, saveOne, toPlanner } from "./helpers";
 
-test.beforeEach(async ({ context }) => {
-  await context.route(/basemap\.nationalmap\.gov/, (route) => route.fulfill({ status: 200, contentType: "image/png", path: "e2e/tile.png", headers: { "access-control-allow-origin": "*" } }));
-});
+test.beforeEach(({ context }) => mapTiles(context));
 
-async function saveOne(page: Page) {
-  await planGrid(page);
-  await openTrip(page); await page.click("#save-offline"); await expect(page.locator("#saved-line")).toBeVisible({ timeout: 60_000 });
-  await page.waitForFunction(() => navigator.serviceWorker?.controller != null);
-  await page.goto("/#/saved"); await expect(page.locator(".saved-trip")).toBeVisible();
-}
 const log = async (page: Page) => (await (await page.request.get("/api/hikes")).json()).hikes as { hike_id: string; run?: string; trip: { run_id: string }; started_on: string }[];
 const savedRun = (page: Page) => page.locator("[data-open]").getAttribute("data-open").then((id) => id!.replace(/-\d+$/, ""));
 
