@@ -2,7 +2,7 @@
 import type { DifficultyAnswer, DifficultyBody } from "./offline/levels";
 import type { UpdateAnswer, UpdateCheck } from "./panels/update";
 import type { ApiErrorBody, AreaOpened, FriendsList, FriendTripItem, FriendTripView, Me, MyTrip, AreaStatus, ChatAnswer, FeaturesInView, FeedPage, FeedRequest, Finish, GenerateRequest, ParkNotices, PlanJob, RecentArea, Region,
-  Run, RunNotices, SearchResult, TrailFeatureCollection, Trailhead, HikeLogAnswer, LoggedHike } from "./types";
+  Run, RunNotices, SearchResult, TrailFeatureCollection, Trailhead, HikeLogAnswer, LoggedHike, WebNotices } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public field?: string) {
@@ -64,6 +64,15 @@ export function openArea(body: { ref: string } | { refs: string[] } | { box: [nu
 /** The park's current notices (closures, permits, fees), park-wide, for the plan screen. */
 export function getRegionNotices(region: string): Promise<ParkNotices> {
   return request(`/api/regions/${encodeURIComponent(region)}/notices`);
+}
+
+/** What web pages say about an area's permits, closures, rules and fees for a month ("2026-12"). Asking starts a check when one is due. */
+export function getWebNotices(region: string, month: string): Promise<WebNotices> {
+  return request(`/api/regions/${encodeURIComponent(region)}/web-notices?month=${encodeURIComponent(month)}`);
+}
+/** "Check again": once an hour for each area (429 otherwise). */
+export function refreshWebNotices(region: string, month: string): Promise<WebNotices> {
+  return request(`/api/regions/${encodeURIComponent(region)}/web-notices/refresh`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ month }) });
 }
 
 /** A trip's "Before you go" re-matched against the park's current notices (saved trips, and plans made before the fetch). */

@@ -86,6 +86,16 @@ export interface ParkNotices {
 /** GET /api/runs/{id}/notices?candidate=n: a saved trip's notices re-matched against the park's current data. */
 export interface RunNotices { notices: Notice[]; pending: boolean; checked_at: string | null }
 
+// --- permit facts from the web (contract section 3), field for field ---
+export type WebKind = "permit" | "closure" | "rule" | "fee";
+/** One sentence, word for word as its page has it. Its address and date come from the search, never from a model. */
+export interface WebItem { kind: WebKind; quote: string; title: string; site: string; url: string; source: "official" | "news"; /** The page's own date; null when it gives none. */ page_date: string | null }
+export interface WebNotices {
+  status: "off" | "pending" | "ready" | "failed"; month: string; /** The day its pages were read; null when none were yet. */ checked_at: string | null; message: string | null;
+  /** A check for this area and month is waiting or running. */ checking: boolean;
+  /** Whether a line of each kind was found. False never means there is none. */ found: Record<WebKind, boolean>; items: WebItem[];
+}
+
 export type Level = "easy" | "moderate" | "hard" | "strenuous";
 export interface DayTarget { day: number; level?: Level | null; miles?: [number, number] | null; max_gain_ft?: number | null; max_grade_pct?: number | null }
 export interface Steep { grade_pct: number; start_m: number; end_m: number }
