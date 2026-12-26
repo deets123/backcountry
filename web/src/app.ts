@@ -20,8 +20,8 @@ import { coverageNote } from "./offline/tiles";
 import { bindBefore, patchBefore, renderBefore } from "./panels/before";
 import { foundText, historyFor } from "./chatlog";
 import { bindChat, patchChat, renderChatPage } from "./panels/chat";
-import { bindCompare, patchCompare, renderCompare, startLabel } from "./panels/compare";
-import { bindExplore, patchExplore, renderExplore } from "./panels/explore";
+import { bindCompare, patchCompare, renderCompare, savedAs, startLabel } from "./panels/compare";
+import { bindExplore, patchExplore, renderExplore, savedFor } from "./panels/explore";
 import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
 import { bindPlan, patchPlan, plainRefusal, renderPlan, tapMessage } from "./panels/plan";
@@ -545,7 +545,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     },
     showFeedPage(n: number) { tapped = null; void feed.show(n); },
     async openFeedTrip(id: string) {
-      const s = store.get(), run = s.feed?.opened[id], saved = s.saved.find((t) => run && t.id === `${run}-1`);
+      const s = store.get(), card = s.feed?.pages[s.feed.page]?.trips.find((t) => t.trip_id === id), saved = card && savedFor(s, card);
       tapped = id;
       if (saved) return actions.openSaved(saved.id);  // it's on this phone: no list or signal is needed
       store.set({ status: "Opening the trip…", error: null });
@@ -556,8 +556,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       } catch (e) { if (still()) store.set({ status: "", error: (e as Error).message }); }
     },
     async saveFeedTrip(id: string) {
-      const s = store.get(), run = s.feed?.opened[id], key = run && `${run}-1`;
-      if (key && s.saved.some((t) => t.id === key)) return actions.deleteSaved(key);
+      const s = store.get(), card = s.feed?.pages[s.feed.page]?.trips.find((t) => t.trip_id === id), saved = card && savedFor(s, card);
+      if (saved) return actions.deleteSaved(saved.id);
       if (s.saving || s.savingCard) return store.set({ status: "One trip is being saved already.", error: null });
       store.set({ savingCard: id, status: "", error: null });
       try { await actions.saveRun(await feed.open(id), 1); } catch (e) { store.set({ error: `Couldn't save this trip: ${(e as Error).message}` }); }
@@ -626,6 +626,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         // the run from before this plan stays, and so does the page they went to
         store.set(onTrip(view) || view === "explore" ? { busy: false, ...(run?.partial ? { run: s.run } : {}) } : onPlanner(view) ? afterFailedPlan(run, s.run, msg) : { ...afterFailedPlan(run, s.run, msg), view });
       } finally { clearTimeout(timer); if (abort === mine) planning = false; if (live === mine) live = null; }
+    },
+    /** One of the planner's results: this phone's copy when it's saved, with its camps where they were moved. */
+    openFound(i: number) {
+      const s = store.get(), c = s.run?.candidates[i - 1], saved = s.run && c && savedAs(s, s.run, c);
+      if (saved && saved.id !== tripId(s.run!, i)) void actions.openSaved(saved.id); else actions.openTrip(i);
     },
     openTrip(i: number, from?: Run) {
       const s = store.get(), run = from ?? s.run;
@@ -779,9 +784,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     },
     /** Save on one of the planner's results; tapped again, it's deleted, after asking. */
     async saveFound(i: number) {
-      const s = store.get(), id = s.run && tripId(s.run, i);
-      if (!s.run || !id) return;
-      if (s.saved.some((t) => t.id === id)) return actions.deleteSaved(id);
+      const s = store.get(), c = s.run?.candidates[i - 1], saved = s.run && c && savedAs(s, s.run, c);
+      if (!s.run || !c) return;
+      if (saved) return actions.deleteSaved(saved.id);
       if (s.saving) return store.set({ status: "One trip is being saved already.", error: null });
       await actions.saveRun(s.run, i);
     },
@@ -1085,7 +1090,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     explore: (root) => bindExplore(root, { ...actions, openFeedTrip: (id) => void actions.openFeedTrip(id), saveFeedTrip: (id) => void actions.saveFeedTrip(id), showSaved: () => void actions.showSaved() }),
     search: (root) => bindSearchPage(root, store.get, actions),
     plan: (root) => bindPlan(root, store, actions),
-    compare: (root) => bindCompare(root, store, { ...actions, saveFound: (i) => void actions.saveFound(i), replan: () => void actions.replan() }),
+    compare: (root) => bindCompare(root, store, { ...actions, openTrip: actions.openFound, saveFound: (i) => void actions.saveFound(i), replan: () => void actions.replan() }),
     trip: (root) => bindTrip(root, store, actions),
     chat: (root) => bindChat(root, store.get, actions),
     hike: (root) => bindHike(root, actions),
@@ -1229,7 +1234,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       map?.setTrip(c, evidenceHtml);
     } else {
       map?.setTrip(null); map?.setJunctions(null, false);
-      map?.setCandidates(s.run.candidates, 0, (i) => { if (!store.get().run?.partial) actions.openTrip(i); });
+      map?.setCandidates(s.run.candidates, 0, (i) => { if (!store.get().run?.partial) actions.openFound(i); });
     }
   }
   store.subscribe((s, prev) => {

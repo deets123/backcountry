@@ -2,6 +2,8 @@
 // under someone reading or about to tap: new trips go below, and only words that changed are changed.
 import { chips, filterToDrop, summary } from "../filters";
 import type { Feed } from "../feed";
+import type { SavedTrip } from "../offline/db";
+import { savedLike } from "../sametrip";
 import type { State } from "../store";
 import type { FeedTrip } from "../types";
 import { esc, notesHtml, planNoteRow } from "./common";
@@ -67,10 +69,15 @@ function say(s: State): string {
   return s.status || s.error ? `<div class="x-message${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>` : "";
 }
 
+/** The phone's copy of a trip on the list: saved from here, or from an earlier search that found it too. */
+export function savedFor(s: State, t: FeedTrip): SavedTrip | undefined {
+  const run = s.feed?.opened[t.trip_id];
+  return (run && s.saved.find((r) => r.id === `${run}-1`)) || (s.asked ? savedLike(s.saved, s.asked.region, t) : undefined);
+}
 function saveState(s: State, t: FeedTrip): NonNullable<CardState["save"]> {
   const run = s.feed?.opened[t.trip_id], id = run ? `${run}-1` : null, now = id && s.saving?.id === id ? s.saving : null;
   if (now || s.savingCard === t.trip_id) return { state: "saving", pct: now?.total ? Math.round((100 * now.done) / now.total) : 0 };
-  return { state: id && s.saved.some((r) => r.id === id) ? "saved" : "no" };
+  return { state: savedFor(s, t) ? "saved" : "no" };
 }
 
 const listOf = (s: State) => `${s.feed?.key ?? ""}|${s.feed?.id ?? ""}|${s.feed?.page ?? 1}`;

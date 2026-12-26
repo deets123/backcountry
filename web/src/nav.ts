@@ -5,7 +5,7 @@ import type { State, Store } from "./store";
 import type { Run } from "./types";
 
 type TripRef = { runId: string; n: number };
-export type Route = { page: "explore"; n: number } | { page: "search" } | { page: "plan" } | { page: "results" } | { page: "saved" } | { page: "stats" } | { page: "friends" } | { page: "hike" }
+export type Route = { page: "explore"; n: number } | { page: "search" } | { page: "plan" } | { page: "results"; runId?: string } | { page: "saved" } | { page: "stats" } | { page: "friends" } | { page: "hike" }
   | ({ page: "trip" } & TripRef) | ({ page: "before" } & TripRef) | ({ page: "chat" } & TripRef)
   | { page: "friend-trip"; owner: string; tripId: string };
 
@@ -20,6 +20,7 @@ export function parseRoute(hash: string): Route | null {
   if (page === "explore" && parts.length === 1) return { page, n: 1 };
   if (page === "explore" && parts.length === 2 && N.test(a!)) return { page, n: Number(a) };
   if (parts.length === 1 && (page === "search" || page === "plan" || page === "results" || page === "saved" || page === "stats" || page === "friends" || page === "hike")) return { page };
+  if (page === "results" && parts.length === 2 && RUN_ID.test(a!)) return { page, runId: a! };
   if (page === "trip" && a && b && RUN_ID.test(a) && N.test(b)) {
     if (parts.length === 3) return { page: "trip", runId: a, n: Number(b) };
     if (parts.length === 4 && (c === "before" || c === "chat")) return { page: c, runId: a, n: Number(b) };
@@ -32,6 +33,7 @@ export function hashOf(r: Route): string {
   if (r.page === "trip" || r.page === "before" || r.page === "chat") return `#/trip/${encodeURIComponent(r.runId)}/${r.n}${r.page === "trip" ? "" : `/${r.page}`}`;
   if (r.page === "friend-trip") return `#/friends/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.tripId)}`;
   if (r.page === "explore") return r.n > 1 ? `#/explore/${r.n}` : "#/explore";
+  if (r.page === "results" && r.runId) return `#/results/${encodeURIComponent(r.runId)}`;
   return `#/${r.page}`;
 }
 
@@ -42,7 +44,8 @@ export function routeOf(s: State): Route {
   if (s.view === "saved" || s.view === "stats" || s.view === "friends") return { page: s.view };
   if (s.view === "friend-trip") return { page: "friends" };
   if (s.view === "search" || s.view === "plan") return { page: s.view };
-  return s.view === "compare" ? { page: "results" } : { page: "explore", n: s.feed?.page ?? 1 };
+  if (s.view === "compare") return s.run && !s.run.partial ? { page: "results", runId: s.run.run_id } : { page: "results" };  // a search under way has no id yet
+  return { page: "explore", n: s.feed?.page ?? 1 };
 }
 
 export interface Nav {
@@ -157,7 +160,17 @@ export async function openRoute(r: Route, d: OpenDeps): Promise<void> {
   if (r.page === "explore") return d.showExplore(r.n);
   if (r.page === "search") return d.showSearch();
   if (r.page === "plan") return d.showPlanner();
-  if (r.page === "results") return d.results() ? d.showResults() : d.showExplore();
+  if (r.page === "results") {
+    const have = d.results(), { view } = store.get();
+    if (!r.runId || have?.run_id === r.runId) return have ? d.showResults() : d.showExplore();
+    let run: Run | null = null, error: string | null = null;
+    try { run = await d.getRun(r.runId); } catch (e) { error = (e as Error).message; }
+    if (store.get().view !== view) return;  // they went somewhere else while it loaded
+    if (run) store.set({ results: run });
+    if (run || have) d.showResults(); else void d.showExplore();
+    if (error) store.set({ error });
+    return;
+  }
   if (r.page === "saved") return d.showSaved();
   if (r.page === "stats") return d.showStats();
   if (r.page === "hike") { 

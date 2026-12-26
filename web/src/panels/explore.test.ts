@@ -59,6 +59,11 @@ describe("Explore", () => {
 describe("Save on a card", () => {
   const c = trip(5, null), rec = { id: "r9-1", run: runOf(c, { run_id: "r9" }), index: 1 } as SavedTrip;
   const label = (over: Partial<State>, f = feed({ trips: trips(2) }, { opened: { t1: "r9" } })) => show(f, over).querySelector('[data-save-trip="t1"]')!;
+  it("is on a trip saved from an earlier search, though this one gave it another id", () => {
+    const c = trip(18, [6, 12], { gain_ft: 2023.3 }), old = { id: "old-1", index: 1, run: runOf(c, { run_id: "old" }) } as unknown as SavedTrip;
+    const again = feedTrip("t1", { kind: c.kind, length_m: c.length_m, days: c.plan!.days.map((d, i) => ({ ...feedTrip("t1").days[i]!, length_m: d.length_m })) });
+    const d = show(feed({ trips: [again, feedTrip("t2")] }), { saved: [old] }); expect([...d.querySelectorAll(".card-save")].map((b) => b.classList.contains("on"))).toEqual([true, false]);
+  });
   it("is on the trip that was saved, and counts while saving", () => {
     expect(label({}).classList.contains("on")).toBe(false); expect(label({ saved: [rec] }).classList.contains("on")).toBe(true);
     expect(label({ savingCard: "t1" }).textContent).toContain("0%"); expect(label({ savingCard: "t1", saving: { id: "r9-1", done: 30, total: 60, failed: 0 } }).textContent).toContain("50%");
