@@ -1931,5 +1931,13 @@ Independent review (opus): nothing Critical. Fixed, each with a test that failed
 - The split copies' cache is locked (request threads, plan jobs and the feed worker share it), and only real splits
   are kept, so made-up refs can't push them out.
 - Close names: areas are ranked and at most 100 looked at ("Great Smoky Mountians National Park" finds the park, 1.4 s).
+Owner's reviewer, at 479f8b3: the "No trip ... reaches it" note was false when a level, a type or an avoided trail
+left the trip out (an easy 1–5 mi feed to Alum Cave; the 4.6 mi trip is moderate). It now reads "No trip to Alum Cave
+that fits your settings was found within 1–5 mi." **Merge order: the beta server waits for the app side** (the app on
+main doesn't read `nearby` or `close`, so Explore would title nearby trips "To Alum Cave").
+Known limits from that review: localities and hamlets aren't split (3 of 191 in the Smokies, e.g. Ravensford, 60 m from
+the trail, 416 m from a junction); an update whose newer data redraws the trail without the saved turnaround point says
+"missing: <trail>" though the trail is there (it does refuse the update); close names are weak for typos ("Angles
+Landing" puts Landing, New Jersey first; "Yosemitee National Park" starts with Yellowstone).
 Deferred minors: a saved half of a split way rates unknown in a mixed segment's terrain (never harder than the data);
 the feed's list of starts that can reach a place ignores no_roads/avoid (only costs search time).

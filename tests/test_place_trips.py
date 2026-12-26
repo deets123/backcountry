@@ -141,7 +141,7 @@ def test_trips_to_the_place_fit_the_miles_and_come_first(client):
 def test_no_trip_to_the_place_outside_the_miles(client):
     out, trips = feed(client, total=[1, 3])  # the bluff is 6.8 mi there and back: nothing fits
     assert not [t for t in trips if not t["nearby"]]
-    assert "No trip from the starts near Rim Bluff reaches it within 1–3 mi." in out["notes"]
+    assert "No trip to Rim Bluff that fits your settings was found within 1–3 mi." in out["notes"]
 
 
 def test_a_nearby_trip_doesnt_have_to_reach_the_place(client):
@@ -327,3 +327,11 @@ def test_an_unfinished_search_doesnt_say_no_trip_reaches_the_place(client):
     out, _ = feed(client)
     assert not any("reaches it" in n for n in out["notes"])
     assert "No trip to Rim Bluff within 5–8 mi was found: the search didn't finish at 1 start near it." in out["notes"]
+
+
+def test_a_filtered_feed_doesnt_say_no_trip_reaches_the_place(client):
+    """Levels are unknown here (no elevation), so asking for easy leaves out the 6.8 mi trip that does reach it."""
+    out, trips = feed(client, levels=["easy"])
+    assert not [t for t in trips if not t["nearby"]]
+    assert not any("reaches it" in n for n in out["notes"])
+    assert "No trip to Rim Bluff that fits your settings was found within 5–8 mi." in out["notes"]

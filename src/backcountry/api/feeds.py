@@ -165,8 +165,8 @@ class Feed:
             if n:  # a search that didn't finish doesn't show there is none
                 out.append(f"No trip to {self.dest.name} within {_mi(lo)}–{_mi(hi)} mi was found: the search didn't "
                            f"finish at {n} start{'s' if n != 1 else ''} near it.")
-            else:
-                out.append(f"No trip from the starts near {self.dest.name} reaches it within {_mi(lo)}–{_mi(hi)} mi.")
+            else:  # true even when a level, type or avoided trail left out a trip that does reach it
+                out.append(f"No trip to {self.dest.name} that fits your settings was found within {_mi(lo)}–{_mi(hi)} mi.")
         if self.no_elevation:
             out.append(NO_ELEVATION)
         if self.timed_out:

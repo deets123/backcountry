@@ -110,14 +110,16 @@ trip of the first comes before every trip of the second, on every page and in th
 
 1. **Trips to the place**, `"nearby": false`. Only from the starts whose way there and back by trail fits in the most
    miles asked for, nearest by trail first. A trip that doesn't fit the miles asked for is left out (no 56 mi fallback
-   for a 5–10 mi day hike). When there are none, `notes` has "No trip from the starts near Alum Cave reaches it within
-   5–10 mi."
+   for a 5–10 mi day hike). When there are none, `notes` has "No trip to Alum Cave that fits your settings was found
+   within 5–10 mi." (a level, a type or an avoided trail may have left one out), or, when the search didn't finish at
+   some of those starts, "No trip to Alum Cave within 5–10 mi was found: the search didn't finish at 2 starts near it."
 2. **Nearby trails**, `"nearby": true`. Trips from the starts within 5 mi of the place in a straight line, nearest
    first, searched as an ordinary feed (they don't have to reach the place, and may have `misses`). A nearby trip that
    is a near-copy of a trip to the place is dropped.
 
-A place that lies inside a trail (OpenStreetMap maps Alum Cave as a vertex of the Alum Cave Trail way) is a place a trip
-can turn around at: the way is split at its own vertex, so no point is added or moved. Trailhead distances
+A peak, cliff, saddle, viewpoint, valley or arch that lies inside a trail (OpenStreetMap maps Alum Cave as a vertex of
+the Alum Cave Trail way) is a place a trip can turn around at (localities and hamlets aren't: they're reached by passing
+near them): the way is split at its own vertex, so no point is added or moved. Trailhead distances
 (`GET /regions/{id}/trailheads?destination=`) are measured to the place itself too.
 
 Every trip has `nearby` (false in a feed without a destination). The feed answer adds:
