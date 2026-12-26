@@ -62,7 +62,10 @@ describe("where", () => {
     open({ areaBusy: true, status: "Finding trails in Zion National Park…" }); expect(show().disabled).toBe(true); expect(root.textContent).toContain("Finding trails in Zion"); store.set({ areaBusy: false, status: "", elevationPending: true }); expect(show().disabled).toBe(true); expect(root.textContent).toContain("Adding elevation…");
     store.set({ elevationPending: false, error: "That area couldn't be set up.", canRetryOpen: true }); expect(show().disabled).toBe(false); q("#retry-open").click(); expect(a.retryOpen).toHaveBeenCalled(); store.set({ busy: true }); expect(show().disabled).toBe(false);  // a planner search is its own business
   });
-  it("a searched place is where every trip goes, until it's removed", () => { store.set({ destination: { ref: "node/1", name: "Angels <i>Landing</i>", center: [0, 0] } }); expect(root.textContent).toContain("Every trip goes to Angels <i>Landing</i>"); q("#clear-place").click(); expect(a.clearPlace).toHaveBeenCalled(); });
+  it("a searched place is the heading, with its area under it, until the whole area is searched instead", () => {
+    store.set({ destination: { ref: "node/1", name: "Angels <i>Landing</i>", center: [0, 0] } }); expect(q("#change-area b").textContent).toBe("Angels <i>Landing</i>"); expect(q("#change-area").textContent).toContain("In Dolly Sods Wilderness, WV. Change where");
+    expect(q("#clear-place").textContent).toBe("Search all of Dolly Sods Wilderness, WV instead"); q("#clear-place").click(); expect(a.clearPlace).toHaveBeenCalled(); store.set({ destination: null }); expect(q("#change-area b").textContent).toBe("Dolly Sods Wilderness, WV"); expect(root.querySelector("#clear-place")).toBeNull();
+  });
   it("offline there's nothing to search, and it can be tried again however they came here", () => { store.set({ offline: true, canRetryOpen: true, error: null }); expect(show().disabled).toBe(true); expect(root.textContent).toContain("Search needs a connection."); expect(q("#retry-open")).not.toBeNull(); });
 });
 

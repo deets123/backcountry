@@ -53,8 +53,9 @@ export async function getRegions(timeoutMs?: number): Promise<RegionList> {
   } finally { clearTimeout(timer); }
 }
 
-export async function search(q: string): Promise<SearchResult[]> {
-  return (await request<{ results: SearchResult[] }>(`/api/search?q=${encodeURIComponent(q)}`)).results;
+/** `close`: nothing matched every word, and these are the nearest names. */
+export async function search(q: string): Promise<{ results: SearchResult[]; close?: boolean }> {
+  return request(`/api/search?q=${encodeURIComponent(q)}`);
 }
 
 export function openArea(body: { ref: string } | { refs: string[] } | { box: [number, number, number, number] } | { point: [number, number] }): Promise<AreaOpened> {

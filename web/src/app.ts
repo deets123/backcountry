@@ -9,7 +9,7 @@ import { initBeta, recordDelete, recordReplace, recordSave, storedDeletes, visib
 import type { Fix } from "./gps";
 import { editRecord, finishHike, hikedText, hikeStore, startHike, walked, type Hike, type HikeEnd } from "./hike";
 import { createLog } from "./hikelog";
-import { createMap, type TripMap } from "./map";
+import { aroundPlace, createMap, type TripMap } from "./map";
 import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent, changeTrip } from "./offline/db";
 import { refreshLevels } from "./offline/levels";
 import { keepLog, readLog } from "./offline/logcopy";
@@ -439,7 +439,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         ...(s0.pickingArea ? {} : { searchQuery: "", searchResults: null, searchError: null }),  // they may be typing the next one
         elevationPending: false, canRetryOpen: false, finishes: null, ...(moved ? cleared(s0) : {}), ...(destination === undefined ? {} : { destination }) });
       loadingRegion = id;
-      if (here) { map?.setInset(panelCovers()); map?.fitBounds([b.west, b.south, b.east, b.north]); }
+      if (here) { map?.setInset(panelCovers()); map?.fitBounds(destination ? aroundPlace(destination.center) : [b.west, b.south, b.east, b.north]); }
       void loadParkNotices(id);
       try {
         let dest = store.get().destination;
@@ -466,8 +466,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       store.set({ searchQuery: q, searchError: null });
       if (!q.trim()) return store.set({ searchResults: null });
       try {
-        const results = await search(q.trim());
-        if (store.get().searchQuery === q) store.set({ searchResults: results });  // a later keystroke wins
+        const { results, close } = await search(q.trim());
+        if (store.get().searchQuery === q) store.set({ searchResults: results, searchClose: close === true });  // a later keystroke wins
       } catch (e) { store.set({ searchResults: [], searchError: (e as Error).message }); }  // inside the results: the keyboard stays
     },
     openTarget(t: Target) {

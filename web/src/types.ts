@@ -189,6 +189,8 @@ export interface FeedDay {
 export interface FeedTrip {
   trip_id: string; name: string; kind: Candidate["kind"]; length_m: number; gain_ft: number | null; loss_ft: number | null; nights: number; level: Level | null;
   start: { name: string | null; lat: number; lon: number }; days: FeedDay[]; misses: string[];
+  /** In a search for a place: this one doesn't go to it, it starts near it. Every trip to the place comes before these. */
+  nearby?: boolean;
 }
 export interface FeedPage {
   feed_id: string; region: string; region_name: string; status: "searching" | "paused" | "done" | "failed"; page: number; trips: FeedTrip[];

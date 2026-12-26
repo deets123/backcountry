@@ -31,7 +31,7 @@ export function renderResults(s: State): string {
   if (s.searchError) return `<p class="status error">${esc(s.searchError)}</p>`;
   if (s.searchResults === null) return "";
   if (!s.searchResults.length) return `<p class="note">No places match “${esc(s.searchQuery.trim())}”.</p>`;
-  return `<ul class="results">${s.searchResults.map((r, i) => row(`data-result="${i}"`, r.name, meta(r))).join("")}</ul>`;
+  return `${s.searchClose ? `<p class="note">Nothing is called “${esc(s.searchQuery.trim())}”. The closest names:</p>` : ""}<ul class="results">${s.searchResults.map((r, i) => row(`data-result="${i}"`, r.name, meta(r))).join("")}</ul>`;
 }
 
 /** The box and its list. */

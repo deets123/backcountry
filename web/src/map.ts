@@ -9,6 +9,9 @@ import type { Candidate, Destination, RouteFeature, TrailFeatureCollection, Trai
 
 const TRAILS = "trails", STARTS = "starts", CANDS = "candidates", TRIP = "trip", FEATS = "features", JCTS = "junctions", POS = "position";
 
+/** What the map shows for a searched place: about 3 miles around it. */
+export function aroundPlace([lon, lat]: [number, number]): [number, number, number, number] { const r = 0.04; return [lon - r, lat - r, lon + r, lat + r]; }
+
 export interface TripMap {
   setBasemap(b: Basemap): void;
   fitBounds(bbox: [number, number, number, number], animate?: boolean): void;
@@ -183,8 +186,7 @@ export function createMap(container: HTMLElement, basemap: Basemap, center: [num
         clear(destMarkers);
         if (!d) return;
         destMarkers.push(new maplibregl.Marker({ element: badge("★", "#b71c1c", d.name) }).setLngLat(d.center).addTo(map));
-        const [lon, lat] = d.center, r = 0.04;  // about 3 mi around it
-        map.fitBounds([[lon - r, lat - r], [lon + r, lat + r]], { padding: padding(), duration: 0 });
+        map.fitBounds(aroundPlace(d.center) as LngLatBoundsLike, { padding: padding(), duration: 0 });
       });
     },
     setTrailheads(ths, onPick) {
