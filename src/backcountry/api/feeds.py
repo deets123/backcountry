@@ -134,6 +134,7 @@ class Feed:
             self.starts = to + [dict(s, nearby=True) for s in starts_near(dest.graph, starts, dest)]
             self.to_place = len(to)
         self.flushed = False  # the trips to the place that waited for a page are placed before any nearby trip
+        self.to_unfinished = 0  # starts that could reach the place whose search failed or ran out of time
         self.searched = 0
         self.failed_starts = 0
         self.timed_out = 0  # starts whose search ran out of time before finding a trip
@@ -160,7 +161,12 @@ class Feed:
             from backcountry.feed import _mi
 
             lo, hi = self.freq.total
-            out.append(f"No trip from the starts near {self.dest.name} reaches it within {_mi(lo)}–{_mi(hi)} mi.")
+            n = self.to_unfinished
+            if n:  # a search that didn't finish doesn't show there is none
+                out.append(f"No trip to {self.dest.name} within {_mi(lo)}–{_mi(hi)} mi was found: the search didn't "
+                           f"finish at {n} start{'s' if n != 1 else ''} near it.")
+            else:
+                out.append(f"No trip from the starts near {self.dest.name} reaches it within {_mi(lo)}–{_mi(hi)} mi.")
         if self.no_elevation:
             out.append(NO_ELEVATION)
         if self.timed_out:
@@ -245,6 +251,7 @@ class FeedService:
                 if feed.dest is not None:
                     feed.dest.graph = None
                 feed.timed_out = cached.get("timed_out", 0)
+                feed.to_unfinished = cached.get("to_unfinished", 0)
             self._feeds[feed.id] = feed
             self._by_user[user] = feed.id
         if feed.status == "searching":
@@ -393,6 +400,8 @@ class FeedService:
             if self._feeds.get(feed.id) is not feed:
                 return False  # replaced or expired while it searched
             feed.searched += 1
+            if not start.get("nearby") and (batch is None or (not batch and result.report.get("truncated"))):
+                feed.to_unfinished += 1
             if batch is None:
                 feed.failed_starts += 1
             else:
@@ -467,7 +476,8 @@ class FeedService:
             ranked.add(dict(trip, beaten=False))
         ranked.finish(limit=MAX_TRIPS)
         # the next person gets the whole feed ranked, with the starts really searched; this one keeps its order
-        self._cache[feed.key] = {"pages": ranked.pages, "searched": feed.searched, "timed_out": feed.timed_out}
+        self._cache[feed.key] = {"pages": ranked.pages, "searched": feed.searched, "timed_out": feed.timed_out,
+                                 "to_unfinished": feed.to_unfinished}
         self._cache.move_to_end(feed.key)
         while len(self._cache) > CACHE_SIZE:
             self._cache.popitem(last=False)

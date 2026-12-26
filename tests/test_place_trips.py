@@ -287,3 +287,43 @@ def test_stops_are_safe_to_ask_for_from_many_threads(index_path, park):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert not errors
+
+
+def test_a_saved_trip_updates_when_newer_data_no_longer_names_the_place(client, area_env):
+    """The saved route's own nodes say where it turned around; the place's search record may change."""
+    from conftest import add_cut
+
+    c, area = client
+    body = {"trailhead": "10.2495,-149.8505", "total": "5-8", "type": "out_and_back", "destination": RIM_BLUFF}
+    run = c.post(f"/api/regions/{area}/generate", json=body).json()
+
+    def untag(elements):
+        for e in elements:
+            if e.get("id") == 1025:
+                e.pop("tags", None)
+
+    add_cut(area_env[0], area, "2026-11-20", mutate=untag)
+    from backcountry.api.area_worker import NoIndex
+
+    def no_index():
+        raise NoIndex("no index now")
+
+    c.app.state.areas.index = no_index  # nothing to look the place up in
+    r = c.post(f"/api/runs/{run['run_id']}/update", json={"candidate": 1}).json()
+    assert r["ok"], r.get("message")
+
+
+def test_an_unfinished_search_doesnt_say_no_trip_reaches_the_place(client):
+    c, _ = client
+    svc = c.app.state.feeds
+    real = svc._plan
+
+    def failing(feed, s):
+        if not s.get("nearby"):
+            raise RuntimeError("search failed")
+        return real(feed, s)
+
+    svc._plan = failing
+    out, _ = feed(client)
+    assert not any("reaches it" in n for n in out["notes"])
+    assert "No trip to Rim Bluff within 5–8 mi was found: the search didn't finish at 1 start near it." in out["notes"]

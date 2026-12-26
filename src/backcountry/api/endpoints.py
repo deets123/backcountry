@@ -15,7 +15,7 @@ from backcountry.api import beta
 from backcountry.api.area_worker import Busy, NoIndex, Preparing
 from backcountry.api.store import NotFound
 from backcountry.chat.service import chat_turn, start_names, trail_names
-from backcountry.destination import check_ref, trail_distances, with_stop
+from backcountry.destination import check_ref, trail_distances, with_route_nodes, with_stop
 from backcountry.destination import resolve as resolve_destination
 from backcountry.difficulty import rate_saved, segments_terrain
 from backcountry.export import diff_markdown, edges_features
@@ -476,13 +476,10 @@ def update_trip(run_id: str, request: Request, body: dict):
                                         "Your trip is unchanged."}
     if not (_version_of(run) and _latest_of(loaded) > _version_of(run)):
         raise RequestError("update", "This trip already uses the newest trail data.")
-    tg, dest_ref = loaded.tg, (run.get("request") or {}).get("destination")
-    if dest_ref:  # a trip to a place inside a trail walked that trail split at the place: follow it the same way
-        try:
-            with _index_for(request.app, dest_ref) as con:
-                tg = with_stop(loaded.tg, con, dest_ref)
-        except RequestError:
-            pass  # no index here now: follow it on the area's own graph
+    # a trip to a place inside a trail turned around at a vertex of that trail: split the newer graph at the route's
+    # own saved nodes (not at today's search record of the place) and follow it the same way
+    saved = c.get("route") or {}
+    tg = with_route_nodes(loaded.tg, saved.get("nodes") or [], saved.get("keys") or [])
     followed = retrace(tg, c)
     if not followed["ok"]:
         if followed.get("reason"):

@@ -119,10 +119,35 @@ def _split(tg, edge, i: int):
     """A copy of `tg` with `edge` cut in two at its i-th vertex (an OSM node of the way)."""
     from dataclasses import replace
 
+    G = tg.graph.copy()
+    _cut(G, edge, i)
+    return replace(tg, graph=G, stops={})
+
+
+def with_route_nodes(tg, nodes, keys):
+    """A copy of `tg` split at each saved route node that is now inside an edge of the way the route walked there
+    (a turnaround at a place inside a trail), so the saved trip can be followed on newer data even when the place's
+    search record changed. `tg` itself when no node needs it."""
+    from dataclasses import replace
+
+    G, ways = tg.graph, {int(str(k).split(":")[0]) for k in keys if str(k).split(":")[0].isdigit()}
+    missing = [n for n in dict.fromkeys(nodes) if n not in G]
+    if not missing:
+        return tg
+    G = G.copy()
+    for n in missing:
+        for u, v, k, d in list(G.edges(keys=True, data=True)):
+            if d["way_id"] in ways and n in d["osm_nodes"][1:-1]:
+                _cut(G, (u, v, k), d["osm_nodes"].index(n))
+                break
+    return replace(tg, graph=G, stops={})
+
+
+def _cut(G, edge, i: int) -> None:
+    """Cut `edge` of G in two at its i-th vertex, in place."""
     from shapely.geometry import LineString
 
     u, v, k = edge
-    G = tg.graph.copy()
     d = G.edges[u, v, k]
     G.remove_edge(u, v, k)
     nodes, utm, wgs = d["osm_nodes"], list(d["geom_utm"].coords), list(d["geom_wgs84"].coords)
@@ -133,7 +158,6 @@ def _split(tg, edge, i: int):
                    **(d | {"osm_nodes": nodes[sl], "geom_utm": geom_utm, "geom_wgs84": LineString(wgs[sl]),
                            "length_m": geom_utm.length}))
     G.nodes[mid].update(lon=wgs[i][0], lat=wgs[i][1], x=utm[i][0], y=utm[i][1], other_highway_ways=[])
-    return replace(tg, graph=G, stops={})
 
 
 def resolve(con, tg, ref: str) -> Destination:
