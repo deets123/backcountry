@@ -701,8 +701,10 @@ class WebNotices:
         return f"{region_id}/{month}.json"
 
     def view(self, region_id: str, month: str) -> dict:
+        with self._lock:
+            checking = (region_id, month) in self._queued  # waiting or running: the app asks again until it's done
         empty = {"status": "pending", "month": month, "checked_at": None, "message": None, "found": found([]),
-                 "items": []}
+                 "items": [], "checking": checking}
         if not self.configured:
             return empty | {"status": "off", "message": "Web notices aren't set up (no search key)."}
         doc = self._cached(self._name(region_id, month))

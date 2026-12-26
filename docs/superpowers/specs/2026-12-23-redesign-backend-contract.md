@@ -211,7 +211,7 @@ don't work around a site that refuses automated requests.
 ### `GET /api/regions/{region_id}/web-notices?month=2026-12`
 
 ```json
-{"status": "ready", "month": "2026-12", "checked_at": "2026-12-23T15:04:00Z", "message": null,
+{"status": "ready", "month": "2026-12", "checked_at": "2026-12-23T15:04:00Z", "message": null, "checking": false,
  "found": {"permit": false, "closure": true, "rule": true, "fee": false},
  "items": [{"kind": "closure", "quote": "…", "title": "…", "site": "fs.usda.gov", "url": "https://…",
             "source": "official", "page_date": null}]}
@@ -219,6 +219,7 @@ don't work around a site that refuses automated requests.
 
 - `status`: `off` (no key), `pending`, `ready` or `failed`. It answers at once from the cache and starts a check in the
   background when that is due. It never delays opening an area or planning.
+- `checking` (added in milestone 6): a check for this area and month is waiting or running. Ask again until it's false.
 - `month` is when they plan to go. Left out, it means this month.
 - `kind`: `permit`, `closure`, `rule`, `fee`.
 - `source`: `official` for government sites (`.gov`, and state park agencies on a short list kept in the repo); `news` for

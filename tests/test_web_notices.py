@@ -8,10 +8,11 @@ from fastapi.testclient import TestClient
 from backcountry.api.app import create_app
 from backcountry.api.store import Settings
 from backcountry.chat.models import FakeModel, ModelUnavailable
+from backcountry.search import SearchError
 from backcountry.web_notices import (MAX_CREDITS, SYSTEM, WebNotices, check, classify, month_words, pages,
                                      queries)
 
-BODY_KEYS = {"status", "month", "checked_at", "message", "found", "items"}
+BODY_KEYS = {"status", "month", "checked_at", "message", "found", "items", "checking"}
 ITEM_KEYS = {"kind", "quote", "title", "site", "url", "source", "page_date"}
 FS = "https://www.fs.usda.gov/r09/monongahela/recreation/dolly-sods-wilderness"
 PAGE = ("Dolly Sods Wilderness\nRules\nGroups over 10 persons are prohibited in the Wilderness. "
@@ -1158,3 +1159,28 @@ def test_an_ended_closure_in_another_section_doesnt_end_this_one(page):
     q = "The closure of Forest Road 19 remains in place due to storm damage."
     ok, why = check({"page": 1, "kind": "closure", "quote": q}, ps, MAP, month="2026-12")
     assert ok is not None, why
+
+
+# --- the app waits for a check without guessing (redesign milestone 6) ----------------------------------------
+
+
+def test_an_answer_says_whether_its_check_is_still_going(settings):
+    """Tried again and failed the same way looks like still working unless the answer says which."""
+    search, seen = FakeSearch(), []
+    c, svc, _ = make(settings, search=search)
+    real = search.search
+    search.search = lambda q, official: (seen.append(svc.view("dolly_sods", "2026-12")["checking"]), real(q, official))[1]
+    assert svc.view("dolly_sods", "2026-12")["checking"] is False  # nothing asked for yet
+    assert get(c)["checking"] is False and seen == [True, True]
+    search.fail = SearchError("The search service didn't answer.")
+    r = c.post("/api/regions/dolly_sods/web-notices/refresh", json={"month": "2026-12"}).json()
+    assert r["status"] == "failed" and r["checking"] is False
+
+
+def test_a_queued_check_counts_as_going_only_for_its_own_area_and_month(settings):
+    svc = WebNotices(settings.web_notices_dir, "k", FakeSearch(), lambda: FakeModel([]), clock=Clock(), thread=True,
+                     start=False)
+    assert svc.get("dolly_sods", "Dolly Sods", None, "2026-12")["checking"] is True
+    assert svc.view("dolly_sods", "2027-01")["checking"] is False and svc.view("pemi", "2026-12")["checking"] is False
+    off = WebNotices(settings.web_notices_dir, None, None, lambda: None, clock=Clock())
+    assert off.get("dolly_sods", "Dolly Sods", None, "2026-12")["checking"] is False
