@@ -31,13 +31,14 @@ MAX_TRIPS = 50
 MIN_STARTS = 5  # fewer trailheads and parking places than this: road junctions are searched too
 START_SECONDS = 6.0  # the engine's search budget for one start; a start that hits it counts as searched
 MAX_OVERLAP = 0.5  # a trip sharing half its length with a better one is dropped (the engine's overlap)
-ENGINE_VERSION = "2026-12-23"  # change it when search or scoring changes, so cached feeds are built again
+ENGINE_VERSION = "2026-12-26"  # change it when search or scoring changes, so cached feeds are built again
 CACHE_SIZE = 16
 WAIT_S = 0.5  # how often the worker looks again while someone is planning
 NO_ELEVATION = "Levels are unknown here (no elevation data)."
 NO_STARTS = "No trailheads to start from were found in this area."
 FAILED = "Couldn't search this area. Try again."
 LOCAL = "local"  # beta mode off: one person
+NEARBY_M = 5 * 1609.344  # a feed to a place also has trips from starts this close to it in a straight line
 
 
 def _now() -> str:
@@ -56,12 +57,40 @@ def usable_starts(loaded) -> list[dict]:
     return out if len(out) >= MIN_STARTS else out + junctions
 
 
-def make_trip(c, result: PlanResult, loaded, freq: FeedRequest, start_id: str) -> dict | None:
+def starts_to(tg, starts: list[dict], dest, hi_m: float) -> list[dict]:
+    """The starts a trip to `dest` can be from: those whose way there and back by trail fits in `hi_m`, nearest
+    first. A trail counts from its nearest point; anything else from the node the trip goes to."""
+    import networkx as nx
+
+    from backcountry.destination import _trail_nodes
+
+    sources = _trail_nodes(tg, dest.trail_name) if dest.kind == "trail" else {dest.node} - {None}
+    if not sources:
+        return []
+    dist = nx.multi_source_dijkstra_path_length(tg.graph, sources, weight="length_m", cutoff=hi_m / 2)
+    return sorted((s for s in starts if s["node"] in dist), key=lambda s: dist[s["node"]])
+
+
+def starts_near(tg, starts: list[dict], dest, radius_m: float = NEARBY_M) -> list[dict]:
+    """The starts within `radius_m` of the place in a straight line, nearest first."""
+    import math
+
+    G, (cx, cy) = tg.graph, dest.center_utm
+    far = {s["id"]: math.hypot(G.nodes[s["node"]]["x"] - cx, G.nodes[s["node"]]["y"] - cy) for s in starts}
+    return sorted((s for s in starts if far[s["id"]] <= radius_m), key=lambda s: far[s["id"]])
+
+
+def make_trip(c, result: PlanResult, loaded, freq: FeedRequest, start_id: str, nearby: bool = False) -> dict | None:
     """A feed trip for one engine candidate: the card (contract shape, without its id), how it ranks, what it
-    overlaps, and the run it opens as. None when its level isn't one asked for (unknown counts as not asked for)."""
+    overlaps, and the run it opens as. None when its level isn't one asked for (unknown counts as not asked for),
+    or when a trip to the place doesn't fit the miles asked for (the engine's shortest-way-there fallback)."""
     level = candidate_level(c)
     if freq.levels and level not in freq.levels:
         return None
+    if freq.destination is not None and not nearby:
+        lo, hi = freq.total
+        if not lo * 1609.344 - 1 <= c.length_m <= hi * 1609.344 + 1:
+            return None
     report = dict(result.report, candidates=[c])
     run = run_payload("unsaved", loaded.region, PlanResult(report=report, start=result.start, request=result.request),
                       loaded.raw, loaded.tg, _now(), diff=None) | {"partial": False}
@@ -83,18 +112,28 @@ def make_trip(c, result: PlanResult, loaded, freq: FeedRequest, start_id: str) -
     card = {"name": cand["name"], "kind": c.kind, "length_m": c.length_m, "gain_ft": c.route.gain_ft,
             "loss_ft": c.route.loss_ft, "nights": c.plan.nights if c.plan else 0, "level": level,
             "start": {"name": named_start(result.start), "lat": node["lat"], "lon": node["lon"]},
-            "days": days, "misses": missed}
-    return {"card": card, "run": zlib.compress(json.dumps(run).encode()), "start": start_id, "rank": (len(missed), c.penalty), "keys": set(c.keys),
+            "days": days, "misses": missed, "nearby": nearby}
+    # every trip to the place ranks before every nearby one
+    return {"card": card, "run": zlib.compress(json.dumps(run).encode()), "start": start_id,
+            "rank": (nearby, len(missed), c.penalty), "keys": set(c.keys),
             "lengths": dict(c.lengths)}
 
 
 class Feed:
-    def __init__(self, feed_id: str, user: str, loaded, freq: FeedRequest, key: tuple, clock):
+    def __init__(self, feed_id: str, user: str, loaded, freq: FeedRequest, key: tuple, clock, dest=None):
         self.id, self.user, self.loaded, self.freq, self.key = feed_id, user, loaded, freq, key
         self.region, self.region_name = loaded.region.id, loaded.region.name
         self.no_elevation = loaded.dem is None
         self.status, self.message = "searching", None
-        self.starts = usable_starts(loaded)
+        self.dest = dest
+        starts = usable_starts(loaded)
+        if dest is None:
+            self.starts, self.to_place = starts, 0
+        else:  # first the trips to the place, from the starts that can reach it; then trips from the starts near it
+            to = starts_to(dest.graph, starts, dest, freq.total[1] * 1609.344)
+            self.starts = to + [dict(s, nearby=True) for s in starts_near(dest.graph, starts, dest)]
+            self.to_place = len(to)
+        self.flushed = False  # the trips to the place that waited for a page are placed before any nearby trip
         self.searched = 0
         self.failed_starts = 0
         self.timed_out = 0  # starts whose search ran out of time before finding a trip
@@ -114,8 +153,14 @@ class Feed:
 
     def notes(self) -> list[str]:
         out = []
-        if not self.starts:
+        if not self.starts and self.dest is None:
             out.append(NO_STARTS)
+        if self.dest is not None and self.searched >= self.to_place and not any(
+                not t["card"].get("nearby") for t in self.live()):
+            from backcountry.feed import _mi
+
+            lo, hi = self.freq.total
+            out.append(f"No trip from the starts near {self.dest.name} reaches it within {_mi(lo)}–{_mi(hi)} mi.")
         if self.no_elevation:
             out.append(NO_ELEVATION)
         if self.timed_out:
@@ -145,10 +190,13 @@ class FeedService:
         from backcountry.planning import plan_trip
 
         app, loaded = self.app, feed.loaded
-        req = feed.freq.for_start(str(start["id"]))
+        req = feed.freq.for_start(str(start["id"]), destination=not start.get("nearby"))
         raw_dir = app.state.settings.raw_dir
         with _index_for(app, req.destination) as con:
-            return plan_trip(loaded.region, loaded.raw, loaded.tg, req, dem=loaded.dem, raw_dir=raw_dir, index=con,
+            # a feed to a place plans every start on the graph split at it, so a nearby trip that walks there too
+            # shares its edges with the trips to it, and is caught as their near-copy
+            tg = feed.dest.graph if feed.dest is not None else loaded.tg
+            return plan_trip(loaded.region, loaded.raw, tg, req, dem=loaded.dem, raw_dir=raw_dir, index=con,
                              feature_index=loaded.feature_index(raw_dir), names=loaded.names(),
                              park=_park(app, loaded), max_seconds=START_SECONDS)
 
@@ -164,15 +212,29 @@ class FeedService:
         if feed is not None and self._by_user.get(feed.user) == feed_id:
             del self._by_user[feed.user]
 
+    def _destination(self, loaded, freq: FeedRequest):
+        """The feed's place, resolved on the area's graph split at it (its `graph`); None without one."""
+        if freq.destination is None:
+            return None
+        from backcountry.api.endpoints import _index_for
+        from backcountry.destination import resolve, with_stop
+
+        with _index_for(self.app, freq.destination) as con:
+            tg = with_stop(loaded.tg, con, freq.destination)
+            dest = resolve(con, tg, freq.destination)
+        dest.graph = tg
+        return dest
+
     def create(self, user: str | None, loaded, freq: FeedRequest, data_version: str) -> dict:
         user = user or LOCAL
         key = (loaded.region.id, data_version, freq.key(), ENGINE_VERSION)
+        dest = self._destination(loaded, freq)  # outside the lock: it reads the index
         with self._lock:
             self._expire()
             old = self._by_user.get(user)
             if old is not None:
                 self._drop(old)  # one active feed per person: a new one replaces the old
-            feed = Feed(secrets.token_hex(16), user, loaded, freq, key, self.clock)
+            feed = Feed(secrets.token_hex(16), user, loaded, freq, key, self.clock, dest=dest)
             cached = self._cache.get(key)
             if cached is not None:
                 self._cache.move_to_end(key)
@@ -222,7 +284,10 @@ class FeedService:
                 "status": feed.status, "page": page, "trips": [self._card(t, names) for t in trips],
                 "pages_ready": feed.pages.full_pages(), "more": more,
                 "starts": {"searched": feed.searched, "total": len(feed.starts)}, "notes": feed.notes(),
-                "message": feed.message}
+                "message": feed.message,
+                "destination": None if feed.dest is None else {
+                    "name": feed.dest.name, "kind": feed.dest.kind, "center": list(feed.dest.center),
+                    "bbox": list(feed.dest.bbox)}}
 
     @staticmethod
     def _card(trip: dict, names: dict) -> dict:
@@ -312,6 +377,9 @@ class FeedService:
                 self._finish(feed)
                 return False
             start = feed.starts[feed.searched]
+            if start.get("nearby") and not feed.flushed:
+                feed.pages.flush()  # the trips to the place that waited go on pages before the first nearby trip
+                feed.flushed = True
         start_id = str(start["id"])
         try:
             result = self._plan(feed, start)
@@ -342,11 +410,13 @@ class FeedService:
 
     @staticmethod
     def _trips(feed: Feed, result: PlanResult, start_id: str) -> list[dict]:
-        """The start's candidates as feed trips. One that can't be built is left out, not the whole start."""
+        """The start's candidates as feed trips. One that can't be built is left out, not the whole start. Searched
+        without the feed's place: nearby trips."""
+        start_nearby = feed.freq.destination is not None and result.request.destination is None
         out = []
         for c in result.report["candidates"]:
             try:
-                trip = make_trip(c, result, feed.loaded, feed.freq, start_id)
+                trip = make_trip(c, result, feed.loaded, feed.freq, start_id, nearby=bool(start_nearby))
             except Exception:
                 log.warning("feed trip couldn't be built in %s", feed.region, exc_info=True)
                 continue
@@ -388,6 +458,8 @@ class FeedService:
             return  # a gap isn't kept for the next person: they get a fresh search
         ranked = Pages()
         for trip in sorted(feed.live(), key=lambda t: t["rank"]):
+            if trip["card"].get("nearby") and not ranked.flushed:
+                ranked.flush()  # still every trip to the place first
             ranked.add(dict(trip, beaten=False))
         ranked.finish(limit=MAX_TRIPS)
         # the next person gets the whole feed ranked, with the starts really searched; this one keeps its order

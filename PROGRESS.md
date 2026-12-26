@@ -1895,3 +1895,30 @@ picked another one than a Mac. It now starts from the stored trips.
   Rocks Trailhead"), while its own page works out a name from its trails.
 - A hike edited from "stopped early" to "all of it" on a device without the trip, when its camps had been moved, gets one long last day.
 - The heights under the skyline come from about 120 points a hike, so a sharp summit can be a few feet higher than written.
+
+## Trips to a searched place, and nearby trails (2026-12-26; branch `place-trips`)
+
+Found by the web app's session on a private copy of the Smokies data: picking Alum Cave searched all 467 starts in
+the park, offered 22.6, 25.9 and 56 mi trips for a 5–10 mi day hike, said "no mapped trail reaches it" (the trail goes
+right past it), and "Alum Cave Bluffs" found nothing.
+
+- **The trail stops at the place.** OpenStreetMap maps Alum Cave as a vertex in the middle of the 4.9 mi Alum Cave Trail
+  edge; the engine only stopped at junctions, so it snapped 1,143 m away. `destination.with_stop` gives a copy of the
+  area graph with that one edge split at the way's own vertex (both halves keep `osm:way/<id>`, no point added or
+  moved); the area's graph is never changed. Copies are kept per area graph (at most 4). `plan_trip`, the trailheads
+  and finishes endpoints and the feed use it. Saved trips still retrace: a node that isn't a junction is walked through
+  on the same way. Run notices now find a trip's ways by way id, not edge key.
+- **The feed to a place** searches only the starts that can reach it and back within the miles asked for, nearest by
+  trail first, and leaves out trips outside those miles. Then **nearby trails**: starts within 5 mi in a straight line,
+  searched without the place, `"nearby": true`, always after the trips to it (waiting trips are placed first).
+  The feed answer has `destination` for the app's heading and map. Shape in the contract, "A feed to a place".
+- **Search** falls back to names matching all words but one when nothing matches every word, with `close: true`.
+
+Real check, Smokies, Alum Cave (node/1223761245), day hike:
+- 5–10 mi: 36 starts (2 to it + 34 nearby) in 12 s, instead of 467. One trip to it, 9.8 mi; 18 nearby trips
+  (Chimney Tops, Road Prong, Appalachian Trail…). No fallbacks.
+- 1–5 mi: the 4.6 mi out and back to the bluffs, which never showed before; 24 nearby trips.
+- "Alum Cave Bluffs": close, Alum Cave (Cliff, Tennessee) first.
+
+Known limits: a place within 400 m of a trail but not one of its vertices still goes to the nearest junction or vertex,
+whichever is nearer; nearby trips from junction starts with no name still show no start name (as before).

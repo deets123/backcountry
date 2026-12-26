@@ -11,7 +11,7 @@ moved, or joined: a gap in OSM stays a gap here and shows up in the QA.
 """
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import networkx as nx
 from pyproj import Transformer
@@ -37,6 +37,8 @@ class TrailGraph:
     excluded: list[dict]  # routable-type ways dropped for access reasons
     access_overrides: list[dict]  # access=no|private kept because foot=yes|designated|permissive
     other_highways: dict[int, dict]  # highway ways outside the routable types, kept for QA only
+    # destination.with_stop's copies of this graph, split at a searched place (ref -> TrailGraph): built once each
+    stops: dict = field(default_factory=dict, repr=False, compare=False)
 
 
 def _way_record(way: dict, **extra) -> dict:

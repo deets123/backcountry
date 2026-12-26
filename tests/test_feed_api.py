@@ -16,8 +16,8 @@ from backcountry.scoring import overlap
 from conftest import CRS, BetaClient
 
 FEED_KEYS = {"feed_id", "region", "region_name", "status", "page", "trips", "pages_ready", "more", "starts", "notes",
-             "message"}
-TRIP_KEYS = {"trip_id", "name", "kind", "length_m", "gain_ft", "loss_ft", "nights", "level", "start", "days", "misses"}
+             "message", "destination"}
+TRIP_KEYS = {"trip_id", "name", "kind", "length_m", "gain_ft", "loss_ft", "nights", "level", "start", "days", "misses", "nearby"}
 DAY_KEYS = {"index", "length_m", "gain_ft", "loss_ft", "level", "line", "profile"}
 BODY = {"kind": "backpacking", "nights": 1, "daily": [0.5, 4], "total": None, "levels": [], "type": "any",
         "max_gain_day": None, "no_roads": False, "avoid_permit": False, "camps_at_sites": False, "must_visit": [],

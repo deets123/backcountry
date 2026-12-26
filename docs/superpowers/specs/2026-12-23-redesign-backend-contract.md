@@ -103,6 +103,39 @@ Runs are written only here, never for trips nobody opened.
   asked. Each person gets their own `feed_id`.
 - Feeds expire an hour after they were last read.
 
+### A feed to a place (added 2026-12-26)
+
+With `destination` set (a search result's `ref`: a trail, a peak, a cliff, a place), the feed has two parts, and every
+trip of the first comes before every trip of the second, on every page and in the cached feed:
+
+1. **Trips to the place**, `"nearby": false`. Only from the starts whose way there and back by trail fits in the most
+   miles asked for, nearest by trail first. A trip that doesn't fit the miles asked for is left out (no 56 mi fallback
+   for a 5–10 mi day hike). When there are none, `notes` has "No trip from the starts near Alum Cave reaches it within
+   5–10 mi."
+2. **Nearby trails**, `"nearby": true`. Trips from the starts within 5 mi of the place in a straight line, nearest
+   first, searched as an ordinary feed (they don't have to reach the place, and may have `misses`). A nearby trip that
+   is a near-copy of a trip to the place is dropped.
+
+A place that lies inside a trail (OpenStreetMap maps Alum Cave as a vertex of the Alum Cave Trail way) is a place a trip
+can turn around at: the way is split at its own vertex, so no point is added or moved. Trailhead distances
+(`GET /regions/{id}/trailheads?destination=`) are measured to the place itself too.
+
+Every trip has `nearby` (false in a feed without a destination). The feed answer adds:
+
+```json
+"destination": {"name": "Alum Cave", "kind": "point", "center": [-83.4459337, 35.638772],
+                "bbox": [-83.4459337, 35.638772, -83.4459337, 35.638772]}
+```
+
+`kind` is `trail`, `point` or `place`; `center` is `[lon, lat]` and `bbox` `[west, south, east, north]` from the OpenStreetMap index (a point's box is the point),
+for the heading and the map. `null` without a destination.
+
+### Search (added 2026-12-26)
+
+`GET /api/search?q=` adds `"close": true|false`. When no name matches every word, the results are the closest names,
+those matching all words but one ("Alum Cave Bluffs" finds "Alum Cave"), and `close` is true so the app can say they're
+only close. A hand-made region or an area group that matches wins over close names.
+
 ### Trip names
 
 Every new candidate, from the feed or from planning, also gets `name`:
@@ -117,7 +150,7 @@ name in one feed get their miles added: "Red Creek loop, 18 mi". Old runs withou
 ### Must be tested
 
 Every line point lies on the route's own geometry; pages never repeat or reorder a published trip; near-copies never both
-appear; settings are respected or listed in `misses`; one person can't read another's feed; planning a trip while a feed
+appear; trips to a place fit the miles and come before nearby ones; settings are respected or listed in `misses`; one person can't read another's feed; planning a trip while a feed
 runs isn't refused because of it.
 
 ## 2. Hike log

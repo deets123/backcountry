@@ -657,6 +657,10 @@ def plan_trip(region, raw, tg, req: GenerateRequest, dem="auto", raw_dir=None, o
     area's National Park Service data for notices.assemble ({"code", "configured", "data"}); None means no feed.
     """
     t0 = time.perf_counter()
+    if req.destination is not None and index is not None:  # a place inside a trail: the trail stops there
+        from backcountry.destination import with_stop
+
+        tg = with_stop(tg, index, req.destination)
     try:
         start = resolve_point(tg, region, req.trailhead)
     except ValueError as e:

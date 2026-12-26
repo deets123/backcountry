@@ -1,0 +1,230 @@
+"""Trips to a searched place: the trail stops at the place itself, the area feed searches the starts near it, and a
+search with one word too many still finds the place. Rim Bluff (tests/fixtures/mini.osm) is a made-up cliff that is a
+vertex in the middle of the Rim Trail way, the way OSM maps Alum Cave on the Alum Cave Trail."""
+
+import dataclasses
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backcountry import areas, ingest, osm_index
+from backcountry.graph import build_graph
+from backcountry.planning import GenerateRequest, plan_trip
+from backcountry.region import load_region
+
+M_PER_MI = 1609.344
+RIM_BLUFF = "node/1025"
+RIM_TRAIL = 2005
+
+
+@pytest.fixture(scope="module")
+def park(index_path, tmp_path_factory):
+    d = tmp_path_factory.mktemp("place")
+    dirs = {"raw_dir": d / "raw", "areas_dir": d / "areas"}
+    con = osm_index.open_index(index_path)
+    spec = areas.area_from_ref(con, "relation/3003")
+    areas.prepare_area(spec, con, dem_fetch=lambda *a, **k: None, **dirs)
+    con.close()
+    region = load_region(spec.id, regions_dir=d / "none", areas_dir=dirs["areas_dir"])
+    raw = ingest.load_raw(region, dirs["raw_dir"])
+    return region, raw, build_graph(raw, region.crs)
+
+
+# --- the trail stops at the place ------------------------------------------------------------------
+
+
+def test_a_place_on_a_trail_is_reached_where_the_trail_passes_it(index, park):
+    from backcountry.destination import resolve, with_stop
+
+    tg = park[2]
+    assert 1025 not in tg.graph  # a vertex of Rim Trail, not a junction
+    stopped = with_stop(tg, index, RIM_BLUFF)
+    dest = resolve(index, stopped, RIM_BLUFF)
+    assert dest.node == 1025 and dest.offset_m < 1 and dest.note is None
+    assert 1025 not in tg.graph  # the area's own graph is left as it was
+
+
+def test_the_stop_splits_the_way_at_its_own_vertex(index, park):
+    from backcountry.destination import with_stop
+
+    tg = park[2]
+    before = [d for *_, d in tg.graph.edges(data=True) if d["way_id"] == RIM_TRAIL]
+    after = [d for *_, d in with_stop(tg, index, RIM_BLUFF).graph.edges(data=True) if d["way_id"] == RIM_TRAIL]
+    assert len(before) == 1 and len(after) == 2
+    assert sum(d["length_m"] for d in after) == pytest.approx(before[0]["length_m"])
+    assert sorted(d["osm_nodes"] for d in after) == [[1021, 1025], [1025, 1022]]
+    assert all(d["source"] == f"osm:way/{RIM_TRAIL}" for d in after)
+    coords = [list(d["geom_wgs84"].coords) for d in after]
+    assert all(c in list(before[0]["geom_wgs84"].coords) for line in coords for c in line)  # no new points
+
+
+def test_a_place_at_a_junction_or_on_no_trail_leaves_the_graph_alone(index, park):
+    from backcountry.destination import with_stop
+
+    tg = park[2]
+    assert with_stop(tg, index, "node/1060") is tg  # Spur Top: its nearest junction is nearer than any vertex
+    assert with_stop(tg, index, "way/2005") is tg  # a trail is reached by walking it
+
+
+def test_the_stop_is_built_once_per_place(index, park):
+    from backcountry.destination import with_stop
+
+    tg = park[2]
+    assert with_stop(tg, index, RIM_BLUFF) is with_stop(tg, index, RIM_BLUFF)
+
+
+def plan(index, park, **body):
+    region, raw, tg = park
+    req = GenerateRequest.from_dict({"trailhead": "10.2495,-149.8505"} | body)  # Rim Trailhead
+    return plan_trip(region, raw, tg, req, dem=None, index=index)
+
+
+def test_an_out_and_back_turns_around_at_the_place(index, park):
+    r = plan(index, park, total="5-8", type="out_and_back", destination=RIM_BLUFF)
+    cands = r.report["candidates"]
+    assert cands and all(c.turnaround == 1025 for c in cands)
+    assert all(c.route.edges[0]["source"] == f"osm:way/{RIM_TRAIL}" for c in cands)
+    assert not any("no mapped trail reaches it" in n for n in r.report["notes"])
+    assert 5 * M_PER_MI <= cands[0].length_m <= 8 * M_PER_MI
+
+
+# --- the area feed --------------------------------------------------------------------------------
+
+
+FEED = {"kind": "day_hike", "nights": None, "daily": None, "total": [5, 8], "levels": [], "type": "any",
+        "max_gain_day": None, "no_roads": False, "avoid_permit": False, "camps_at_sites": False, "must_visit": [],
+        "avoid": [], "destination": RIM_BLUFF}
+
+
+@pytest.fixture
+def client(area_env, index_path):
+    from backcountry.api.app import create_app
+
+    settings, spec = area_env
+    settings = dataclasses.replace(settings, osm_dir=index_path.parent, area_thread=False)
+    return TestClient(create_app(settings, web_dist=settings.runs_dir / "no-web")), spec.id
+
+
+def feed(client, **body):
+    c, area = client
+    r = c.post(f"/api/regions/{area}/feeds", json=FEED | body)
+    assert r.status_code == 200, r.text
+    out, page = r.json(), 1
+    trips = list(out["trips"])
+    while out["more"] == "yes":
+        page += 1
+        out = c.get(f"/api/feeds/{out['feed_id']}", params={"page": page}).json()
+        trips += out["trips"]
+    return out, trips
+
+
+def test_a_feed_to_a_place_says_where_the_place_is(client):
+    out, _ = feed(client)
+    dest = out["destination"]
+    assert dest["name"] == "Rim Bluff" and dest["kind"] == "point"
+    assert dest["center"] == [pytest.approx(-149.8), pytest.approx(10.251)] and len(dest["bbox"]) == 4
+
+
+def test_a_feed_without_a_place_has_no_destination(client):
+    out, trips = feed(client, destination=None)
+    assert out["destination"] is None and trips and not any(t["nearby"] for t in trips)
+
+
+def test_trips_to_the_place_fit_the_miles_and_come_first(client):
+    _, trips = feed(client)
+    to_it = [t for t in trips if not t["nearby"]]
+    assert to_it and all(5 * M_PER_MI <= t["length_m"] <= 8 * M_PER_MI for t in to_it)
+    flags = [t["nearby"] for t in trips]
+    assert flags == sorted(flags)  # every trip to the place before any nearby one
+
+
+def test_no_trip_to_the_place_outside_the_miles(client):
+    out, trips = feed(client, total=[1, 3])  # the bluff is 6.8 mi there and back: nothing fits
+    assert not [t for t in trips if not t["nearby"]]
+    assert "No trip from the starts near Rim Bluff reaches it within 1–3 mi." in out["notes"]
+
+
+def test_a_nearby_trip_doesnt_have_to_reach_the_place(client):
+    from backcountry.api.feeds import NEARBY_M
+
+    _, trips = feed(client)
+    near = [t for t in trips if t["nearby"]]
+    assert near and not any("Rim Bluff" in t["name"] for t in near)  # the Park Road, which doesn't go there
+    assert NEARBY_M == pytest.approx(5 * M_PER_MI)
+
+
+def test_starts_are_the_ones_that_can_reach_the_place_nearest_first(park):
+    from backcountry.api.feeds import starts_to
+    from backcountry.destination import Destination
+
+    tg = park[2]
+    G = tg.graph
+    near, far = sorted(G.nodes)[:2]
+    starts = [{"id": "far", "node": far}, {"id": "near", "node": near}]
+    dest = Destination(ref="node/1", name="x", kind="point", node=near, center=(0.0, 0.0), bbox=(0, 0, 0, 0),
+                       offset_m=0.0)
+    got = starts_to(tg, starts, dest, hi_m=1e9)
+    assert [s["id"] for s in got][0] == "near"
+    assert starts_to(tg, starts, dest, hi_m=0.0) == [starts[1]]  # 0 m away: still a start
+
+
+# --- search ---------------------------------------------------------------------------------------
+
+
+def test_a_search_with_an_extra_word_finds_the_closest_names(index):
+    found, close = osm_index.search_with_close(index, "Rim Bluff Overlook")
+    assert close and found[0]["name"] == "Rim Bluff"
+
+
+def test_a_search_that_matches_every_word_isnt_close(index):
+    found, close = osm_index.search_with_close(index, "Rim Bluff")
+    assert not close and found[0]["name"] == "Rim Bluff"
+
+
+def test_the_search_answer_says_when_names_are_only_close(client):
+    c, _ = client
+    body = c.get("/api/search", params={"q": "Rim Bluff Overlook"}).json()
+    assert body["close"] is True and body["results"][0]["name"] == "Rim Bluff"
+    assert c.get("/api/search", params={"q": "Rim Bluff"}).json()["close"] is False
+
+
+def test_one_word_that_matches_nothing_finds_nothing(index):
+    assert osm_index.search_with_close(index, "Zzyzx") == ([], False)
+
+
+# --- a trip's ways, when its edges were split at a place ------------------------------------------
+
+
+def test_a_trips_ways_are_found_by_way_not_by_split_edge(index, park):
+    from backcountry.api.endpoints import route_ways
+    from backcountry.destination import with_stop
+
+    tg = park[2]
+    split = [k for *_, k, d in with_stop(tg, index, RIM_BLUFF).graph.edges(keys=True, data=True) if d["way_id"] == RIM_TRAIL]
+    assert [d["name"] for d in route_ways(tg, split)] == ["Rim Trail"]
+
+
+def test_trailheads_are_measured_to_the_place_not_its_nearest_junction(client):
+    c, area = client
+    ths = c.get(f"/api/regions/{area}/trailheads", params={"destination": RIM_BLUFF}).json()["trailheads"]
+    rim = next(t for t in ths if t["name"].startswith("Rim Trailhead"))
+    assert rim["to_destination_m"] == pytest.approx(5480, abs=60)  # along Rim Trail to the bluff, not 0
+
+
+def test_one_way_finishes_can_go_through_the_place(client):
+    c, area = client
+    r = c.get(f"/api/regions/{area}/finishes", params={"trailhead": "10.2495,-149.8505", "total": "5-30",
+                                                        "destination": RIM_BLUFF})
+    assert r.status_code == 200, r.text
+
+
+def test_nearby_trips_are_planned_on_the_same_graph_as_trips_to_the_place(client, monkeypatch):
+    """Else a nearby trip that walks to the place too has other edge keys, and isn't caught as a near-copy."""
+    import backcountry.planning as planning
+
+    graphs, real = [], planning.plan_trip
+    monkeypatch.setattr(planning, "plan_trip", lambda region, raw, tg, req, **kw: graphs.append((req.destination, tg))
+                        or real(region, raw, tg, req, **kw))
+    feed(client)
+    near = [tg for ref, tg in graphs if ref is None]
+    assert near and all(1025 in tg.graph for tg in near)

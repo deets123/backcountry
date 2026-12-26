@@ -414,13 +414,14 @@ def _place_record(con, r: sqlite3.Row) -> dict:
             "state": state_at(con, r["lon"], r["lat"])}
 
 
-def _fts_query(text: str) -> str | None:
+def _fts_query(text: str, any_word: bool = False) -> str | None:
+    """Every word (any_word: at least one), each quoted, so the text is only ever data."""
     tokens = re.findall(r"\w+", text[:MAX_QUERY_CHARS])
     if not tokens:
         return None
     quoted = ['"' + t.replace('"', '""') + '"' for t in tokens]
     quoted[-1] += "*"  # the last word may still be being typed
-    return " ".join(quoted)
+    return (" OR " if any_word else " ").join(quoted)
 
 
 ABBREVIATIONS = {"np": "National Park", "nf": "National Forest", "nm": "National Monument",
@@ -469,12 +470,37 @@ def group_name(short: str, group: list[dict]) -> str:
 
 
 def search(con, text: str, limit: int = 10) -> list[dict]:
-    """US areas and places whose names match `text`: parks and other protected areas first (parks first, then
-    exact names, then larger), then places (exact names first). Typing "Zion" is asking for the park, not one
-    of the dozens of towns and churches named Zion, so areas are looked up on their own and never crowded out
-    by place matches. Results outside every US state are left out (they can't be opened)."""
+    """US areas and places whose names match every word of `text`: parks and other protected areas first (parks
+    first, then exact names, then larger), then places (exact names first). Typing "Zion" is asking for the park,
+    not one of the dozens of towns and churches named Zion, so areas are looked up on their own and never crowded
+    out by place matches. Results outside every US state are left out (they can't be opened)."""
+    return _search(con, text, limit, any_word=False)
+
+
+def search_with_close(con, text: str, limit: int = 10) -> tuple[list[dict], bool]:
+    """search(), or when nothing matches every word, the closest names: those matching all words but one
+    ("Alum Cave Bluffs" finds "Alum Cave"), most words matched first, then fewest words left over. (results,
+    close): close is True when the results are only close."""
+    found = _search(con, text, limit, any_word=False)
+    if found:
+        return found, False
+    words = re.findall(r"\w+", expand_abbreviations(text[:MAX_QUERY_CHARS]).lower())
+    if len(words) < 2:
+        return [], False
+
+    def matched(r) -> tuple[int, int]:
+        name = re.findall(r"\w+", r["name"].lower())
+        hit = sum(1 for w in words if any(n.startswith(w) for n in name))
+        return hit, len(name) - hit
+
+    close = [r for r in _search(con, text, None, any_word=True) if matched(r)[0] >= len(words) - 1]
+    close.sort(key=lambda r: (-matched(r)[0], matched(r)[1]))  # stable: the usual order among equals
+    return close[:limit], bool(close)
+
+
+def _search(con, text: str, limit: int | None, any_word: bool) -> list[dict]:
     text = expand_abbreviations(text[:MAX_QUERY_CHARS])
-    query = _fts_query(text)
+    query = _fts_query(text, any_word)
     if query is None:
         return []
     want = " ".join(re.findall(r"\w+", text[:MAX_QUERY_CHARS])).lower()
@@ -499,7 +525,7 @@ def search(con, text: str, limit: int = 10) -> list[dict]:
         out.append(rec)
     exact = lambda r: " ".join(re.findall(r"\w+", r["name"])).lower() == want  # noqa: E731
     out.sort(key=lambda r: (r["kind"] != "area", not r.get("park", False), not exact(r), -r.get("area_km2", 0.0), r["name"]))
-    return out[:limit]
+    return out if limit is None else out[:limit]
 
 
 def _way_element(r: sqlite3.Row) -> dict:

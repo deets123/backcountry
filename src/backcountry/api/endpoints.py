@@ -15,7 +15,7 @@ from backcountry.api import beta
 from backcountry.api.area_worker import Busy, NoIndex, Preparing
 from backcountry.api.store import NotFound
 from backcountry.chat.service import chat_turn, start_names, trail_names
-from backcountry.destination import check_ref, trail_distances
+from backcountry.destination import check_ref, trail_distances, with_stop
 from backcountry.destination import resolve as resolve_destination
 from backcountry.difficulty import rate_saved, segments_terrain
 from backcountry.export import diff_markdown, edges_features
@@ -109,7 +109,8 @@ def trailheads(region_id: str, request: Request, destination: str | None = None)
     out = [dict(t) for t in loaded.trailheads()]  # a copy: the list is kept with the loaded area
     if destination is not None:
         with _index_for(request.app, destination) as con:
-            dist = trail_distances(loaded.tg, resolve_destination(con, loaded.tg, destination))
+            tg = with_stop(loaded.tg, con, destination)  # a place inside a trail is measured to itself
+            dist = trail_distances(tg, resolve_destination(con, tg, destination))
         for t in out:
             d = dist.get(t["node"]) if t["in_graph"] else None
             t["to_destination_m"] = round(d, 1) if d is not None else None
@@ -128,11 +129,12 @@ def finishes(region_id: str, request: Request, trailhead: str, total: str, desti
         start = resolve_point(loaded.tg, loaded.region, trailhead)["node"]
     except ValueError as e:
         raise RequestError("trailhead", str(e)) from e
-    through = None
+    through, tg = None, loaded.tg
     if destination is not None:
         with _index_for(request.app, destination) as con:
-            through = resolve_destination(con, loaded.tg, destination).node
-    return {"finishes": suggest_finishes(loaded.tg, loaded.trailheads(), start, lo * M_PER_MI, hi * M_PER_MI,
+            tg = with_stop(loaded.tg, con, destination)
+            through = resolve_destination(con, tg, destination).node
+    return {"finishes": suggest_finishes(tg, loaded.trailheads(), start, lo * M_PER_MI, hi * M_PER_MI,
                                          through=through, dem=loaded.dem)}
 
 
@@ -155,12 +157,14 @@ def search(request: Request, q: str = ""):
     try:
         con = worker.index()
     except NoIndex:
-        return {"results": out, "index": False}
+        return {"results": out, "index": False, "close": False}
     try:
-        found = osm_index.search(con, text)
+        found, close = osm_index.search_with_close(con, text)
         group = osm_index.name_group(con, text)
     finally:
         con.close()
+    if close and (out or group):  # a name that matches every word wins over names that only come close
+        found, close = [], False
     curated = [re.compile(r.boundary_name_regex, re.I) for r in regions if r.boundary_name_regex]
     if group and not any(c.search(a["name"]) for c in curated for a in group["areas"]):
         g = group["areas"]
@@ -173,7 +177,7 @@ def search(request: Request, q: str = ""):
             continue  # a hand-made region covers it (with its curated trailheads)
         out.append({"kind": f["kind"], "ref": f["osm"], "name": f["name"], "type_label": f["type_label"],
                     "state": f["state"], "bbox": f["bbox"], "center": f["center"]})
-    return {"results": out, "index": True}
+    return {"results": out, "index": True, "close": close}
 
 
 @router.post("/areas")
@@ -404,6 +408,18 @@ def region_notices(region_id: str, request: Request):
             "notices": [n for n in block if n["kind"] != "unknown"]}
 
 
+def route_ways(tg, keys) -> list[dict]:
+    """{"name", "tags"} of each OSM way a route's edge keys ("<way id>:<piece>") walk, once each. By way, not by
+    edge: a trip to a place inside a trail walked that way's edge split in two (destination.with_stop)."""
+    ways = {int(str(k).split(":")[0]) for k in keys if str(k).split(":")[0].isdigit()}
+    out, seen = [], set()
+    for *_, d in tg.graph.edges(data=True):
+        if d["way_id"] in ways and d["way_id"] not in seen:
+            seen.add(d["way_id"])
+            out.append({"name": d.get("name"), "tags": d.get("tags") or {}})
+    return out
+
+
 @router.get("/runs/{run_id}/notices")
 def run_notices(run_id: str, request: Request, candidate: int = 1):
     """A stored trip's "Before you go" re-matched against the park's current data: its own OpenStreetMap notices are
@@ -412,8 +428,7 @@ def run_notices(run_id: str, request: Request, candidate: int = 1):
     loaded = _run_region(request, run)
     park = _park(request.app, loaded)
     osm = [n for n in c.get("notices") or [] if (n.get("source") or {}).get("name") == "OpenStreetMap"]
-    keys = set((c.get("route") or {}).get("keys") or [])  # the trip's own ways, when the area still has them
-    edges = [{"name": d.get("name"), "tags": d.get("tags") or {}} for *_, k, d in loaded.tg.graph.edges(keys=True, data=True) if k in keys]
+    edges = route_ways(loaded.tg, (c.get("route") or {}).get("keys") or [])  # the trip's own ways, when the area still has them
     block, pending = assemble(osm, park, payload_items(run, c), links=route_links(edges))
     times = [t for t in ((park.get("data") or {}).get("fetched_at"), ((park.get("rec") or {}).get("data") or {}).get("fetched_at")) if t]
     return {"notices": block, "pending": pending, "checked_at": min(times) if times else None}  # the older of the two checks
