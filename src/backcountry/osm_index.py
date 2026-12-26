@@ -31,6 +31,7 @@ SCALE = 10_000_000  # OSM stores coordinates as 1e-7 degree integers
 MAX_QUERY_CHARS = 100
 AREA_CANDIDATES = 500  # name matches looked at per search; areas and places separately
 PLACE_CANDIDATES = 200
+CLOSE_CANDIDATES = 100  # areas looked at when only some words match
 
 FEATURE_NODE_TAGS = {"highway": ("trailhead",), "amenity": ("parking", "drinking_water"),
                      "tourism": ("camp_site", "camp_pitch"), "natural": ("spring", "water")}
@@ -505,8 +506,10 @@ def _search(con, text: str, limit: int | None, any_word: bool) -> list[dict]:
         return []
     want = " ".join(re.findall(r"\w+", text[:MAX_QUERY_CHARS])).lower()
     out, seen = [], set()
-    refs = [r["ref"] for r in con.execute("SELECT ref FROM names WHERE names MATCH ? AND ref LIKE 'a:%' LIMIT ?",
-                                          (query, AREA_CANDIDATES))]
+    # close names (any_word) are ranked, and fewer are looked at: "park" alone matches thousands of areas
+    refs = [r["ref"] for r in con.execute("SELECT ref FROM names WHERE names MATCH ? AND ref LIKE 'a:%'"
+                                          + (" ORDER BY rank" if any_word else "") + " LIMIT ?",
+                                          (query, CLOSE_CANDIDATES if any_word else AREA_CANDIDATES))]
     refs += [r["ref"] for r in con.execute("SELECT ref FROM names WHERE names MATCH ? AND ref LIKE 'p:%' "
                                            "ORDER BY rank LIMIT ?", (query, PLACE_CANDIDATES))]
     for ref in refs:

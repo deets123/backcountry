@@ -1922,3 +1922,14 @@ Real check, Smokies, Alum Cave (node/1223761245), day hike:
 
 Known limits: a place within 400 m of a trail but not one of its vertices still goes to the nearest junction or vertex,
 whichever is nearer; nearby trips from junction starts with no name still show no start name (as before).
+
+Independent review (opus): nothing Critical. Fixed, each with a test that failed first:
+- Updating a saved trip to a place inside a trail said the trail was missing: the update now follows it on the graph
+  split at the place.
+- A finished feed kept its split copy of the area graph for an hour: it lets go of it (cached feeds too), and an area
+  keeps at most 2 split copies.
+- The split copies' cache is locked (request threads, plan jobs and the feed worker share it), and only real splits
+  are kept, so made-up refs can't push them out.
+- Close names: areas are ranked and at most 100 looked at ("Great Smoky Mountians National Park" finds the park, 1.4 s).
+Deferred minors: a saved half of a split way rates unknown in a mixed segment's terrain (never harder than the data);
+the feed's list of starts that can reach a place ignores no_roads/avoid (only costs search time).

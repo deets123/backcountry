@@ -228,3 +228,62 @@ def test_nearby_trips_are_planned_on_the_same_graph_as_trips_to_the_place(client
     feed(client)
     near = [tg for ref, tg in graphs if ref is None]
     assert near and all(1025 in tg.graph for tg in near)
+
+
+# --- review fixes -----------------------------------------------------------------------------------
+
+
+def test_a_saved_trip_to_a_place_inside_a_trail_updates_on_newer_data(client, area_env):
+    from conftest import add_cut
+
+    c, area = client
+    body = {"trailhead": "10.2495,-149.8505", "total": "5-8", "type": "out_and_back", "destination": RIM_BLUFF}
+    run = c.post(f"/api/regions/{area}/generate", json=body).json()
+    assert run["candidates"] and 1025 in run["candidates"][0]["route"]["nodes"]
+    add_cut(area_env[0], area, "2026-11-20")
+    r = c.post(f"/api/runs/{run['run_id']}/update", json={"candidate": 1}).json()
+    assert r["ok"], r.get("message")
+    assert r["run"]["candidates"][0]["length_m"] == pytest.approx(run["candidates"][0]["length_m"])
+
+
+def test_a_finished_feed_lets_go_of_the_split_graph(client):
+    c, _ = client
+    feed(client)
+    feeds = c.app.state.feeds
+    f = next(iter(feeds._feeds.values()))
+    assert f.status == "done" and f.dest.graph is None and f.dest.name == "Rim Bluff"
+
+
+def test_a_place_that_isnt_in_the_index_isnt_kept_as_a_stop(index, park):
+    from backcountry.destination import with_stop
+
+    tg = park[2]
+    with_stop(tg, index, RIM_BLUFF)
+    for n in range(1, 10):
+        assert with_stop(tg, index, f"node/{900000 + n}") is tg
+    assert RIM_BLUFF in tg.stops  # junk refs don't push out a real stop
+
+
+def test_stops_are_safe_to_ask_for_from_many_threads(index_path, park):
+    import threading
+
+    from backcountry.destination import with_stop
+
+    tg, errors = park[2], []
+    refs = [RIM_BLUFF, "node/1060", "node/1061", "node/1062", "node/1065", "node/1017"]
+
+    def ask():
+        con = osm_index.open_index(index_path)
+        try:
+            for _ in range(30):
+                for ref in refs:
+                    with_stop(tg, con, ref)
+        except Exception as e:  # noqa: BLE001
+            errors.append(e)
+        finally:
+            con.close()
+
+    threads = [threading.Thread(target=ask) for _ in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not errors

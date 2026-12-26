@@ -476,7 +476,14 @@ def update_trip(run_id: str, request: Request, body: dict):
                                         "Your trip is unchanged."}
     if not (_version_of(run) and _latest_of(loaded) > _version_of(run)):
         raise RequestError("update", "This trip already uses the newest trail data.")
-    followed = retrace(loaded.tg, c)
+    tg, dest_ref = loaded.tg, (run.get("request") or {}).get("destination")
+    if dest_ref:  # a trip to a place inside a trail walked that trail split at the place: follow it the same way
+        try:
+            with _index_for(request.app, dest_ref) as con:
+                tg = with_stop(loaded.tg, con, dest_ref)
+        except RequestError:
+            pass  # no index here now: follow it on the area's own graph
+    followed = retrace(tg, c)
     if not followed["ok"]:
         if followed.get("reason"):
             return {"ok": False, "message": "This trip was saved before routes were recorded, so it can't be followed "
@@ -486,7 +493,7 @@ def update_trip(run_id: str, request: Request, body: dict):
                                         "Your trip is unchanged."}
     req = GenerateRequest.from_dict(run["request"])
     with request.app.state.plans.slot(beta.limited(request)):
-        result = plan_route(loaded.region, loaded.raw, loaded.tg, req, followed["route"], c["kind"],
+        result = plan_route(loaded.region, loaded.raw, tg, req, followed["route"], c["kind"],
                             (c.get("route") or {}).get("stem_keys") or (), dem=loaded.dem,
                             raw_dir=request.app.state.settings.raw_dir,
                             feature_index=loaded.feature_index(request.app.state.settings.raw_dir), names=loaded.names(),

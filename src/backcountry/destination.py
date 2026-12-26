@@ -9,6 +9,7 @@ Three kinds, by the index's label:
 
 import math
 import re
+import threading
 from dataclasses import dataclass, field
 
 import networkx as nx
@@ -62,7 +63,8 @@ def _trail_nodes(tg, name: str | None = None):
     return out
 
 
-MAX_STOPS = 4  # split copies kept per area graph
+MAX_STOPS = 2  # split copies kept per area graph (each copies the graph's edge records; geometry is shared)
+_STOPS_LOCK = threading.Lock()  # tg.stops is shared by request threads, plan jobs and the feed worker
 
 
 def _stop_vertex(tg, x: float, y: float):
@@ -92,18 +94,24 @@ def with_stop(tg, con, ref: str):
     edge, so a trip can turn around at the place itself rather than at the nearest junction. The split is at one of
     the way's own OSM vertices: both halves keep the way's source, and no point is added or moved (CLAUDE.md rule 1).
     The area's own graph is never changed. Anything else (a trail, a place, a point at a junction): `tg` itself."""
-    if ref in tg.stops:
-        return tg.stops[ref]
+    with _STOPS_LOCK:
+        if ref in tg.stops:
+            tg.stops[ref] = tg.stops.pop(ref)  # most recently used last
+            return tg.stops[ref]
     place = osm_index.place_by_osm(con, check_ref(ref))
-    out = tg
-    if place is not None and place["type_label"] not in ("Trail", "Place"):
-        x, y = Transformer.from_crs("EPSG:4326", tg.crs, always_xy=True).transform(*place["center"])
-        hit = _stop_vertex(tg, x, y)
-        if hit is not None:
-            out = _split(tg, *hit[:2])
-    while len(tg.stops) >= MAX_STOPS:
-        tg.stops.pop(next(iter(tg.stops)))
-    tg.stops[ref] = out
+    if place is None or place["type_label"] in ("Trail", "Place"):
+        return tg
+    x, y = Transformer.from_crs("EPSG:4326", tg.crs, always_xy=True).transform(*place["center"])
+    hit = _stop_vertex(tg, x, y)
+    if hit is None:
+        return tg  # only real splits are kept: other refs can't push one out
+    out = _split(tg, *hit[:2])  # outside the lock: it copies the graph
+    with _STOPS_LOCK:
+        if ref in tg.stops:  # another thread built it meanwhile
+            return tg.stops[ref]
+        while len(tg.stops) >= MAX_STOPS:
+            tg.stops.pop(next(iter(tg.stops)))
+        tg.stops[ref] = out
     return out
 
 

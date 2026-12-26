@@ -242,6 +242,8 @@ class FeedService:
                 feed.pages.done = True
                 feed.kept = feed.pages.published()
                 feed.searched, feed.status, feed.loaded = cached["searched"], "done", None
+                if feed.dest is not None:
+                    feed.dest.graph = None
                 feed.timed_out = cached.get("timed_out", 0)
             self._feeds[feed.id] = feed
             self._by_user[user] = feed.id
@@ -454,6 +456,8 @@ class FeedService:
     def _finish(self, feed: Feed) -> None:
         feed.pages.finish(limit=MAX_TRIPS)
         feed.status, feed.loaded = "done", None  # let go of the area: the area store's limits can evict it now
+        if feed.dest is not None:
+            feed.dest.graph = None  # ...and of its copy split at the place
         if feed.failed_starts:
             return  # a gap isn't kept for the next person: they get a fresh search
         ranked = Pages()
