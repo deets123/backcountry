@@ -186,7 +186,7 @@ def test_a_plain_ask_for_a_days_level_is_a_change_even_when_the_model_refuses(se
 def test_a_plain_ask_for_the_trips_level_is_a_change_even_when_the_model_refuses(setup):
     client, model, run = setup
     for message, level in (("Make the whole trip easy", "easy"), ("could you make this trip moderate?", "moderate"),
-                           ("make every day easy", "easy"), ("please make it hard", "hard")):
+                           ("make every day easy", "easy"), ("make the whole thing easy, please", "easy")):
         model.answers.append(dict(REFUSAL))
         body = ask(client, run, message).json()
         assert body["proposal"] is not None and body["proposal"]["request"]["level"] == level, message
@@ -225,3 +225,39 @@ def test_asking_for_a_kind_of_trip_by_level_is_a_change(setup):
                               "changes": {}})
         body = ask(client, run, message).json()
         assert body["proposal"] is not None and body["proposal"]["request"]["level"] == level, message
+
+
+def test_it_alone_is_left_to_the_model(setup):
+    # "make day 3 easier" -> "Easy or moderate?" -> "make it easy": "it" may be the day, so it isn't read as the trip
+    client, model, run = setup
+    for message in ("make it easy", "make it all hard", "make everything easy"):
+        model.answers.append({"reply": "Which day do you mean?", "kind": "unclear", "changes": {}})
+        assert ask(client, run, message).json()["proposal"] is None, message
+
+
+def test_every_day_clears_the_days_own_targets(setup):
+    from backcountry.chat.proposal import plain_level_ask
+
+    assert plain_level_ask("make every day easy", 3) == {"level": "easy", "days": []}
+    assert plain_level_ask("make the whole trip easy", 3) == {"level": "easy"}
+
+
+def test_last_day_and_day_ranges(setup):
+    from backcountry.chat.proposal import plain_level_ask
+
+    assert plain_level_ask("make the last day easy", 3) == {"days": [{"day": 3, "level": "easy"}]}
+    assert plain_level_ask("keep the last day light", 2) == {"days": [{"day": 2, "level": "easy"}]}
+    assert plain_level_ask("make days 2-3 hard", 3) == {"days": [{"day": 2, "level": "hard"}, {"day": 3, "level": "hard"}]}
+    assert plain_level_ask("make days 1 to 2 moderate", 3)["days"][1] == {"day": 2, "level": "moderate"}
+
+
+def test_a_long_message_is_read_quickly():
+    import time
+
+    from backcountry.chat.proposal import plain_level_ask
+
+    for text in ("make day 1 easy" + " " * 990 + "x", "I want something easy" + " " * 980 + "x",
+                 "make " + " ".join(["day"] * 300) + " easy x"):
+        t = time.perf_counter()
+        assert plain_level_ask(text, 3) is None
+        assert time.perf_counter() - t < 0.05, text[:20]

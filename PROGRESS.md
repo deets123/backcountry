@@ -2079,5 +2079,10 @@ and the trip level, since the per-day difficulty work); the local model (qwen3:1
 41/47; its 6 failures (shorter/longer day by camps, one night, a misspelled trail, less climbing) fail on main too
 (main: 34/41, 7 failures, including trip-level).
 
+**Review fixes** (one opus reviewer; no Critical): the patterns ran three space runs in a row, so a long message of
+spaces could take seconds (the message's spaces are now collapsed first, with a timing test); "make it easy" was read
+as the whole trip though "it" may be the day just talked about (left to the model now); "make every day easy" also
+clears the days' own targets; "the last day", "days 2-3" and "the whole thing, please" are read too.
+
 **Known limits**: the app's own words for these replies are fixed, not the model's; per-day easy targets on a long
 trip can still conflict with the trip's total miles when asked for one day (the proposal then says why).

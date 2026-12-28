@@ -85,8 +85,9 @@ No raw OSM ids. `facts_numbers(sheet) -> set` returns the numbers it contains (f
   targets or the trip `level`. The local model sometimes answered these as if levels couldn't be changed. When the
   model's answer has no usable proposal, `chat_turn` proposes this change itself, with its own reply ("This looks
   for a route with day 3 at an easy level. Running it searches for one."). Anything more, or a question ("is day 3
-  easy?", "make day 1 shorter and easy", "make it easier"), is left to the model. A day the trip doesn't have gets
-  no proposal.
+  easy?", "make day 1 shorter and easy", "make it easier"), is left to the model, and so is "it" ("make it easy" may
+  mean the day just talked about). "Every day" sets the trip level and clears the days' own targets. A day the trip
+  doesn't have gets no proposal.
 
 ### `src/backcountry/chat/grounding.py`
 `check_reply(reply: str, sheet: str, allowed_names: set[str]) -> (ok: bool, reasons: list[str])`:

@@ -260,36 +260,58 @@ def describe_changes(before: dict, after: dict, starts: list[dict]) -> list[str]
 
 # A message that only asks for a level: "Can you make all of day 3 easy", "Make the whole trip easy". The model
 # sometimes answers these as if levels couldn't be changed (a level is the target the search aims for, not an edit
-# of the route), so they are read here too. Anything more ("shorter and easy", "is day 3 easy?") is left to it.
-_LEVEL_WORDS = {"easy": "easy", "easier": None, "light": "easy", "chill": "easy", "relaxed": "easy",
-                "moderate": "moderate", "hard": "hard", "strenuous": "strenuous", "brutal": "strenuous"}
-_PLAIN_LEVEL = re.compile(
-    r"^\s*(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:make|set|change|turn|keep)\s+"
-    r"(?P<what>(?:all\s+of\s+)?days?\s+(?P<days>\d+(?:\s*(?:,|and|&)\s*\d+)*)"
-    r"|(?:the\s+)?(?:whole\s+|entire\s+)?(?:trip|hike|route)|this\s+(?:trip|hike|route)|it(?:\s+all)?|everything"
-    r"|every\s+day|each\s+day|all\s+(?:the\s+)?days|all\s+of\s+it)"
-    r"\s+(?:to\s+(?:be\s+)?|be\s+)?(?:all\s+)?(?P<level>[a-z]+)\s*(?:please)?\s*[.!?]*\s*$", re.IGNORECASE)
-
-
+# of the route), so they are read here too. Anything more ("shorter and easy", "is day 3 easy?") is left to it, and
+# so is "it" ("make it easy" may be the day just talked about).
+_LEVEL_WORDS = {"easy": "easy", "light": "easy", "chill": "easy", "relaxed": "easy", "moderate": "moderate",
+                "hard": "hard", "strenuous": "strenuous", "brutal": "strenuous"}
+# matched on the message with its spaces collapsed, and its asking and closing words taken off, so no pattern has
+# two runs of spaces in a row to try against each other on a long message
+_SET_LEVEL = re.compile(
+    r"^(?:make|set|change|turn|keep) "
+    r"(?:(?:all of )?(?:the )?days? (?P<days>\d+(?:(?:, and |, | and | & |-| to )\d+)*)"
+    r"|(?:the )?(?P<end>first|last) day"
+    r"|(?P<trip>(?:the )?(?:whole |entire )?(?:trip|hike|route|thing)|this (?:trip|hike|route))"
+    r"|(?P<every>every day|each day|all (?:the )?days))"
+    r" (?:to be |be |to )?(?:all )?(?P<level>[a-z]+)$")
 _KIND_OF_TRIP = re.compile(  # "find me something hard instead", "I want a moderate trip", "give me an easy hike"
-    r"^\s*(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:(?:find|give|show|get)\s+me|i\s+want|i'?d\s+like)\s+"
-    r"(?:something|one|an?)\s+(?:(?:that'?s|that\s+is)\s+)?(?:more\s+)?(?P<level>[a-z]+)"
-    r"(?:\s+(?:one|trip|hike|route|loop))?(?:\s+instead)?\s*(?:please)?\s*[.!?]*\s*$", re.IGNORECASE)
+    r"^(?:(?:find|give|show|get) me|i want|i'?d like) (?:something|one|an?) (?:(?:that'?s|that is) )?(?:more )?"
+    r"(?P<level>[a-z]+)(?: (?:one|trip|hike|route|loop))?(?: instead)?$")
+
+
+def _plain(message: str) -> str:
+    text = " ".join((message or "").lower().split())
+    text = re.sub(r"^(?:(?:can|could|would|will) you )?(?:please )?", "", text)
+    text = text.rstrip(" .!?")
+    if text.endswith("please"):
+        text = text[:-len("please")].rstrip(" ,")
+    return text
+
+
+def _day_numbers(spec: str) -> list[int]:
+    """"2", "2, 3 and 4", "2-3", "1 to 3"."""
+    out: list[int] = []
+    for part in re.split(r", and |, | and | & ", spec):
+        ends = [int(x) for x in re.split(r"-| to ", part)]
+        out += list(range(ends[0], ends[-1] + 1)) if len(ends) == 2 else ends
+    return sorted(set(out))
 
 
 def plain_level_ask(message: str, days: int) -> dict | None:
     """The changes a message asking only for a level means ({"days": [...]} or {"level": ...}), or None."""
-    m = _PLAIN_LEVEL.match(message or "")
-    if not m:
-        k = _KIND_OF_TRIP.match(message or "")
-        level = _LEVEL_WORDS.get(k["level"].lower()) if k else None
+    text = _plain(message)
+    k = _KIND_OF_TRIP.match(text)
+    if k:
+        level = _LEVEL_WORDS.get(k["level"])
         return {"level": level} if level else None
-    level = _LEVEL_WORDS.get(m["level"].lower())
+    m = _SET_LEVEL.match(text)
+    level = _LEVEL_WORDS.get(m["level"]) if m else None
     if level is None:
         return None
-    if m["days"] is None:
+    if m["trip"]:
         return {"level": level}
-    wanted = sorted({int(d) for d in re.findall(r"\d+", m["days"])})
+    if m["every"]:  # every day: the trip's level, and no day of its own left at another one
+        return {"level": level, "days": []}
+    wanted = [1 if m["end"] == "first" else days] if m["end"] else _day_numbers(m["days"])
     if not wanted or wanted[0] < 1 or wanted[-1] > days:
         return None
     return {"days": [{"day": d, "level": level} for d in wanted]}
