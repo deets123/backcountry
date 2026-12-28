@@ -59,10 +59,10 @@ const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", 
   "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination",
   "me", "myTrips", "friends", "friendTrips", "friendTrip", "day", "web",
   "savedFilter", "cardOpen", "hikedForm", "hikes", "log", "logState", "logProblem", "who", "editHike", "ending", "awake", "following",
-  "feed", "filters", "asked", "savingCard", "planNote", "pickingArea", "areaBusy", "trailNames", "parkNotices", "finishes"];
+  "feed", "filters", "asked", "savingCard", "planNote", "pickingArea", "areaBusy", "trailNames", "parkNotices", "finishes", "searching", "searchResults", "searchError"];
 // These draw only the pages that show them: an answer or a sent hike arriving must not touch a form elsewhere.
 const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { web: ["before"], chat: ["chat"], chatBusy: ["chat"], chatError: ["chat"], hikes: ["saved", "trip", "stats"], log: ["saved", "trip", "stats"], who: ["saved", "trip", "stats"], logState: ["stats"], logProblem: ["stats"], editHike: ["stats"],
-  feed: ["explore"], asked: ["explore"], savingCard: ["explore"], planNote: ["explore", "search", "plan"], filters: ["search"], pickingArea: ["search"], trailNames: ["search"], areaBusy: ["search", "plan"], parkNotices: ["plan"], finishes: ["plan"] };
+  feed: ["explore"], asked: ["explore"], savingCard: ["explore"], planNote: ["explore", "search", "plan"], filters: ["search"], pickingArea: ["search"], trailNames: ["search"], areaBusy: ["search", "plan"], parkNotices: ["plan"], finishes: ["plan"], searching: ["search"], searchResults: ["search"], searchError: ["search"] };
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving", "awake", "following"]); // updated in place (patchTrip, patchHike)
 const HIKE_KEYS = new Set<keyof State>(["hikes", "log", "who"]);  // on Saved and a trip's page these matter only when they'd say something else
 const HIKE_TICK_MS = 20_000; // how old the last position is, while the hike page is open

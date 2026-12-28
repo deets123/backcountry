@@ -4,6 +4,7 @@ import { ApiError } from "../api";
 import type { State } from "../store";
 import type { AreaOpened, AreaStatus, Destination, RecentArea, Region, SearchResult } from "../types";
 import { esc } from "./common";
+import { setPart } from "./parts";
 
 export const POLL_MS = 2000;
 export const GIVE_UP_MS = 10 * 60 * 1000;
@@ -64,7 +65,7 @@ export function bindSearch(root: ParentNode, get: () => State, actions: SearchAc
   input.addEventListener("input", () => {
     actions.setQuery(input.value);
     if (timer) clearTimeout(timer);
-    const draw = () => { const list = root.querySelector<HTMLElement>("#search-results"); if (list) list.innerHTML = renderResults(get()); };  // in place: re-rendering the panel would drop the keyboard
+    const draw = () => { const list = root.querySelector<HTMLElement>("#search-results"); if (list) setPart(list, renderResults(get())); };  // in place: re-rendering the panel would drop the keyboard
     timer = setTimeout(async () => {
       const slow = setTimeout(draw, SLOW_SEARCH_MS);
       await actions.searchAreas(get().searchQuery);  // the latest text, even if typed in a redrawn box

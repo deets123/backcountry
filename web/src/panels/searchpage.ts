@@ -66,7 +66,7 @@ export function patchSearchPage(root: ParentNode, s: State, get: () => State, a:
     where.dataset.key = areaKey(s);
     where.innerHTML = area(s);
     bindSearch(where, get, a);
-  } else if (picking(s) && !s.searchQuery.trim()) setPart(where.querySelector("#search-results")!, renderResults(s));  // areas arrived
+  } else if (picking(s) && !s.searching) setPart(where.querySelector("#search-results")!, renderResults(s));  // areas or an answer arrived; a search that just started says so itself, once it's slow
   patchParts(box, PARTS, s);
   setPicked(box, "mustVisit", s.filters.mustVisit); setPicked(box, "avoid", s.filters.avoid);
   return true;

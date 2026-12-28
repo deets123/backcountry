@@ -125,3 +125,11 @@ test("a slow search says it's searching, keeps the earlier results, and stops sa
   await page.keyboard.type("x"); await expect(slow).toHaveCount(1); reply({ status: 503, json: { error: "The search is busy." } }); await expect(list).toContainText("The search is busy."); await expect(slow).toHaveCount(0);
   await page.keyboard.type("y"); await expect(slow).toHaveCount(1); await box.fill(""); await expect(slow).toHaveCount(0); await expect(list.locator("[data-known]").first()).toBeVisible();
 });
+
+test("a page drawn again during a search shows its answer, and doesn't go on saying it's searching", async ({ page }) => {
+  type Win = { backcountry: { store: { set(s: object): void } } }; const cave = { kind: "place", ref: "node/7", name: "Alum Cave", type_label: "Cliff", state: "Tennessee", bbox: [-79.4, 39, -79.35, 39.05], center: [-79.37, 39.02] }; let reply: (() => void) | null = null;
+  await page.route("**/api/search?q=*", async (route) => { await new Promise<void>((r) => { reply = r; }); await route.fulfill({ json: { results: [cave] } }); });
+  const redraw = async () => { await page.locator("#search-page").evaluate((e) => { e.setAttribute("data-old", ""); }); await page.evaluate(() => (window as unknown as Win).backcountry.store.set({ updateReady: true })); await expect(page.locator("#search-page[data-old]")).toHaveCount(0); };
+  await page.goto("/#/search"); const list = page.locator("#search-results"); await page.click("#change-area"); await page.click("#area-search"); await page.keyboard.type("alum cave"); await expect(list).toContainText("Searching for “alum cave”…");
+  await redraw(); await expect(list).toContainText("Searching for “alum cave”…"); reply!(); await expect(list.locator("[data-result]")).toHaveCount(1); await expect(list).not.toContainText("Searching");
+});
