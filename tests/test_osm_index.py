@@ -335,8 +335,30 @@ def test_where_the_place_is_counts_for_every_close_name(index, monkeypatch):
     assert _close(index, "Lone Peak Testpark Wilderness Statea")[0][:1] == ["Lone Peak"]
 
 
-def test_mt_reads_as_mount_anywhere():
-    from backcountry.osm_index import expand_abbreviations
+def test_mt_finds_names_written_either_way(index):
+    # OpenStreetMap keeps "Mt" in many names ("Mt. Sanitas Trail"): typing either finds them, as a full match
+    assert _close(index, "Mt Testview") == (["Mt Testview"], False)
+    assert _close(index, "Mount Testview") == (["Mt Testview"], False)
+    assert _close(index, "mt") [0][:1] == ["Mt Testview"]
 
-    assert expand_abbreviations("Mt LeConte") == "Mount LeConte"
-    assert expand_abbreviations("lone mtn") == "lone Mountain"
+
+def test_caches_follow_an_index_rebuilt_at_the_same_path(index_path, tmp_path):
+    import os
+    import shutil
+
+    path = tmp_path / index_path.name
+    shutil.copy(index_path, path)
+    con = osm_index.open_index(path)
+    key = osm_index._index_key(con)
+    con.close()
+    os.utime(path, ns=(1, 1))  # replaced by a rebuild: the same path, a new file
+    con = osm_index.open_index(path)
+    assert osm_index._index_key(con) != key
+    con.close()
+
+
+def test_a_common_words_full_match_is_ranked_when_few_names_have_them_all(index, monkeypatch):
+    # "bear creek trail": each word is in many names, but few have all three; those are still ranked
+    monkeypatch.setattr(osm_index, "RANK_MAX_DOCS", 2)  # "creek" is in 3 names, but only Creek Trail has both
+    sql = _sql(index, lambda: osm_index.search(index, "Creek Trail"))
+    assert [s for s in sql if "ORDER BY rank" in s]

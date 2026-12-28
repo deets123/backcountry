@@ -163,12 +163,21 @@ class Feed:
         self.searched = 0
         self.failed_starts = 0
         self.timed_out = 0  # starts whose search ran out of time before finding a trip
+        self.counted: dict[str, set] = {}  # which starts each of those counts has counted
         self.pages = Pages()
         self.kept: list[dict] = []  # every trip kept so far (placed, waiting or held back): what a new one must not copy
         self.held: list[dict] = []  # better near-copies of published trips: they take those trips' place in the cache
         self.furthest = 1
         self.last_read = clock()
         self.opened: dict[str, str] = {}  # trip id -> run id
+
+    def count(self, what: str, start_id: str) -> int:
+        """1 the first time this start is counted for `what`, then 0: one trailhead, however many searches."""
+        seen = self.counted.setdefault(what, set())
+        if start_id in seen:
+            return 0
+        seen.add(start_id)
+        return 1
 
     def target_ready(self) -> bool:
         return self.pages.full_pages() >= self.furthest + 1
@@ -439,17 +448,18 @@ class FeedService:
             if self._feeds.get(feed.id) is not feed:
                 return False  # replaced or expired while it searched
             feed.searched += 1
+            # a trailhead searched for several spots and the trail is counted once in these notes
             if not start.get("nearby") and (batch is None or (not batch and result.report.get("truncated"))):
-                feed.to_unfinished += 1
+                feed.to_unfinished += feed.count("to_unfinished", start_id)
             if not start.get("nearby") and result is not None and feed.dest is not None:
                 lo, hi = feed.freq.total
                 feed.found_m += [c.length_m for c in result.report["candidates"]
                                  if not lo * 1609.344 - 1 <= c.length_m <= hi * 1609.344 + 1]
             if batch is None:
-                feed.failed_starts += 1
+                feed.failed_starts += feed.count("failed_starts", start_id)
             else:
                 if not batch and result.report.get("truncated"):
-                    feed.timed_out += 1
+                    feed.timed_out += feed.count("timed_out", start_id)
                 self._place(feed, batch)
             # published trips count too: one a held-back trip beat is still on its page. Stopping here, in the step
             # that reached 50, means the trim in _finish only takes trips nobody has been shown yet.

@@ -102,6 +102,7 @@ def with_stop(tg, con, ref: str):
     place = osm_index.place_by_osm(con, check_ref(ref))
     if place is None or place["type_label"] == "Place":
         return tg
+    spots = []
     if place["type_label"] == "Trail":  # split at each named place on it (Arch Rock on the Alum Cave Trail)
         spots = trail_spots(tg, con, resolve(con, tg, ref))
         hits = [h for h in (_stop_vertex(tg, *_utm(tg, s["center"])) for s in spots) if h is not None]
@@ -111,6 +112,8 @@ def with_stop(tg, con, ref: str):
     if not hits:
         return tg  # only real splits are kept: other refs can't push one out
     out = _split_all(tg, [h[:2] for h in hits])  # outside the lock: it copies the graph
+    # the copy answers for its own places at once: every start of a feed to them plans on it
+    out.stops.update({r: out for r in [ref] + [s["ref"] for s in spots]})
     with _STOPS_LOCK:
         if ref in tg.stops:  # another thread built it meanwhile
             return tg.stops[ref]
@@ -120,8 +123,16 @@ def with_stop(tg, con, ref: str):
     return out
 
 
+_TO_UTM = threading.local()  # per thread: a pyproj transformer isn't safe to share between threads
+
+
 def _utm(tg, center) -> tuple[float, float]:
-    return Transformer.from_crs("EPSG:4326", tg.crs, always_xy=True).transform(*center)
+    """lon, lat to the graph's projected meters; one transformer per CRS and thread (building one takes ms)."""
+    cache = _TO_UTM.__dict__.setdefault("by_crs", {})
+    t = cache.get(tg.crs)
+    if t is None:
+        t = cache[tg.crs] = Transformer.from_crs("EPSG:4326", tg.crs, always_xy=True)
+    return t.transform(*center)
 
 
 def _split_all(tg, cuts):

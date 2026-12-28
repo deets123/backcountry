@@ -2009,7 +2009,7 @@ From the owner's phone test of the Alum Cave search (five findings; the "Searchi
 2. *Say what does exist.* With no trip to the place, a second note says the shortest trip the search found, or the
    shortest way there and back from a trailhead, or that no trailhead reaches it on mapped trails.
 3. *Looser wording.* Misspelled words ("allum"), real words typed for others ("angles"), plurals, a place's kind
-   ("bluffs" for a cliff), where it is (its state, park or wilderness), and Mt/Mtn.
+   ("bluffs" for a cliff), where it is (its state, park or wilderness), and Mt/Mount, Mtn/Mountain either way.
 4. *Speed.* A search made one sqlite call per matching name (4,085 for "alum cave bluffs") and ranked every name holding
    a common word (65,866 index reads for "... smoky mountains"). Now a few statements, area names matched in memory,
    rare words only ranked, shapes in one call, and name groups read only outlines whose boxes touch.
@@ -2032,8 +2032,22 @@ From the owner's phone test of the Alum Cave search (five findings; the "Searchi
   the likeliest cause of the phone's 9–12 s is the index reads above hitting a 23 GB file not yet in memory just after
   the server restarted. Not proven: it couldn't be made to happen again on demand.
 
+**Review fixes** (one opus reviewer; no Critical)
+- "Mt" was rewritten to "Mount" before searching, so a name that really says "Mt. Sanitas Trail" came back only
+  "close": both forms are now searched (`FORMS`).
+- Each start of a feed to a trail looked the trail's spots up again on the already-split graph (a pyproj transformer
+  per place): the split copy now answers for its own places, and transformers are kept per thread.
+- A trailhead searched for several spots and the trail was counted once per search in "N trailheads ran out of search
+  time" and the like, which could name more trailheads than the area has: counted once per trailhead now.
+- The search caches were keyed by file path only, so an index rebuilt at the same path kept the old area ids: keyed
+  by path, inode and modified time now.
+- A full match of common words ("bear creek trail") is ranked again when at most 5,000 names have every word (it was
+  judged by the commonest single word).
+
 **Known limits**
 - "mt leconte" finds Mount LeConte in California: OpenStreetMap names the Smokies peak "Mount Le Conte".
 - "alum cliff bluffs" puts the two Alum Bluffs and Alum Cliffs (Ohio) before Alum Cave (4th).
 - "inspiration point smokies": "smokies" isn't in the park's name, so it says nothing about where.
-- A word in more than 5,000 names is looked up unranked: "trail" alone gives the first matches, not the best.
+- When more than 5,000 names have every word, places are looked up unranked: "trail" alone gives the first matches.
+- Area names are split into words in Python, close to the name index's own rules; letters it folds and Python doesn't
+  (ø, ł) differ: "bodker" no longer finds an area "Bødker".

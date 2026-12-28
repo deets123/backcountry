@@ -311,20 +311,37 @@ def _areas_at(con, lon: float, lat: float, states: bool) -> list[sqlite3.Row]:
     return [r for r in rows if wkb.loads(r["wkb"]).covers(pt)]
 
 
-_STATES: dict[str, tuple[list[str], list, object]] = {}  # index file -> (names, outlines, tree)
+_STATES: dict[tuple, tuple[list[str], list, object]] = {}  # index file -> (names, outlines, tree)
+
+
+def _index_key(con) -> tuple:
+    """The index file, as (path, inode, modified): a rebuild replacing the file at the same path is a new key."""
+    path = con.execute("PRAGMA database_list").fetchone()[2]
+    st = os.stat(path)
+    return (path, st.st_ino, st.st_mtime_ns)
+
+
+def _cached(cache: dict, key: tuple, build):
+    hit = cache.get(key)
+    if hit is None:
+        hit = build()
+        for old in [k for k in cache if k[0] == key[0]]:  # an older file at this path
+            cache.pop(old, None)
+        cache[key] = hit
+    return hit
 
 
 def _states(con):
     """Every state outline, decoded once per index file and kept with a spatial tree."""
-    path = con.execute("PRAGMA database_list").fetchone()[2]
-    hit = _STATES.get(path)
-    if hit is None:
-        rows = con.execute("SELECT name, wkb FROM areas WHERE is_state = 1 ORDER BY id").fetchall()
-        names, geoms = [r["name"] for r in rows], [wkb.loads(r["wkb"]) for r in rows]
-        from shapely import STRtree
+    return _cached(_STATES, _index_key(con), lambda: _build_states(con))
 
-        hit = _STATES[path] = (names, geoms, STRtree(geoms) if geoms else None)
-    return hit
+
+def _build_states(con):
+    from shapely import STRtree
+
+    rows = con.execute("SELECT name, wkb FROM areas WHERE is_state = 1 ORDER BY id").fetchall()
+    names, geoms = [r["name"] for r in rows], [wkb.loads(r["wkb"]) for r in rows]
+    return (names, geoms, STRtree(geoms) if geoms else None)
 
 
 def state_at(con, lon: float, lat: float) -> str | None:
@@ -457,15 +474,18 @@ ABBREVIATIONS = {"np": "National Park", "nf": "National Forest", "nm": "National
                  "nra": "National Recreation Area", "sp": "State Park", "w": "Wilderness", "wa": "Wilderness"}
 
 
-ANYWHERE = {"mt": "Mount", "mtn": "Mountain"}  # these expand as the first word too ("Mt LeConte")
+# words names are written both ways: "Mt" is kept in many ("Mt. Sanitas Trail"), so each finds the other
+FORMS = {"mt": ("mt", "mount"), "mount": ("mount", "mt"), "mtn": ("mtn", "mountain"), "mountain": ("mountain", "mtn")}
+
+
+def _forms(w: str) -> tuple[str, ...]:
+    return FORMS.get(w, (w,))
 
 
 def expand_abbreviations(text: str) -> str:
-    """"Zion NP" -> "Zion National Park": whole words only, any case; the first word is expanded only for
-    ANYWHERE ("NP" alone stays "NP")."""
+    """"Zion NP" -> "Zion National Park": whole words only, any case; the first word is never expanded."""
     words = text.split()
-    return " ".join(ANYWHERE.get(w.lower(), w if i == 0 else ABBREVIATIONS.get(w.lower(), w))
-                    for i, w in enumerate(words))
+    return " ".join(w if i == 0 else ABBREVIATIONS.get(w.lower(), w) for i, w in enumerate(words))
 
 
 GROUP_TOUCH_DEG = 0.001  # about 100 m: areas this close count as touching
@@ -534,7 +554,7 @@ def _one(w: str) -> str:
 
 def _same(w: str, name_word: str) -> bool:
     """A typed word matches a name word: as its start ("lone pe"), or the same but for a plural ("caves")."""
-    return name_word.startswith(w) or _one(w) == _one(name_word)
+    return any(name_word.startswith(f) or _one(f) == _one(name_word) for f in _forms(w))
 
 
 def search_with_close(con, text: str, limit: int = 10) -> tuple[list[dict], bool]:
@@ -718,7 +738,7 @@ def _search(con, text: str, limit: int | None, any_word: bool) -> list[dict]:
 
 
 RANK_MAX_DOCS = 5000  # a word in more names than this isn't ranked: ranking scores every name that has it first
-_AREA_WORDS: dict[str, dict] = {}  # index file -> {word: area ids}
+_AREA_WORDS: dict[tuple, dict] = {}  # index file -> {word: area ids}
 
 
 def _tokens(text: str) -> list[str]:
@@ -731,15 +751,13 @@ def _tokens(text: str) -> list[str]:
 
 def _area_words(con) -> dict:
     """Every area name's words (states left out, as from the name index), read once per index file."""
-    path = con.execute("PRAGMA database_list").fetchone()[2]
-    hit = _AREA_WORDS.get(path)
-    if hit is None:
-        hit = {}
+    def build():
+        out = {}
         for r in con.execute("SELECT id, name FROM areas WHERE is_state = 0").fetchall():
             for w in set(_tokens(r["name"] or "")):
-                hit.setdefault(w, set()).add(r["id"])
-        _AREA_WORDS[path] = hit
-    return hit
+                out.setdefault(w, set()).add(r["id"])
+        return out
+    return _cached(_AREA_WORDS, _index_key(con), build)
 
 
 def _area_hits(con, words: list[str], any_word: bool) -> list[int]:
@@ -748,8 +766,8 @@ def _area_hits(con, words: list[str], any_word: bool) -> list[int]:
     if not words:
         return []
     index = _area_words(con)
-    sets = [index.get(w, set()) for w in words[:-1]]
-    last = words[-1]
+    sets = [set().union(*(index.get(f, set()) for f in _forms(w))) for w in words[:-1]]
+    last = _forms(words[-1])
     sets.append(set().union(*(ids for w, ids in index.items() if w.startswith(last))))
     if not any_word:
         return sorted(set.intersection(*sets))[:AREA_CANDIDATES]
@@ -775,14 +793,23 @@ def _place_refs(con, words: list[str], any_word: bool) -> list[str]:
     up by their less common words ("alum", not "mountains"), or the three rarest when every word is common."""
     if not words:
         return []
-    docs = {w: _docs(con, w, prefix=i == len(words) - 1) for i, w in enumerate(words)}
-    quote = lambda w: '"' + w.replace('"', '""') + '"' + ("*" if w == words[-1] else "")  # noqa: E731
+    last = len(words) - 1
+
+    def term(i: int) -> str:  # each form quoted, so the text is only ever data; the last word may be a start
+        forms = ['"' + f.replace('"', '""') + '"' + ("*" if i == last else "") for f in _forms(words[i])]
+        return forms[0] if len(forms) == 1 else "(" + " OR ".join(forms) + ")"
+
     if any_word:  # each word on its own, so a rare one's names aren't crowded out by a commoner one's
-        rare = sorted((w for w in dict.fromkeys(words) if 0 < docs[w] <= RANK_MAX_DOCS), key=lambda w: docs[w])[:3]
-        use = rare or sorted((w for w in words if docs[w]), key=lambda w: docs[w])[:3]
-        queries = [(quote(w), bool(rare)) for w in use]
-    else:
-        queries = [(" ".join(quote(w) for w in words), min(docs.values()) <= RANK_MAX_DOCS)]
+        docs = {i: sum(_docs(con, f, prefix=i == last) for f in _forms(w)) for i, w in enumerate(words)}
+        seen = list({w: i for i, w in reversed(list(enumerate(words)))}.values())  # one index per word
+        rare = sorted((i for i in seen if 0 < docs[i] <= RANK_MAX_DOCS), key=lambda i: docs[i])[:3]
+        use = rare or sorted((i for i in seen if docs[i]), key=lambda i: docs[i])[:3]
+        queries = [(term(i), bool(rare)) for i in use]
+    else:  # ranked when few names have every word, however common each word is ("bear creek trail")
+        query = " AND ".join(term(i) for i in range(len(words)))
+        many = con.execute("SELECT count(*) FROM (SELECT 1 FROM names WHERE names MATCH ? LIMIT ?)",
+                           (query, RANK_MAX_DOCS + 1)).fetchone()[0]
+        queries = [(query, many <= RANK_MAX_DOCS)]
     refs = []
     for query, ranked in queries:
         refs += [r["ref"] for r in con.execute("SELECT ref FROM names WHERE names MATCH ? AND ref LIKE 'p:%'"

@@ -156,10 +156,11 @@ Looser wording (added 2026-12-27; the answer's shape is unchanged, and all of th
 - a plural matches its singular ("caves", "bluffs");
 - a place's kind counts as a word ("bluffs" or "ledge" for a cliff, "overlook" for a viewpoint, "mount" for a peak);
 - words naming where it is count: its state, or a park or wilderness it lies in ("alum cave bluffs smoky mountains");
-- "Mt" and "Mtn" read as Mount and Mountain, first word too.
+- "Mt" and "Mount" find each other, and "Mtn" and "Mountain", either way round (OpenStreetMap keeps "Mt" in many
+  names) and as a full match.
 
 A search makes a few sqlite statements however many names match (it made one per name: 4,085 for "alum cave
-bluffs"), and ranks only words in at most 5,000 names (ranking scores every name with the word first; "trail" is in
+bluffs"), and ranks only when at most 5,000 names have every word (each word alone for close names) (ranking scores every name with the word first; "trail" is in
 200,000). Under a running feed or area build each statement can wait behind it, so this is what keeps a search fast.
 
 ### Trip names

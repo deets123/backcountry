@@ -401,3 +401,21 @@ def test_a_trip_that_goes_past_a_spot_isnt_kept_once_per_spot(client):
     bluff = [t for t in kept if "Rim Bluff" in t["card"]["name"]]
     assert bluff and all(t["to"] is None for t in bluff)
     assert any(t["to"] == "node/1026" for t in kept)  # the overlook's 20.5 mi does turn there
+
+
+def test_a_trailhead_searched_for_several_spots_is_counted_once(client):
+    c, _ = client
+    c.app.state.feeds._plan = lambda feed, s: (_ for _ in ()).throw(RuntimeError("search failed"))
+    out, _ = feed(client, destination="way/2005", total=[5, 22])  # Rim Trailhead: for 2 spots, the trail, nearby
+    assert "1 trailhead couldn't be searched." in out["notes"]
+    assert "No trip to Rim Trail within 5–22 mi was found: the search didn't finish at 1 start near it." in out["notes"]
+
+
+def test_a_split_graph_answers_its_own_places_without_looking_again(index, park, monkeypatch):
+    from backcountry.destination import with_stop
+
+    split = with_stop(park[2], index, "way/2005")
+    monkeypatch.setattr(osm_index, "places_in", lambda *a, **k: (_ for _ in ()).throw(AssertionError("again")))
+    monkeypatch.setattr(osm_index, "place_by_osm", lambda *a, **k: (_ for _ in ()).throw(AssertionError("again")))
+    assert with_stop(split, index, "way/2005") is split  # each start of a feed to the trail plans on it
+    assert with_stop(split, index, RIM_BLUFF) is split
