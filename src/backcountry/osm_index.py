@@ -19,6 +19,7 @@ from array import array
 from datetime import datetime, timezone
 from pathlib import Path
 
+import shapely
 from pyproj import Transformer
 from shapely import wkb
 from shapely.geometry import Point, box
@@ -310,25 +311,61 @@ def _areas_at(con, lon: float, lat: float, states: bool) -> list[sqlite3.Row]:
     return [r for r in rows if wkb.loads(r["wkb"]).covers(pt)]
 
 
-_STATES: dict[str, tuple[list[str], list, object]] = {}  # index file -> (names, outlines, tree)
+_STATES: dict[tuple, tuple[list[str], list, object]] = {}  # index file -> (names, outlines, tree)
+
+
+def _index_key(con) -> tuple:
+    """The database this connection reads, as (path, built_at), read through the connection itself: a rebuild
+    replacing the file at the same path is a new key, and a connection opened before it keeps the old one."""
+    path = con.execute("PRAGMA database_list").fetchone()[2]
+    row = con.execute("SELECT value FROM meta WHERE key = 'built_at'").fetchone()
+    return (path, row[0] if row else None)
+
+
+def _cached(cache: dict, key: tuple, build):
+    hit = cache.get(key)
+    if hit is None:
+        hit = build()
+        for old in [k for k in cache if k[0] == key[0]]:  # an older file at this path
+            cache.pop(old, None)
+        cache[key] = hit
+    return hit
 
 
 def _states(con):
     """Every state outline, decoded once per index file and kept with a spatial tree."""
-    path = con.execute("PRAGMA database_list").fetchone()[2]
-    hit = _STATES.get(path)
-    if hit is None:
-        rows = con.execute("SELECT name, wkb FROM areas WHERE is_state = 1 ORDER BY id").fetchall()
-        names, geoms = [r["name"] for r in rows], [wkb.loads(r["wkb"]) for r in rows]
-        from shapely import STRtree
+    return _cached(_STATES, _index_key(con), lambda: _build_states(con))
 
-        hit = _STATES[path] = (names, geoms, STRtree(geoms) if geoms else None)
-    return hit
+
+def _build_states(con):
+    from shapely import STRtree
+
+    rows = con.execute("SELECT name, wkb FROM areas WHERE is_state = 1 ORDER BY id").fetchall()
+    names, geoms = [r["name"] for r in rows], [wkb.loads(r["wkb"]) for r in rows]
+    return (names, geoms, STRtree(geoms) if geoms else None)
 
 
 def state_at(con, lon: float, lat: float) -> str | None:
     """The US state boundary containing this point, or None (outside the US, as far as the index knows)."""
-    names, geoms, tree = _states(con)
+    return _state_in(_states(con), lon, lat)
+
+
+def _states_of(states, lons: list[float], lats: list[float]) -> list[str | None]:
+    """state_at for many points in one shape query (the first state outline covering each, as state_at)."""
+    names, geoms, tree = states
+    out = [None] * len(lons)
+    if tree is None or not lons:
+        return out
+    pts, (where, idx) = shapely.points(lons, lats), (None, None)
+    where, idx = tree.query(pts, predicate="covered_by")
+    for i, j in sorted(zip(where.tolist(), idx.tolist())):
+        if out[i] is None:
+            out[i] = names[j]
+    return out
+
+
+def _state_in(states, lon: float, lat: float) -> str | None:
+    names, geoms, tree = states
     if tree is None:
         return None
     pt = Point(lon, lat)
@@ -404,15 +441,24 @@ def area_by_osm(con, osm: str) -> dict | None:
     return _area_record(r) | {"state": state_at(con, *wkb.loads(r["wkb"]).representative_point().coords[0])} if r else None
 
 
+def places_in(con, bbox: tuple, labels: tuple[str, ...]) -> list[dict]:
+    """Places of these kinds (type labels) inside a lon/lat box, in one statement."""
+    w, s, e, n = bbox
+    rows = con.execute(f"SELECT * FROM places WHERE lon BETWEEN ? AND ? AND lat BETWEEN ? AND ? AND type_label IN "
+                       f"({','.join('?' * len(labels))}) ORDER BY id", (w, e, s, n, *labels)).fetchall()
+    states = _states(con)
+    return [_place_record(con, r, states) for r in rows]
+
+
 def place_by_osm(con, osm: str) -> dict | None:
     r = con.execute("SELECT * FROM places WHERE osm = ?", (osm,)).fetchone()
     return _place_record(con, r) if r else None
 
 
-def _place_record(con, r: sqlite3.Row) -> dict:
+def _place_record(con, r: sqlite3.Row, states=None) -> dict:
     return {"kind": "place", "osm": r["osm"], "name": r["name"], "type_label": r["type_label"],
             "bbox": [r["minlon"], r["minlat"], r["maxlon"], r["maxlat"]], "center": [r["lon"], r["lat"]],
-            "state": state_at(con, r["lon"], r["lat"])}
+            "state": _state_in(states or _states(con), r["lon"], r["lat"])}
 
 
 def _fts_query(text: str, any_word: bool = False) -> str | None:
@@ -427,6 +473,14 @@ def _fts_query(text: str, any_word: bool = False) -> str | None:
 
 ABBREVIATIONS = {"np": "National Park", "nf": "National Forest", "nm": "National Monument",
                  "nra": "National Recreation Area", "sp": "State Park", "w": "Wilderness", "wa": "Wilderness"}
+
+
+# words names are written both ways: "Mt" is kept in many ("Mt. Sanitas Trail"), so each finds the other
+FORMS = {"mt": ("mt", "mount"), "mount": ("mount", "mt"), "mtn": ("mtn", "mountain"), "mountain": ("mountain", "mtn")}
+
+
+def _forms(w: str) -> tuple[str, ...]:
+    return FORMS.get(w, (w,))
 
 
 def expand_abbreviations(text: str) -> str:
@@ -453,9 +507,15 @@ def name_group(con, text: str, max_km2: float = 5000.0) -> dict | None:
     named = [a for a in hits if a["name"].lower().startswith(prefix)]
     if len(named) < 2:
         return None
-    best = named[0]
-    near = area_shape(con, best["osm"]).buffer(GROUP_TOUCH_DEG)
-    group = [best] + [a for a in named[1:] if near.intersects(area_shape(con, a["osm"]))][:MAX_GROUP - 1]
+    best, d = named[0], GROUP_TOUCH_DEG
+    w, s, e, n = best["bbox"]
+    # an outline is read only when its box touches the best one's: most areas sharing a word are far apart
+    boxed = [a for a in named[1:] if a["bbox"][0] <= e + d and a["bbox"][2] >= w - d
+             and a["bbox"][1] <= n + d and a["bbox"][3] >= s - d]
+    if not boxed:
+        return None
+    near = area_shape(con, best["osm"]).buffer(d)
+    group = [best] + [a for a in boxed if near.intersects(area_shape(con, a["osm"]))][:MAX_GROUP - 1]
     if len(group) < 2 or sum(a["area_km2"] for a in group) > max_km2:
         return None
     return {"name": group_name(want, group), "areas": group}
@@ -478,25 +538,146 @@ def search(con, text: str, limit: int = 10) -> list[dict]:
     return _search(con, text, limit, any_word=False)
 
 
+# words that name a kind of place, so "alum cave bluffs" counts "bluffs" for Alum Cave, a cliff
+KIND_WORDS = {"Cliff": ("cliff", "bluff", "ledge"), "Peak": ("peak", "mount", "mountain", "summit"),
+              "Viewpoint": ("viewpoint", "overlook", "view", "vista", "lookout"), "Arch": ("arch",),
+              "Saddle": ("saddle", "gap", "pass"), "Valley": ("valley", "hollow"), "Trail": ("trail", "path")}
+WHERE_AREAS = 200  # a word in more area names than this doesn't say where a place is
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"\w+", expand_abbreviations(text[:MAX_QUERY_CHARS]).lower())
+
+
+def _one(w: str) -> str:
+    return w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+
+
+def _same(w: str, name_word: str) -> bool:
+    """A typed word matches a name word: as its start ("lone pe"), or the same but for a plural ("caves")."""
+    return any(name_word.startswith(f) or _one(f) == _one(name_word) for f in _forms(w))
+
+
 def search_with_close(con, text: str, limit: int = 10) -> tuple[list[dict], bool]:
-    """search(), or when nothing matches every word, the closest names: those matching all words but one
-    ("Alum Cave Bluffs" finds "Alum Cave"), most words matched first, then fewest words left over. (results,
-    close): close is True when the results are only close."""
+    """search(), or when nothing matches every word, the closest names. (results, close): close is True when the
+    results are only close. A word that is in no name is read as the nearest word that is (one letter off:
+    "allum" is "alum"). Then a name comes close when all words but one are in it, or name its kind ("bluffs" for a
+    cliff) or where it is (its state, or a park or wilderness it is in: "alum cave bluffs smoky mountains").
+    Most words first, then most words in the name itself, then fewest words left over."""
     found = _search(con, text, limit, any_word=False)
     if found:
         return found, False
-    words = re.findall(r"\w+", expand_abbreviations(text[:MAX_QUERY_CHARS]).lower())
-    if len(words) < 2:
+    words = _words(text)
+    fixed = _corrected(con, words)
+    if fixed != words:
+        found = _search(con, " ".join(fixed), limit, any_word=False)
+        if found:
+            return found, True
+    if len(fixed) < 2:
         return [], False
+    words = fixed
+    asked = " ".join(dict.fromkeys(words + [_one(w) for w in words]))  # "caves" also looks up "cave"
 
-    def matched(r) -> tuple[int, int]:
+    def score(r, where=()) -> tuple[int, int, int]:
         name = re.findall(r"\w+", r["name"].lower())
-        hit = sum(1 for w in words if any(n.startswith(w) for n in name))
-        return hit, len(name) - hit
+        kind = KIND_WORDS.get(r["type_label"], ()) + tuple(re.findall(r"\w+", (r["type_label"] or "").lower()))
+        place = re.findall(r"\w+", (r["state"] or "").lower()) + list(where)
+        in_name = sum(1 for w in words if any(_same(w, n) for n in name))
+        other = sum(1 for w in words if not any(_same(w, n) for n in name)
+                    and any(_same(w, k) for k in (*kind, *place)))
+        return in_name + other, in_name, len(name) - in_name
 
-    close = [r for r in _search(con, text, None, any_word=True) if matched(r)[0] >= len(words) - 1]
-    close.sort(key=lambda r: (-matched(r)[0], matched(r)[1]))  # stable: the usual order among equals
-    return close[:limit], bool(close)
+    pool = _search(con, asked, None, any_word=True)
+    where = _where_words(con, pool, words)
+    scored = [(score(r, where.get(i, ())), r) for i, r in enumerate(pool)]
+    close = [(s, r) for s, r in scored if s[1] >= 1 and s[0] >= len(words) - 1]
+    close.sort(key=lambda x: (-x[0][0], -x[0][1], x[0][2]))  # stable: the usual order among equals
+    if not close or close[0][0][0] < len(words):  # a word still matches nothing: was it typed for another?
+        found = _respelled(con, words, limit)
+        if found:
+            return found, True
+    return _close_order(close)[:limit], bool(close)
+
+
+def _where_words(con, recs: list[dict], words: list[str]) -> dict[int, list[str]]:
+    """For each record (by position), the words of the areas it lies in that name one of `words` ("zion" for The
+    Narrows in Zion National Park). In a few statements however many records: the areas named by a word, their
+    boxes, then the outlines of only those boxes holding a record. A word in more than WHERE_AREAS area names
+    ("national") doesn't say where."""
+    index, ids = _area_words(con), set()
+    for w in set(words) | {_one(w) for w in words}:
+        hit = index.get(w, set())
+        if len(hit) <= WHERE_AREAS:
+            ids |= hit
+    if not ids or not recs:
+        return {}
+    ids = sorted(ids)
+    boxes = con.execute(f"SELECT id, minlon, maxlon, minlat, maxlat FROM areas_rt WHERE id IN "
+                        f"({','.join('?' * len(ids))})", ids).fetchall()
+    pts = [r["center"] for r in recs]
+    inside = {b["id"]: [i for i, (x, y) in enumerate(pts) if b["minlon"] <= x <= b["maxlon"] and b["minlat"] <= y <= b["maxlat"]]
+              for b in boxes}
+    inside = {a: i for a, i in inside.items() if i}
+    out: dict[int, list[str]] = {}
+    for a, r in _rows_by_id(con, "areas", sorted(inside)).items():
+        held = shapely.covers(wkb.loads(r["wkb"]), shapely.points([pts[i] for i in inside[a]]))
+        for i, yes in zip(inside[a], held):
+            if yes:
+                out.setdefault(i, []).extend(_tokens(r["name"] or ""))
+    return out
+
+
+RESPELL_TRIES = 6  # full searches tried with one word respelled
+
+
+def _respelled(con, words: list[str], limit: int) -> list[dict]:
+    """Names matching every word once one word is read as a commoner word one letter away ("angles landing" is
+    "angels landing"): the first respelling that finds any, trying each word's three most used near words."""
+    con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp.names_vocab USING fts5vocab(main, names, row)")
+    tries = 0
+    for i, w in enumerate(words):
+        if len(w) < 4 or not w.isalpha():
+            continue
+        near = sorted(_edits(w) - {w, _one(w), w + "s"})
+        for alt in con.execute(f"SELECT term FROM temp.names_vocab WHERE term IN ({','.join('?' * len(near))}) "
+                               "ORDER BY doc DESC, term LIMIT 3", near).fetchall():
+            found = _search(con, " ".join(words[:i] + [alt["term"]] + words[i + 1:]), limit, any_word=False)
+            tries += 1
+            if found:
+                return found
+            if tries >= RESPELL_TRIES:
+                return []
+    return []
+
+
+def _known(con, word: str, prefix: bool) -> bool:
+    if prefix:
+        return con.execute("SELECT 1 FROM temp.names_vocab WHERE term >= ? AND term < ? LIMIT 1",
+                           (word, word + "\U0010ffff")).fetchone() is not None
+    return con.execute("SELECT 1 FROM temp.names_vocab WHERE term = ?", (word,)).fetchone() is not None
+
+
+def _edits(word: str) -> set[str]:
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    parts = [(word[:i], word[i:]) for i in range(len(word) + 1)]
+    return ({a + b[1:] for a, b in parts if b} | {a + b[1] + b[0] + b[2:] for a, b in parts if len(b) > 1}
+            | {a + c + b[1:] for a, b in parts if b for c in letters} | {a + c + b for a, b in parts for c in letters})
+
+
+def _corrected(con, words: list[str]) -> list[str]:
+    """Each word of three letters or more that is in no name, as the most used name word one letter away (a
+    letter missing, extra, wrong, or two swapped); kept as typed when there is none."""
+    con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp.names_vocab USING fts5vocab(main, names, row)")
+    out = []
+    for i, w in enumerate(words):
+        if len(w) < 3 or not w.isalpha() or _known(con, w, prefix=i == len(words) - 1):
+            out.append(w)
+            continue
+        near = sorted(_edits(w) - {w})
+        best = con.execute(f"SELECT term FROM temp.names_vocab WHERE term IN ({','.join('?' * len(near))}) "
+                           "ORDER BY doc DESC, term LIMIT 1", near).fetchone()
+        out.append(best["term"] if best else w)
+    return out
 
 
 def _search(con, text: str, limit: int | None, any_word: bool) -> list[dict]:
@@ -505,20 +686,47 @@ def _search(con, text: str, limit: int | None, any_word: bool) -> list[dict]:
     if query is None:
         return []
     want = " ".join(re.findall(r"\w+", text[:MAX_QUERY_CHARS])).lower()
+    words = _tokens(text)
+    # areas are matched in memory; the name index is asked for places only. Close names (any_word) look at fewer
+    # areas, the ones matching most words: "park" alone matches thousands
+    refs = [f"a:{i}" for i in _area_hits(con, words, any_word)]
+    refs += _place_refs(con, words, any_word)
+    # a few statements in all, never one per name: each sqlite call can wait behind a planning thread
+    rows = {"a": _rows_by_id(con, "areas", [int(r[2:]) for r in refs if r[0] == "a"]),
+            "p": _rows_by_id(con, "places", [int(r[2:]) for r in refs if r[0] == "p"])}
+    found = [(ref[0], rows[ref[0]][int(ref[2:])]) for ref in refs if int(ref[2:]) in rows[ref[0]]]
+    exact = lambda name: " ".join(re.findall(r"\w+", name)).lower() == want  # noqa: E731
+
+    def order(item):
+        kind, r = item
+        return _result_order(kind, park=kind == "a" and _area_kind(json.loads(r["tags"]))[1], exact=exact(r["name"]),
+                             km2=r["area_km2"] if kind == "a" else 0.0, name=r["name"],
+                             label=None if kind == "a" else r["type_label"])
+
+    # each shape step is one call over every name, too, for the same reason
+    found.sort(key=order)  # stable: the index's own order among equals
+    areas = [r for kind, r in found if kind == "a"]
+    geoms = shapely.from_wkb([r["wkb"] for r in areas])
+    inside = shapely.get_coordinates(shapely.point_on_surface(geoms)) if areas else []
+    bounds = shapely.bounds(geoms) if areas else []
+    centers = shapely.get_coordinates(shapely.centroid(geoms)) if areas else []
+    places = [r for kind, r in found if kind == "p"]
+    states = _states_of(_states(con), [float(x) for x, _ in inside] + [r["lon"] for r in places],
+                        [float(y) for _, y in inside] + [r["lat"] for r in places])
+    recs = []
+    for i, r in enumerate(areas):
+        label, park, _ = _area_kind(json.loads(r["tags"]))
+        recs.append({"kind": "area", "osm": r["osm"], "name": r["name"], "type_label": label, "park": park,
+                     "area_km2": r["area_km2"], "bbox": [float(v) for v in bounds[i]],
+                     "center": [round(float(c), 7) for c in centers[i]], "state": states[i]})
+    for i, r in enumerate(places):
+        recs.append({"kind": "place", "osm": r["osm"], "name": r["name"], "type_label": r["type_label"],
+                     "bbox": [r["minlon"], r["minlat"], r["maxlon"], r["maxlat"]], "center": [r["lon"], r["lat"]],
+                     "state": states[len(areas) + i]})
+    by_row = {id(r): rec for r, rec in zip(areas + places, recs)}
     out, seen = [], set()
-    # close names (any_word) are ranked, and fewer are looked at: "park" alone matches thousands of areas
-    refs = [r["ref"] for r in con.execute("SELECT ref FROM names WHERE names MATCH ? AND ref LIKE 'a:%'"
-                                          + (" ORDER BY rank" if any_word else "") + " LIMIT ?",
-                                          (query, CLOSE_CANDIDATES if any_word else AREA_CANDIDATES))]
-    refs += [r["ref"] for r in con.execute("SELECT ref FROM names WHERE names MATCH ? AND ref LIKE 'p:%' "
-                                           "ORDER BY rank LIMIT ?", (query, PLACE_CANDIDATES))]
-    for ref in refs:
-        kind, rid = ref.split(":")
-        if kind == "a":
-            r = con.execute("SELECT * FROM areas WHERE id = ?", (int(rid),)).fetchone()
-            rec = _area_record(r) | {"state": state_at(con, *wkb.loads(r["wkb"]).representative_point().coords[0])}
-        else:
-            rec = _place_record(con, con.execute("SELECT * FROM places WHERE id = ?", (int(rid),)).fetchone())
+    for _, r in found:
+        rec = by_row[id(r)]
         if rec["state"] is None:
             continue  # outside the US (the extract reaches a little over the borders)
         key = (rec["kind"], rec["name"].lower(), rec["type_label"], rec["state"]) if rec["kind"] == "place" else rec["osm"]
@@ -526,9 +734,123 @@ def _search(con, text: str, limit: int | None, any_word: bool) -> list[dict]:
             continue  # a trail split into many ways is one result
         seen.add(key)
         out.append(rec)
-    exact = lambda r: " ".join(re.findall(r"\w+", r["name"])).lower() == want  # noqa: E731
-    out.sort(key=lambda r: (r["kind"] != "area", not r.get("park", False), not exact(r), -r.get("area_km2", 0.0), r["name"]))
-    return out if limit is None else out[:limit]
+        if limit is not None and len(out) == limit:
+            break
+    return out
+
+
+RANK_MAX_DOCS = 5000  # a word in more names than this isn't ranked: ranking scores every name that has it first
+_AREA_WORDS: dict[tuple, dict] = {}  # index file -> {word: area ids}
+
+
+def _tokens(text: str) -> list[str]:
+    """Words the way the name index splits them: lower case, accents dropped ("Haleakalā" is "haleakala")."""
+    import unicodedata
+
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text[:MAX_QUERY_CHARS]) if not unicodedata.combining(c))
+    return re.findall(r"\w+", plain.lower())
+
+
+def _area_words(con) -> dict:
+    """Every area name's words (states left out, as from the name index), read once per index file."""
+    def build():
+        out = {}
+        for r in con.execute("SELECT id, name FROM areas WHERE is_state = 0").fetchall():
+            for w in set(_tokens(r["name"] or "")):
+                out.setdefault(w, set()).add(r["id"])
+        return out
+    return _cached(_AREA_WORDS, _index_key(con), build)
+
+
+def _area_hits(con, words: list[str], any_word: bool) -> list[int]:
+    """Area ids whose names have every word (any_word: the CLOSE_CANDIDATES with the most), the last word as the
+    start of a word, as the name index matches them."""
+    if not words:
+        return []
+    index = _area_words(con)
+    sets = [set().union(*(index.get(f, set()) for f in _forms(w))) for w in words[:-1]]
+    last = _forms(words[-1])
+    sets.append(set().union(*(ids for w, ids in index.items() if w.startswith(last))))
+    if not any_word:
+        return sorted(set.intersection(*sets))[:AREA_CANDIDATES]
+    count: dict[int, int] = {}
+    for ids in sets:
+        for i in ids:
+            count[i] = count.get(i, 0) + 1
+    return sorted(count, key=lambda i: (-count[i], i))[:CLOSE_CANDIDATES]
+
+
+def _docs(con, word: str, prefix: bool) -> int:
+    con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp.names_vocab USING fts5vocab(main, names, row)")
+    if prefix:
+        row = con.execute("SELECT sum(doc) FROM temp.names_vocab WHERE term >= ? AND term < ?",
+                          (word, word + "\U0010ffff")).fetchone()
+    else:
+        row = con.execute("SELECT doc FROM temp.names_vocab WHERE term = ?", (word,)).fetchone()
+    return (row[0] or 0) if row else 0
+
+
+def _place_refs(con, words: list[str], any_word: bool) -> list[str]:
+    """The name index query for places: ranked when its words are in few names. Close names (any_word) are looked
+    up by their less common words ("alum", not "mountains"), or the three rarest when every word is common."""
+    if not words:
+        return []
+    last = len(words) - 1
+
+    def term(i: int) -> str:  # each form quoted, so the text is only ever data; the last word may be a start
+        forms = ['"' + f.replace('"', '""') + '"' + ("*" if i == last else "") for f in _forms(words[i])]
+        return forms[0] if len(forms) == 1 else "(" + " OR ".join(forms) + ")"
+
+    if any_word:  # each word on its own, so a rare one's names aren't crowded out by a commoner one's
+        docs = {i: sum(_docs(con, f, prefix=i == last) for f in _forms(w)) for i, w in enumerate(words)}
+        seen = list({w: i for i, w in reversed(list(enumerate(words)))}.values())  # one index per word
+        rare = sorted((i for i in seen if 0 < docs[i] <= RANK_MAX_DOCS), key=lambda i: docs[i])[:3]
+        use = rare or sorted((i for i in seen if docs[i]), key=lambda i: docs[i])[:3]
+        queries = [(term(i), bool(rare)) for i in use]
+    else:  # ranked when few names have every word, however common each word is ("bear creek trail")
+        query = " AND ".join(term(i) for i in range(len(words)))
+        many = con.execute("SELECT count(*) FROM (SELECT 1 FROM names WHERE names MATCH ? LIMIT ?)",
+                           (query, RANK_MAX_DOCS + 1)).fetchone()[0]
+        queries = [(query, many <= RANK_MAX_DOCS)]
+    refs = []
+    for query, ranked in queries:
+        refs += [r["ref"] for r in con.execute("SELECT ref FROM names WHERE names MATCH ? AND ref LIKE 'p:%'"
+                                               + (" ORDER BY rank" if ranked else "") + " LIMIT ?",
+                                               (query, PLACE_CANDIDATES))]
+    return list(dict.fromkeys(refs))
+
+
+def _result_order(kind: str, park: bool, exact: bool, km2: float, name: str, label: str | None) -> tuple:
+    """Parks first, then a trail, peak or other feature with exactly the name typed ("alum cave" is the cliff, not
+    Alum Cave Hollow Nature Preserve), then other areas, larger first, then other places (exact names first: a town
+    named "Zion" comes after the park and its wilderness)."""
+    feature = kind == "p" and exact and label != "Place"
+    tier = 0 if park else 1 if feature else 2 if kind == "a" else 3
+    return (tier, not exact, -km2, name)
+
+
+def _close_order(scored: list) -> list[dict]:
+    """Close names, most words matched first, then most in the name; among those tied, the ones within NEAR_BEST_DEG
+    of the best match first ("alum cave bluffs": Alum Cave Trail, beside Alum Cave, before Alum Bluff in Oklahoma),
+    then fewest words left over."""
+    if not scored:
+        return []
+    ranked = sorted(scored, key=lambda x: (-x[0][0], -x[0][1], x[0][2]))  # stable: the usual order among equals
+    bx, by = ranked[0][1]["center"]
+    far = lambda r: abs(r["center"][0] - bx) > NEAR_BEST_DEG or abs(r["center"][1] - by) > NEAR_BEST_DEG  # noqa: E731
+    return [r for _, r in sorted(ranked, key=lambda x: (-x[0][0], -x[0][1], far(x[1]), x[0][2]))]
+
+
+NEAR_BEST_DEG = 0.2  # about 20 km
+
+
+def _rows_by_id(con, table: str, ids: list[int]) -> dict:
+    out = {}
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        out |= {r["id"]: r for r in con.execute(f"SELECT * FROM {table} WHERE id IN ({','.join('?' * len(chunk))})",
+                                                chunk)}
+    return out
 
 
 def _way_element(r: sqlite3.Row) -> dict:

@@ -113,6 +113,11 @@ trip of the first comes before every trip of the second, on every page and in th
    for a 5–10 mi day hike). When there are none, `notes` has "No trip to Alum Cave that fits your settings was found
    within 5–10 mi." (a level, a type or an avoided trail may have left one out), or, when the search didn't finish at
    some of those starts, "No trip to Alum Cave within 5–10 mi was found: the search didn't finish at 2 starts near it."
+   A second note then says what does exist (added 2026-12-27): "The shortest trip to Alum Cave Trail the search found
+   is 9.8 mi." (or "The longest ... is 0.8 mi." when every one found was too short); else, when no start was near
+   enough to search, "The shortest way there and back from a trailhead is 4.6 mi." (twice the trail distance from the
+   nearest start); else, when no start reaches it at all, "No trailhead in this area reaches Alum Cave on mapped
+   trails." No new field: these are plain `notes`.
 2. **Nearby trails**, `"nearby": true`. Trips from the starts within 5 mi of the place in a straight line, nearest
    first, searched as an ordinary feed (they don't have to reach the place, and may have `misses`). A nearby trip that
    is a near-copy of a trip to the place is dropped.
@@ -121,6 +126,13 @@ A peak, cliff, saddle, viewpoint, valley or arch that lies inside a trail (OpenS
 the Alum Cave Trail way) is a place a trip can turn around at (localities and hamlets aren't: they're reached by passing
 near them): the way is split at its own vertex, so no point is added or moved. Trailhead distances
 (`GET /regions/{id}/trailheads?destination=`) are measured to the place itself too.
+
+A picked **trail** (added 2026-12-27) is split the same way at each named place of those kinds within 50 m of its line
+in the index (at most 5; Arch Rock, Inspiration Point and Alum Cave on the Alum Cave Trail), and the feed's trips to
+the place start with out-and-backs to each of them from their 3 nearest starts, before the trail's own. A trip counts
+as one to such a spot only when it turns around there; it is weighed for near-copies only against trips to that spot,
+so the 2.7 mi to Arch Rock and the 4.6 mi to Alum Cave both show although one lies inside the other. A trip that walks
+on past the spot is an ordinary trip on the trail. No new field: they are trips with `"nearby": false`.
 
 Every trip has `nearby` (false in a feed without a destination). The feed answer adds:
 
@@ -138,6 +150,22 @@ for the heading and the map. `null` without a destination.
 those matching all words but one ("Alum Cave Bluffs" finds "Alum Cave"), and `close` is true so the app can say they're
 only close. A hand-made region or an area group that matches wins over close names.
 
+Looser wording (added 2026-12-27; the answer's shape is unchanged, and all of these are `close`):
+- a word in no name is read as the most used name word one letter away ("allum" is "alum");
+- a real word typed for another is respelled when that makes every word match ("Angles Landing" finds Angels Landing);
+- a plural matches its singular ("caves", "bluffs");
+- a place's kind counts as a word ("bluffs" or "ledge" for a cliff, "overlook" for a viewpoint, "mount" for a peak);
+- words naming where it is count: its state, or a park or wilderness it lies in ("alum cave bluffs smoky mountains");
+- among close names tied on words, those within about 20 km of the best match come first;
+- an exact-name trail, peak or other feature comes after parks but before other areas ("alum cave" is the cliff, not
+  Alum Cave Hollow Nature Preserve); towns and hamlets still come after the areas ("Zion" is the park);
+- "Mt" and "Mount" find each other, and "Mtn" and "Mountain", either way round (OpenStreetMap keeps "Mt" in many
+  names) and as a full match.
+
+A search makes a few sqlite statements however many names match (it made one per name: 4,085 for "alum cave
+bluffs"), and ranks only when at most 5,000 names have every word (each word alone for close names) (ranking scores every name with the word first; "trail" is in
+200,000). Under a running feed or area build each statement can wait behind it, so this is what keeps a search fast.
+
 ### Trip names
 
 Every new candidate, from the feed or from planning, also gets `name`:
@@ -153,7 +181,8 @@ name in one feed get their miles added: "Red Creek loop, 18 mi". Old runs withou
 
 Every line point lies on the route's own geometry; pages never repeat or reorder a published trip; near-copies never both
 appear; trips to a place fit the miles and come before nearby ones; settings are respected or listed in `misses`; one person can't read another's feed; planning a trip while a feed
-runs isn't refused because of it.
+runs isn't refused because of it; a picked trail offers its named spots; one trip isn't shown once per spot; a search
+makes a few statements however many names match.
 
 ## 2. Hike log
 

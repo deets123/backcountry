@@ -213,16 +213,16 @@ class FeedRequest:
     def day_hike(self) -> bool:
         return self.kind == "day_hike"
 
-    def for_start(self, trailhead: str, destination: bool = True):
+    def for_start(self, trailhead: str, destination: bool = True, to: str | None = None):
         """The engine's request for one start: the same settings, a few trips to choose from. destination=False:
-        a nearby trip, which doesn't have to reach the place."""
+        a nearby trip, which doesn't have to reach the place; `to`: a named place on the picked trail instead."""
         from backcountry.planning import GenerateRequest
 
         body = {"trailhead": trailhead, "total": list(self.total), "nights": self.nights,
                 "daily": list(self.daily) if self.daily else None, "max_gain_day": self.max_gain_day, "type": self.type,
                 "count": PER_START, "no_roads": self.no_roads, "avoid_permit": self.avoid_permit,
                 "camps_at_sites": self.camps_at_sites, "must_visit": list(self.must_visit), "avoid": list(self.avoid),
-                "destination": self.destination if destination else None}
+                "destination": (to or self.destination) if destination else None}
         return GenerateRequest.from_dict(body)
 
     def key(self) -> str:

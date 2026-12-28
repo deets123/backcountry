@@ -1998,3 +1998,65 @@ half a second now says "Searching for ...", over the earlier results. The slowne
   words and the link are right; choosing them is the server's part.
 - A search of the web is by area, not by trail, so a line can be about another part of the park.
 - The month you pick is kept with a saved trip, but not for an unsaved one after a reload.
+
+## Search fixes: named spots on a trail, what does exist, looser wording, speed, no search text in logs (2026-12-27; branch `search-fixes`)
+
+From the owner's phone test of the Alum Cave search (five findings; the "Searching…" line is the web session's, branch
+`searching-line`).
+
+**What changed**
+1. *Named spots on a picked trail.* Picking the Alum Cave Trail found no 1–5 mi trip: its first junction is 4.85 mi
+   in. The trail is now split at each named cliff, viewpoint, arch, peak, saddle or valley within 50 m of its line in
+   the index, and the feed adds out-and-backs to each from their 3 nearest starts. A trip counts as one to a spot only
+   when it turns around there, and is weighed for near-copies only against trips to that spot.
+2. *Say what does exist.* With no trip to the place, a second note says the shortest trip the search found, or the
+   shortest way there and back from a trailhead, or that no trailhead reaches it on mapped trails.
+3. *Looser wording.* Misspelled words ("allum"), real words typed for others ("angles"), plurals, a place's kind
+   ("bluffs" for a cliff), where it is (its state, park or wilderness), and Mt/Mount, Mtn/Mountain either way.
+4. *Speed.* A search made one sqlite call per matching name (4,085 for "alum cave bluffs") and ranked every name holding
+   a common word (65,866 index reads for "... smoky mountains"). Now a few statements, area names matched in memory,
+   rare words only ranked, shapes in one call, and name groups read only outlines whose boxes touch.
+5. *No search text in logs.* uvicorn's own access log (`data/logs/server.out.log`) wrote each request's query string,
+   so what people searched for. It's off (`access_log=False`); the app's `access.log` already has who, route and
+   status, never queries. **The existing server.out.log still holds 41 searches from before**: yours to clear.
+
+**Real checks** (main's data, a private runs folder)
+- Alum Cave Trail, day hike 1–5 mi: Arch Rock out and back 2.7 mi, Inspiration Point 3.9 mi, Alum Cave 4.6 mi, then 24
+  nearby (was: no trip). 5–10 mi: the one 9.8 mi trip (it showed three times, under three spot names, until a spot
+  trip had to turn at its spot). 13–18 s, 42 starts.
+- Alum Cave, 1–3 mi: "No trip to Alum Cave that fits your settings was found within 1–3 mi." and "The shortest way
+  there and back from a trailhead is 4.6 mi."
+- Search: "alum cave bluffs smoky mountains", "allum cave bluffs", "alumn cave bluffs", "alum caves bluffs", "alum cave
+  bluff" all put Alum Cave (TN) first; "Angles Landing" finds Angels Landing; "Yosemitee", "Zion Natonal Park", "Great
+  Smoky Mountians National Park" find the parks. 0.01–0.07 s each (warm); "big" 1.05 s -> 0.07 s, "trail" 0.64 s ->
+  0.06 s.
+- The slow searches: reproduced locally at up to 5.5 s while the Smokies graph built and 2.9 s during a Zion feed
+  (0.03 s idle). After the fix: 0.8 s during the feed. A probe showed planning never holds the interpreter for 0.2 s, so
+  the likeliest cause of the phone's 9–12 s is the index reads above hitting a 23 GB file not yet in memory just after
+  the server restarted. Not proven: it couldn't be made to happen again on demand.
+
+**Review fixes** (one opus reviewer; no Critical)
+- "Mt" was rewritten to "Mount" before searching, so a name that really says "Mt. Sanitas Trail" came back only
+  "close": both forms are now searched (`FORMS`).
+- Each start of a feed to a trail looked the trail's spots up again on the already-split graph (a pyproj transformer
+  per place): the split copy now answers for its own places, and transformers are kept per thread.
+- A trailhead searched for several spots and the trail was counted once per search in "N trailheads ran out of search
+  time" and the like, which could name more trailheads than the area has: counted once per trailhead now.
+- The search caches were keyed by file path only, so an index rebuilt at the same path kept the old area ids. Keyed
+  now by the database the connection reads (path and its build stamp, read through the connection), so a connection
+  opened before the rebuild keeps the old key (Codex, PR 35).
+- A full match of common words ("bear creek trail") is ranked again when at most 5,000 names have every word (it was
+  judged by the commonest single word).
+
+- From the web session's run of the branch: "alum cave bluffs" put Alum Cave Trail 6th, after Alum Bluff in Oklahoma
+  and Florida (close names tied on words now put those within about 20 km of the best match first: 2nd); "alum cave"
+  put Alum Cave Hollow Nature Preserve above the cliff named exactly Alum Cave (an exact-name trail, peak or other
+  feature now comes after parks but before other areas; towns and hamlets still come after the areas).
+
+**Known limits**
+- "mt leconte" finds Mount LeConte in California: OpenStreetMap names the Smokies peak "Mount Le Conte".
+- "alum cliff bluffs" puts the two Alum Bluffs and Alum Cliffs (Ohio) before Alum Cave (4th).
+- "inspiration point smokies": "smokies" isn't in the park's name, so it says nothing about where.
+- When more than 5,000 names have every word, places are looked up unranked: "trail" alone gives the first matches.
+- Area names are split into words in Python, close to the name index's own rules; letters it folds and Python doesn't
+  (ø, ł) differ: "bodker" no longer finds an area "Bødker".

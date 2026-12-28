@@ -22,12 +22,15 @@
 <node id="1020" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.95" lon="-149.55"><tag k="place" v="locality"/><tag k="name" v="Far Corner"/></node>
 <node id="1050" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.7" lon="-149.3"><tag k="place" v="hamlet"/><tag k="name" v="Testpark"/></node>
 <node id="1051" version="3" timestamp="2026-01-15T00:00:00Z" lat="12.0" lon="-149.3"><tag k="place" v="locality"/><tag k="name" v="Testpark Bay"/></node>
+<node id="1090" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.55" lon="-149.25"><tag k="tourism" v="viewpoint"/><tag k="name" v="Overlook of Angels"/></node>
+<node id="1091" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.56" lon="-149.26"><tag k="place" v="locality"/><tag k="name" v="Angles Corner"/></node>
+<node id="1092" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.57" lon="-149.27"><tag k="natural" v="peak"/><tag k="name" v="Mt Testview"/></node>
 <node id="1021" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.25" lon="-149.85"></node>
 <node id="1022" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.25" lon="-149.75"></node>
 <node id="1023" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.35" lon="-149.75"></node>
 <node id="1024" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.35" lon="-149.85"></node>
 <node id="1025" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.251" lon="-149.8"><tag k="natural" v="cliff"/><tag k="name" v="Rim Bluff"/></node>
-<node id="1026" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.3" lon="-149.751"></node>
+<node id="1026" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.3" lon="-149.751"><tag k="tourism" v="viewpoint"/><tag k="name" v="Rim Overlook"/></node>
 <node id="1027" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.349" lon="-149.8"></node>
 <node id="1028" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.3" lon="-149.849"></node>
 <node id="1029" version="3" timestamp="2026-01-15T00:00:00Z" lat="10.22" lon="-149.7"></node>

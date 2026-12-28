@@ -328,3 +328,26 @@ def test_notices_command_says_the_parks_list_isnt_cached_yet(tmp_path, monkeypat
     assert result.exit_code == 0, result.output
     assert "No official notice feed for this area." not in result.output
     assert "The parks list isn't cached yet; run with --refresh." in result.output
+
+
+def test_server_keeps_no_uvicorn_access_log(monkeypatch):
+    """uvicorn's own access log writes each request's query string (what people type in search) to the server's
+    stdout log; the app's access log (beta.access_logger) records who/what/status only."""
+    import types
+
+    import uvicorn
+
+    import backcountry.api.app as api_app
+    import backcountry.api.area_worker as area_worker
+
+    calls = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: calls.append(kw))
+    state = types.SimpleNamespace(settings=None, areas=None, nps=None, ridb=None)
+    monkeypatch.setattr(api_app, "create_app", lambda settings: types.SimpleNamespace(state=state))
+    summary = {"index_date": None, "areas": 0, "used_gb": 0, "prepared": 0, "free_gb": 1,
+               "limits": {"disk_gb": 1, "min_free_gb": 1}, "plan_jobs": 1, "nps": {"configured": False},
+               "ridb": {"configured": False}}
+    monkeypatch.setattr(area_worker, "status_summary", lambda *a: summary)
+    monkeypatch.delenv("BACKCOUNTRY_BETA", raising=False)
+    cli._run_server("127.0.0.1", 8123)
+    assert calls and calls[0].get("access_log") is False

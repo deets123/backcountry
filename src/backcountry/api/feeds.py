@@ -15,6 +15,7 @@ import threading
 import time
 import zlib
 from collections import OrderedDict
+from types import SimpleNamespace
 from datetime import datetime, timezone
 
 from backcountry.api.store import NotFound
@@ -31,7 +32,7 @@ MAX_TRIPS = 50
 MIN_STARTS = 5  # fewer trailheads and parking places than this: road junctions are searched too
 START_SECONDS = 6.0  # the engine's search budget for one start; a start that hits it counts as searched
 MAX_OVERLAP = 0.5  # a trip sharing half its length with a better one is dropped (the engine's overlap)
-ENGINE_VERSION = "2026-12-26"  # change it when search or scoring changes, so cached feeds are built again
+ENGINE_VERSION = "2026-12-27"  # change it when search or scoring changes, so cached feeds are built again
 CACHE_SIZE = 16
 WAIT_S = 0.5  # how often the worker looks again while someone is planning
 NO_ELEVATION = "Levels are unknown here (no elevation data)."
@@ -39,6 +40,7 @@ NO_STARTS = "No trailheads to start from were found in this area."
 FAILED = "Couldn't search this area. Try again."
 LOCAL = "local"  # beta mode off: one person
 NEARBY_M = 5 * 1609.344  # a feed to a place also has trips from starts this close to it in a straight line
+SPOT_STARTS = 3  # the nearest starts searched for each named place on a picked trail
 
 
 def _now() -> str:
@@ -69,6 +71,21 @@ def starts_to(tg, starts: list[dict], dest, hi_m: float) -> list[dict]:
         return []
     dist = nx.multi_source_dijkstra_path_length(tg.graph, sources, weight="length_m", cutoff=hi_m / 2)
     return sorted((s for s in starts if s["node"] in dist), key=lambda s: dist[s["node"]])
+
+
+def shortest_return_m(tg, starts: list[dict], dest) -> float | None:
+    """There and back by trail from the nearest start to the place (a trail: its nearest point); None when no start
+    reaches it."""
+    import networkx as nx
+
+    from backcountry.destination import _trail_nodes
+
+    sources = _trail_nodes(tg, dest.trail_name) if dest.kind == "trail" else {dest.node} - {None}
+    if not sources:
+        return None
+    dist = nx.multi_source_dijkstra_path_length(tg.graph, sources, weight="length_m")
+    reach = [dist[s["node"]] for s in starts if s["node"] in dist]
+    return 2 * min(reach) if reach else None
 
 
 def starts_near(tg, starts: list[dict], dest, radius_m: float = NEARBY_M) -> list[dict]:
@@ -130,20 +147,37 @@ class Feed:
         if dest is None:
             self.starts, self.to_place = starts, 0
         else:  # first the trips to the place, from the starts that can reach it; then trips from the starts near it
-            to = starts_to(dest.graph, starts, dest, freq.total[1] * 1609.344)
+            hi = freq.total[1] * 1609.344
+            to = []
+            for spot in dest.spots:  # a picked trail: out and back to each named place on it first, so a trip
+                # turning there is named for it ("to Arch Rock"), not only for the trail
+                at = SimpleNamespace(kind="point", node=spot["node"], trail_name=None)
+                to += [dict(s, to=spot["ref"]) for s in starts_to(dest.graph, starts, at, hi)[:SPOT_STARTS]]
+            to += starts_to(dest.graph, starts, dest, hi)
             self.starts = to + [dict(s, nearby=True) for s in starts_near(dest.graph, starts, dest)]
             self.to_place = len(to)
+        self.return_m = None if dest is None else shortest_return_m(dest.graph, starts, dest)
+        self.found_m: list[float] = []  # trips to the place the search found outside the miles asked for
         self.flushed = False  # the trips to the place that waited for a page are placed before any nearby trip
         self.to_unfinished = 0  # starts that could reach the place whose search failed or ran out of time
         self.searched = 0
         self.failed_starts = 0
         self.timed_out = 0  # starts whose search ran out of time before finding a trip
+        self.counted: dict[str, set] = {}  # which starts each of those counts has counted
         self.pages = Pages()
         self.kept: list[dict] = []  # every trip kept so far (placed, waiting or held back): what a new one must not copy
         self.held: list[dict] = []  # better near-copies of published trips: they take those trips' place in the cache
         self.furthest = 1
         self.last_read = clock()
         self.opened: dict[str, str] = {}  # trip id -> run id
+
+    def count(self, what: str, start_id: str) -> int:
+        """1 the first time this start is counted for `what`, then 0: one trailhead, however many searches."""
+        seen = self.counted.setdefault(what, set())
+        if start_id in seen:
+            return 0
+        seen.add(start_id)
+        return 1
 
     def target_ready(self) -> bool:
         return self.pages.full_pages() >= self.furthest + 1
@@ -167,6 +201,16 @@ class Feed:
                            f"finish at {n} start{'s' if n != 1 else ''} near it.")
             else:  # true even when a level, type or avoided trail left out a trip that does reach it
                 out.append(f"No trip to {self.dest.name} that fits your settings was found within {_mi(lo)}–{_mi(hi)} mi.")
+            longer = [m for m in self.found_m if m > hi * 1609.344]
+            shorter = [m for m in self.found_m if m < lo * 1609.344]
+            if longer:  # what does exist: a trip the search did find
+                out.append(f"The shortest trip to {self.dest.name} the search found is {_mi(min(longer) / 1609.344)} mi.")
+            elif shorter:
+                out.append(f"The longest trip to {self.dest.name} the search found is {_mi(max(shorter) / 1609.344)} mi.")
+            elif self.return_m is not None and self.return_m > hi * 1609.344:
+                out.append(f"The shortest way there and back from a trailhead is {_mi(self.return_m / 1609.344)} mi.")
+            elif self.return_m is None:
+                out.append(f"No trailhead in this area reaches {self.dest.name} on mapped trails.")
         if self.no_elevation:
             out.append(NO_ELEVATION)
         if self.timed_out:
@@ -196,7 +240,7 @@ class FeedService:
         from backcountry.planning import plan_trip
 
         app, loaded = self.app, feed.loaded
-        req = feed.freq.for_start(str(start["id"]), destination=not start.get("nearby"))
+        req = feed.freq.for_start(str(start["id"]), destination=not start.get("nearby"), to=start.get("to"))
         raw_dir = app.state.settings.raw_dir
         with _index_for(app, req.destination) as con:
             # a feed to a place plans every start on the graph split at it, so a nearby trip that walks there too
@@ -223,12 +267,15 @@ class FeedService:
         if freq.destination is None:
             return None
         from backcountry.api.endpoints import _index_for
-        from backcountry.destination import resolve, with_stop
+        from backcountry.destination import resolve, trail_spots, with_stop
 
         with _index_for(self.app, freq.destination) as con:
             tg = with_stop(loaded.tg, con, freq.destination)
             dest = resolve(con, tg, freq.destination)
-        dest.graph = tg
+            spots = trail_spots(tg, con, dest)
+            for spot in spots:
+                spot["node"] = resolve(con, tg, spot["ref"]).node
+        dest.graph, dest.spots = tg, [s for s in spots if s["node"] is not None]
         return dest
 
     def create(self, user: str | None, loaded, freq: FeedRequest, data_version: str) -> dict:
@@ -252,6 +299,7 @@ class FeedService:
                     feed.dest.graph = None
                 feed.timed_out = cached.get("timed_out", 0)
                 feed.to_unfinished = cached.get("to_unfinished", 0)
+                feed.found_m = list(cached.get("found_m", []))
             self._feeds[feed.id] = feed
             self._by_user[user] = feed.id
         if feed.status == "searching":
@@ -400,13 +448,18 @@ class FeedService:
             if self._feeds.get(feed.id) is not feed:
                 return False  # replaced or expired while it searched
             feed.searched += 1
+            # a trailhead searched for several spots and the trail is counted once in these notes
             if not start.get("nearby") and (batch is None or (not batch and result.report.get("truncated"))):
-                feed.to_unfinished += 1
+                feed.to_unfinished += feed.count("to_unfinished", start_id)
+            if not start.get("nearby") and result is not None and feed.dest is not None:
+                lo, hi = feed.freq.total
+                feed.found_m += [c.length_m for c in result.report["candidates"]
+                                 if not lo * 1609.344 - 1 <= c.length_m <= hi * 1609.344 + 1]
             if batch is None:
-                feed.failed_starts += 1
+                feed.failed_starts += feed.count("failed_starts", start_id)
             else:
                 if not batch and result.report.get("truncated"):
-                    feed.timed_out += 1
+                    feed.timed_out += feed.count("timed_out", start_id)
                 self._place(feed, batch)
             # published trips count too: one a held-back trip beat is still on its page. Stopping here, in the step
             # that reached 50, means the trim in _finish only takes trips nobody has been shown yet.
@@ -424,6 +477,9 @@ class FeedService:
         """The start's candidates as feed trips. One that can't be built is left out, not the whole start. Searched
         without the feed's place: nearby trips."""
         start_nearby = feed.freq.destination is not None and result.request.destination is None
+        # a named place on the picked trail: trips to different places on one trail are never copies
+        spot = result.request.destination if result.request.destination != feed.freq.destination else None
+        at = next((s["node"] for s in (feed.dest.spots if feed.dest is not None else []) if s["ref"] == spot), None)
         out = []
         for c in result.report["candidates"]:
             try:
@@ -432,7 +488,8 @@ class FeedService:
                 log.warning("feed trip couldn't be built in %s", feed.region, exc_info=True)
                 continue
             if trip is not None:
-                out.append(trip)
+                # only a trip turning around at the spot is one to it; one going on past it is a trail trip
+                out.append(dict(trip, to=spot if at is not None and getattr(c, "turnaround", None) == at else None))
         return out
 
     def _place(self, feed: Feed, batch: list[dict]) -> None:
@@ -441,8 +498,10 @@ class FeedService:
         trip is held back to take its place when the feed is cached."""
         for trip in sorted(batch, key=lambda t: t["rank"]):
             published = {id(t) for t in feed.pages.published()}
-            copies = [k for k in feed.kept
-                      if overlap(trip["keys"], k["keys"], trip["lengths"] | k["lengths"]) >= MAX_OVERLAP]
+            # a trip to a named place on the picked trail is weighed only against trips to that place: a shorter
+            # one to Arch Rock lies inside the one to Alum Cave. A trip on the trail is weighed against all
+            copies = [k for k in feed.kept if (not trip.get("to") or k.get("to") == trip["to"])
+                      and overlap(trip["keys"], k["keys"], trip["lengths"] | k["lengths"]) >= MAX_OVERLAP]
             if any(k["rank"] <= trip["rank"] for k in copies):
                 continue
             seen = False
@@ -477,7 +536,7 @@ class FeedService:
         ranked.finish(limit=MAX_TRIPS)
         # the next person gets the whole feed ranked, with the starts really searched; this one keeps its order
         self._cache[feed.key] = {"pages": ranked.pages, "searched": feed.searched, "timed_out": feed.timed_out,
-                                 "to_unfinished": feed.to_unfinished}
+                                 "to_unfinished": feed.to_unfinished, "found_m": list(feed.found_m)}
         self._cache.move_to_end(feed.key)
         while len(self._cache) > CACHE_SIZE:
             self._cache.popitem(last=False)
