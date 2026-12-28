@@ -496,7 +496,7 @@ def _run_server(host: str, port: int, beta: bool = False) -> None:
                   else "Park notices: off (set BACKCOUNTRY_NPS_API_KEY in .env). ")
                + ("Recreation.gov permits: on." if s["ridb"]["configured"]
                   else "Recreation.gov permits: off (set BACKCOUNTRY_RIDB_API_KEY in .env)."))
-    uvicorn.run(app, host=host, port=port)
+    uvicorn.run(app, host=host, port=port, access_log=False)  # its lines carry query strings: what people search for
 
 
 beta_app = typer.Typer(help="Private beta: friends over Tailscale (docs/beta.md). Operator commands.", no_args_is_help=True)
