@@ -213,3 +213,33 @@ describe("names that only come close", () => {
     expect(renderResults(s)).toContain("Nothing is called “alum cav”."); expect(renderResults({ ...s, searchResults: [] })).toContain("No places match “alum cav”.");
   });
 });
+
+describe("a slow search", () => {
+  it("says what it is looking for, over the earlier results, and never that nothing matches meanwhile", () => {
+    const s = { ...INITIAL, searchQuery: "test <b>", searching: "test <b>" }; expect(renderResults(s)).toContain("Searching for “test &lt;b&gt;”…");
+    const had = renderResults({ ...s, searchResults: [park], searchedFor: "test" }); expect(had).toContain("Searching for"); expect(had).toContain("Testpark National Park");
+    expect(renderResults({ ...s, searchResults: [], searchedFor: "tes" })).not.toContain("No places match"); expect(renderResults({ ...s, searching: null, searchResults: [park] })).not.toContain("Searching"); expect(renderResults({ ...s, searchQuery: "" })).not.toContain("Searching");
+  });
+  it("says so after a moment, not for a quick answer", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = createStore({ ...INITIAL }), root = document.createElement("div"); let answer = () => {};
+      const searchAreas = (q: string) => { store.set({ searchQuery: q, searching: q }); return new Promise<void>((done) => { answer = () => { store.set({ searching: null, searchResults: [park], searchedFor: q }); done(); }; }); };
+      root.innerHTML = renderSearch(store.get()); bindSearch(root, store.get, { setQuery: (q) => store.set({ searchQuery: q }), searchAreas, async openTarget() {}, async openKnown() {} }, 250);
+      const input = root.querySelector<HTMLInputElement>("#area-search")!, list = () => root.querySelector("#search-results")!.textContent!, type = (q: string) => { input.value = q; input.dispatchEvent(new Event("input")); };
+      type("tes"); await vi.advanceTimersByTimeAsync(400); expect(list()).not.toContain("Searching"); answer(); await vi.advanceTimersByTimeAsync(2000); expect(list()).toContain("Testpark"); expect(list()).not.toContain("Searching");
+      type("testp"); await vi.advanceTimersByTimeAsync(1000); expect(list()).toContain("Searching for “testp”…"); expect(list()).toContain("Testpark"); answer(); await vi.advanceTimersByTimeAsync(0); expect(list()).not.toContain("Searching");
+    } finally { vi.useRealTimers(); }
+  });
+  it("ordinary typing with quick answers never says it, though each search is overtaken by the next key", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = createStore({ ...INITIAL, searchResults: [park], searchedFor: "t" }), root = document.createElement("div"), said: string[] = [];
+      const searchAreas = async (q: string) => { store.set({ searchQuery: q, searching: q }); await new Promise((r) => setTimeout(r, 100)); if (store.get().searchQuery === q) store.set({ searching: null, searchResults: [park], searchedFor: q }); };
+      root.innerHTML = renderSearch(store.get()); bindSearch(root, store.get, { setQuery: (q) => store.set({ searchQuery: q }), searchAreas, async openTarget() {}, async openKnown() {} }, 250);
+      const input = root.querySelector<HTMLInputElement>("#area-search")!, look = () => { const t = root.querySelector("#search-results")!.textContent!; if (t.includes("Searching")) said.push(t); };
+      for (const q of ["te", "tes", "test", "testp"]) { input.value = q; input.dispatchEvent(new Event("input")); for (let i = 0; i < 30; i++) { await vi.advanceTimersByTimeAsync(10); look(); } }
+      await vi.advanceTimersByTimeAsync(1000); look(); expect(said).toEqual([]); expect(root.textContent).toContain("Testpark");
+    } finally { vi.useRealTimers(); }
+  });
+});

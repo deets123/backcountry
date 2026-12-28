@@ -115,3 +115,31 @@ test("typing on: what's said is about the text that was looked for, and an older
   const failed = page.waitForResponse((r) => r.status() === 503); reply["alum cave"]!(); await failed; await page.waitForTimeout(100); await expect(list).toContainText("Nothing is called “alum cav”."); await expect(list).not.toContainText("busy");
   reply["alum cave trail"]!(); await expect(list.locator("[data-result]")).toHaveText([/Alum Cave Trail/]); await expect(list).not.toContainText("Nothing is called");
 });
+
+test("a slow search says it's searching, keeps the earlier results, and stops saying so when it's answered, fails or is left", async ({ page }) => {
+  const cave = { kind: "place", ref: "node/7", name: "Alum Cave", type_label: "Cliff", state: "Tennessee", bbox: [-79.4, 39, -79.35, 39.05], center: [-79.37, 39.02] }; let reply = (_: { status?: number; json: object }) => {};
+  await page.route("**/api/search?q=*", async (route) => { const quick = new URL(route.request().url()).searchParams.get("q") === "alum cave"; await route.fulfill(quick ? { json: { results: [cave] } } : await new Promise((r) => { reply = r; })); });
+  await page.goto("/#/search"); const list = page.locator("#search-results"), box = page.locator("#area-search"), slow = list.getByText("Searching for"); await page.click("#change-area"); await box.click(); await page.keyboard.type("alum cave"); await expect(list.locator("[data-result]")).toHaveCount(1); await expect(slow).toHaveCount(0);
+  await page.keyboard.type(" bluffs"); await expect(list).toContainText("Searching for “alum cave bluffs”…"); await expect(list.locator("[data-result]")).toHaveCount(1); await expect(box).toBeFocused();
+  reply({ json: { results: [cave], close: true } }); await expect(list).toContainText("Nothing is called “alum cave bluffs”."); await expect(slow).toHaveCount(0);
+  await page.keyboard.type("x"); await expect(slow).toHaveCount(1); reply({ status: 503, json: { error: "The search is busy." } }); await expect(list).toContainText("The search is busy."); await expect(slow).toHaveCount(0);
+  await page.keyboard.type("y"); await expect(slow).toHaveCount(1); await box.fill(""); await expect(slow).toHaveCount(0); await expect(list.locator("[data-known]").first()).toBeVisible();
+});
+
+test("a page drawn again during a search shows its answer, and doesn't go on saying it's searching", async ({ page }) => {
+  type Win = { backcountry: { store: { set(s: object): void } } }; const cave = { kind: "place", ref: "node/7", name: "Alum Cave", type_label: "Cliff", state: "Tennessee", bbox: [-79.4, 39, -79.35, 39.05], center: [-79.37, 39.02] }; let reply: (() => void) | null = null;
+  await page.route("**/api/search?q=*", async (route) => { await new Promise<void>((r) => { reply = r; }); await route.fulfill({ json: { results: [cave] } }); });
+  const redraw = async () => { await page.locator("#search-page").evaluate((e) => { e.setAttribute("data-old", ""); }); await page.evaluate(() => (window as unknown as Win).backcountry.store.set({ updateReady: true })); await expect(page.locator("#search-page[data-old]")).toHaveCount(0); };
+  await page.goto("/#/search"); const list = page.locator("#search-results"); await page.click("#change-area"); await page.click("#area-search"); await page.keyboard.type("alum cave"); await expect(list).toContainText("Searching for “alum cave”…");
+  await redraw(); await expect(list).toContainText("Searching for “alum cave”…"); reply!(); await expect(list.locator("[data-result]")).toHaveCount(1); await expect(list).not.toContainText("Searching");
+});
+
+for (const first of ["fails before", "fails after"]) test(`the same text looked for twice: an older search that ${first} the newer one is answered doesn't hide the answer`, async ({ page }) => {
+  const cave = { kind: "place", ref: "node/7", name: "Alum Cave", type_label: "Cliff", state: "Tennessee", bbox: [-79.4, 39, -79.35, 39.05], center: [-79.37, 39.02] }, reply: ((a: object) => void)[] = [];
+  await page.route("**/api/search?q=*", async (route) => { await route.fulfill(await new Promise<object>((r) => { reply.push(r); })); });
+  const send = async (i: number, a: object) => { const back = page.waitForResponse("**/api/search?q=*"); reply[i]!(a); await back; await page.waitForTimeout(100); }, busy = { status: 503, json: { error: "The search is busy." } }, found = { json: { results: [cave] } };
+  await page.goto("/#/search"); const list = page.locator("#search-results"); await page.click("#change-area"); await page.click("#area-search"); await page.keyboard.type("alum"); await expect.poll(() => reply.length).toBe(1);
+  await page.keyboard.type("x"); await page.keyboard.press("Backspace"); await expect.poll(() => reply.length).toBe(2);
+  if (first === "fails before") { await send(0, busy); await send(1, found); } else { await send(1, found); await send(0, busy); }
+  await expect(list.locator("[data-result]")).toHaveCount(1); await expect(list).not.toContainText("busy"); await expect(list).not.toContainText("Searching");
+});
