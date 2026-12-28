@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Candidate, Run, TrailFeatureCollection } from "../types";
-import { getTrip, putTrip } from "./db";
+import { changeTrip, deleteTrip, getTrip, putTrip, type SavedTrip } from "./db";
 import { saveTrip, trailsInBox, type SaveDeps, type SaveProgress } from "./save";
 import { tileList, tripBox } from "./tiles";
 
@@ -152,5 +152,20 @@ describe("saving again", () => {
     let moved = false;
     const later = { ...d, now: () => new Date("2026-10-15T12:00:00Z"), trails: async () => { if (!moved) { moved = true; await putTrip({ ...(await getTrip("r1-1"))!, campsM: [555] }); } return trails; } };
     expect((await saveTrip(run, 1, "x", () => {}, new AbortController().signal, later, [400])).campsM).toEqual([555]);
+  });
+  it("a trip deleted while it was saved again stays deleted, and its new tiles go too", async () => {
+    const { d, stored } = deps(); await saveTrip(run, 1, "x", () => {}, new AbortController().signal, d);
+    const later = { ...d, now: () => new Date("2026-10-15T12:00:00Z"), persist: async () => { await deleteTrip("r1-1", d.caches); return true; } };  // at the last moment
+    await expect(saveTrip(run, 1, "x", () => {}, new AbortController().signal, later)).rejects.toMatchObject({ name: "AbortError" }); expect(await getTrip("r1-1")).toBeUndefined(); expect(stored.size).toBe(0);
+  });
+  it("a camp moved at the very end of a re-save stays", async () => {
+    const { d } = deps(); await saveTrip(run, 1, "x", () => {}, new AbortController().signal, d, [400]);
+    const later = { ...d, now: () => new Date("2026-10-15T12:00:00Z"), persist: async () => { await changeTrip("r1-1", (t) => ({ ...t, campsM: [555] })); return true; } };
+    expect((await saveTrip(run, 1, "x", () => {}, new AbortController().signal, later, [400])).campsM).toEqual([555]); expect((await getTrip("r1-1"))!.campsM).toEqual([555]);
+  });
+  it("a re-save keeps what web pages said", async () => {
+    const { d } = deps(), web = { status: "ready", month: "2026-12", checked_at: "2026-12-25T00:00:00Z", items: [] } as unknown as SavedTrip["web"];
+    await saveTrip(run, 1, "x", () => {}, new AbortController().signal, d); await putTrip({ ...(await getTrip("r1-1"))!, web });
+    expect((await saveTrip(run, 1, "x", () => {}, new AbortController().signal, { ...d, now: () => new Date("2026-10-15T12:00:00Z") })).web).toEqual(web);
   });
 });

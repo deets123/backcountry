@@ -3,7 +3,7 @@
 // Failures are kept and reported ("incomplete"), never hidden.
 import { getTrails, gpxUrl } from "../api";
 import type { Run, TrailFeatureCollection } from "../types";
-import { getTrip, putTrip, type SavedTrip } from "./db";
+import { changeTrip, getTrip, putTrip, type SavedTrip } from "./db";
 import { SAVED_BASEMAPS, tileList, tripBox, type Box, type Tile } from "./tiles";
 
 export const CONCURRENCY = 4;
@@ -122,14 +122,17 @@ export async function saveTrip(run: Run, n: number, startName: string, onProgres
     }
     if (signal.aborted) throw cancelled();
 
-    const now = await getTrip(tripId(run, n)).catch(() => undefined);  // a camp may have moved while the map downloaded
     const persisted = await deps.persist().catch(() => false);
-    const rec: SavedTrip = {
-      id: tripId(run, n), savedAt: deps.now().toISOString(), startName, run, index: n, campsM: now ? now.campsM : campsM,
+    if (signal.aborted) throw cancelled();
+    const fresh: SavedTrip = {
+      id: tripId(run, n), savedAt: deps.now().toISOString(), startName, run, index: n, campsM,
       gpx: { whole, days }, trails, box, tiles: { cache: cacheName, total: tiles.length, saved, missingByZoom: missing, basemaps: SAVED_BASEMAPS },
-      bytes, persisted, complete: problems.length === 0, problems, ...(now?.replaces ? { replaces: now.replaces } : {}),
+      bytes, persisted, complete: problems.length === 0, problems,
     };
-    await putTrip(rec);
+    let rec = fresh;
+    if (!before) await putTrip(fresh);
+    // over the trip as it is now: a camp may have moved while the map downloaded. Deleted meanwhile, it stays deleted.
+    else if (!await changeTrip(fresh.id, (now) => (rec = { ...fresh, campsM: now.campsM, ...(now.replaces ? { replaces: now.replaces } : {}), ...(now.web ? { web: now.web } : {}) }))) throw cancelled();
     if (before && before.tiles.cache !== cacheName) await cs.delete(before.tiles.cache).catch(() => false);
     return rec;
   } catch (e) {

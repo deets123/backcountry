@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { currentCandidate, dayBox, openTripId, planRegion, resultsBox, runBox } from "./selectors";
+import { currentCandidate, dayBox, onlyWeb, openTripId, planRegion, resultsBox, runBox } from "./selectors";
 import { MI, trip } from "./fixtures/trip";
+import type { SavedTrip } from "./offline/db";
 import { INITIAL } from "./store";
 import type { Candidate, Run } from "./types";
 
@@ -64,4 +65,12 @@ it("an area's trail names are listed once each, longest first, and a name that i
 it("the map beside a search's results goes around all of them", () => {
   const a = trip(5, null), b = trip(10, null), box = resultsBox({ candidates: [a, b] } as Run)!, one = resultsBox({ candidates: [b] } as Run)!;
   expect(box).toEqual(one); expect(box[3]).toBeGreaterThan(39 + (10 * MI) / 111195.08); expect(resultsBox({ candidates: [] as Candidate[] } as Run)).toBeNull();
+});
+
+describe("what the web said, arriving for a saved trip", () => {
+  const t = (over: object = {}) => ({ id: "r1-1", campsM: null, ...over }) as unknown as SavedTrip, a = [t(), t({ id: "r2-1" })];
+  it("is told apart from any other change to the list", () => {
+    expect(onlyWeb(a, [{ ...a[0]!, web: {} as never }, a[1]!])).toBe(true); expect(onlyWeb(a, a)).toBe(true); expect(onlyWeb(a, [a[0]!])).toBe(false);
+    expect(onlyWeb(a, [{ ...a[0]!, campsM: [5] }, a[1]!])).toBe(false); expect(onlyWeb(a, [{ ...a[0]!, server: "done" }, a[1]!])).toBe(false); expect(onlyWeb(a, [a[1]!, a[0]!])).toBe(false);
+  });
 });

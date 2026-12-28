@@ -17,10 +17,10 @@ const picking = (s: State) => s.pickingArea || !s.region;
 
 function area(s: State): string {
   if (picking(s)) return renderSearch(s);
-  return `<button type="button" class="search-bar" id="change-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L21 21"/></svg><span><b>${esc(areaName(s, s.region!))}</b><span class="note">Change where</span></span></button>`;
+  return `<button type="button" class="search-bar" id="change-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L21 21"/></svg><span><b>${esc(s.destination?.name ?? areaName(s, s.region!))}</b><span class="note">${s.destination ? `In ${esc(areaName(s, s.region!))}. ` : ""}Change where</span></span></button>`;
 }
 const keep = (s: State) => (s.region && s.pickingArea ? `<button type="button" class="link" id="keep-area">Keep ${esc(areaName(s, s.region))}</button>` : "");
-const place = (s: State) => (s.destination ? `<p>Every trip goes to <b>${esc(s.destination.name)}</b>. <button type="button" class="link" id="clear-place">Remove</button></p>` : "");
+const place = (s: State) => (s.destination && s.region ? `<button type="button" class="link" id="clear-place">Search all of ${esc(areaName(s, s.region))} instead</button>` : "");
 function said(s: State): string {
   const words = [s.status, s.elevationPending ? "Adding elevation…" : "", s.error].filter(Boolean).join(" ") || (s.offline ? "Search needs a connection." : "");
   return `${words ? `<p class="status${s.error ? " error" : ""}" id="status">${esc(words)}</p>` : ""}${s.canRetryOpen ? `<button type="button" class="primary quiet" id="retry-open">Try again</button>` : ""}`;
@@ -48,7 +48,7 @@ function go(s: State): string {
 
 const PARTS: Part[] = [["s-keep", keep], ["s-place", place], ["s-said", said], ["s-main", main], ["s-count", count], ["s-more", more], ["s-go", go]];
 /** What the area part is drawn from. While someone picks one, nothing that arrives may replace the box they type in. */
-const areaKey = (s: State) => (picking(s) ? "picking" : JSON.stringify([s.region, areaName(s, s.region!)]));
+const areaKey = (s: State) => (picking(s) ? "picking" : JSON.stringify([s.region, areaName(s, s.region!), s.destination?.name]));
 
 export function renderSearchPage(s: State): string {
   return `<div id="search-page"><h1>Where to?</h1><div class="s-area" data-key="${esc(areaKey(s))}">${area(s)}</div><div class="s-keep">${keep(s)}</div><div class="s-place">${place(s)}</div><div class="s-said" role="status">${said(s)}</div>

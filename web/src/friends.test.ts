@@ -7,13 +7,13 @@ import type { SavedTrip } from "./offline/db";
 const trip = (id: string, server?: "done" | "pending"): SavedTrip =>
   ({ id, startName: `Start ${id}`, savedAt: "2026-01-01", ...(server ? { server } : {}) }) as unknown as SavedTrip;
 
-function deps(over: Partial<SyncDeps> = {}) {
+/** `now`: the trip as the phone has it by the time the server has answered. */
+function deps(over: Partial<SyncDeps> = {}, now: (id: string) => SavedTrip | undefined = (id) => trip(id)) {
   const stored: SavedTrip[] = [];
   const gone = new Set<string>();
   const d: SyncDeps = {
     put: vi.fn(async () => ({})), del: vi.fn(async () => ({ ok: true })),
-    putTrip: vi.fn(async (r: SavedTrip) => { stored.push(r); }), listTrips: vi.fn(async () => []),
-    getTrip: vi.fn(async (id: string) => trip(id)),
+    changeTrip: vi.fn(async (id: string, change: (t: SavedTrip) => SavedTrip) => { const t = now(id); if (t) stored.push(change(t)); return !!t; }), listTrips: vi.fn(async () => []),
     deletes: { list: () => [...gone], add: (id: string) => { gone.add(id); }, remove: (id: string) => { gone.delete(id); } }, ...over,
   };
   return { d, stored, gone };
@@ -22,26 +22,26 @@ function deps(over: Partial<SyncDeps> = {}) {
 describe("keeping My trips in step with the phone", () => {
   it("marks a save done when the server took it, pending when it didn't", async () => {
     const ok = deps();
-    expect((await recordSave(trip("r-1"), ok.d)).server).toBe("done");
+    expect((await recordSave(trip("r-1"), ok.d))!.server).toBe("done");
     expect(ok.d.put).toHaveBeenCalledWith("r-1", { name: "Start r-1" });
     const down = deps({ put: vi.fn(async () => { throw new Error("offline"); }) });
-    expect((await recordSave(trip("r-2"), down.d)).server).toBe("pending");
+    expect((await recordSave(trip("r-2"), down.d))!.server).toBe("pending");
     expect(down.stored.map((r) => r.server)).toEqual(["pending"]);
   });
 
   it("on start: uploads old trips as private, retries pending ones, leaves done ones", async () => {
-    const { d } = deps({ listTrips: vi.fn(async () => [trip("old-1"), trip("p-1", "pending"), trip("d-1", "done")]) });
+    const { d, stored } = deps({ listTrips: vi.fn(async () => [trip("old-1"), trip("p-1", "pending"), trip("d-1", "done")]) });
     expect(await syncOnStart(d)).toBe(2);
     expect(d.put).toHaveBeenCalledWith("old-1", { name: "Start old-1", visible_if_new: false });
     expect(d.put).toHaveBeenCalledWith("p-1", { name: "Start p-1" });
     expect(d.put).not.toHaveBeenCalledWith("d-1", expect.anything());
-    expect((d.putTrip as ReturnType<typeof vi.fn>).mock.calls.map((c) => (c[0] as SavedTrip).server)).toEqual(["done", "done"]);
+    expect(stored.map((t) => t.server)).toEqual(["done", "done"]);
   });
 
   it("a trip the server refuses on start (its plan is gone) stays as it was", async () => {
     const { d } = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]), put: vi.fn(async () => { throw new Error("No trip"); }) });
     expect(await syncOnStart(d)).toBe(0);
-    expect(d.putTrip).not.toHaveBeenCalled();
+    expect(d.changeTrip).not.toHaveBeenCalled();
   });
 
   it("reports a delete the server missed", async () => {
@@ -54,7 +54,7 @@ describe("keeping My trips in step with the phone", () => {
     const rec = await recordReplace("old-1", trip("new-1"), d, false);
     expect(d.put).toHaveBeenCalledWith("new-1", { name: "Start new-1", visible: false });
     expect(d.del).toHaveBeenCalledWith("old-1");
-    expect(rec.server).toBe("done");
+    expect(rec!.server).toBe("done");
   });
 });
 
@@ -121,12 +121,12 @@ describe("a trip deleted offline, then saved again", () => {
 describe("start-up sync while the trip changes", () => {
   it("marks the trip as it is now, keeping changes made during the upload", async () => {
     const now = { ...trip("p-1", "pending"), campsM: [1200] } as SavedTrip;
-    const { d, stored } = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]), getTrip: vi.fn(async () => now) });
+    const { d, stored } = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]) }, () => now);
     await syncOnStart(d);
     expect(stored).toEqual([{ ...now, server: "done" }]);
   });
   it("doesn't bring back a trip deleted during the upload", async () => {
-    const { d, stored } = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]), getTrip: vi.fn(async () => undefined) });
+    const { d, stored } = deps({ listTrips: vi.fn(async () => [trip("p-1", "pending")]) }, () => undefined);
     await syncOnStart(d);
     expect(stored).toEqual([]);
   });
@@ -148,7 +148,7 @@ describe("starting the friends side once the server answers", () => {
 describe("what friends see a trip called", () => {
   it("is the trip's own name, not where it starts", async () => {
     const put = vi.fn(async () => ({})), rec = { id: "r1-1", startName: "bear_rocks", run: runOf(planned(12, [6])), index: 1 } as unknown as SavedTrip;
-    await recordSave(rec, { put, del: vi.fn(), putTrip: async () => {}, listTrips: async () => [], getTrip: async () => undefined, deletes: { list: () => [], add: () => {}, remove: () => {} } });
+    await recordSave(rec, { put, del: vi.fn(), changeTrip: async () => true, listTrips: async () => [], deletes: { list: () => [], add: () => {}, remove: () => {} } });
     expect(put).toHaveBeenCalledWith("r1-1", { name: "Red Creek loop" });
   });
 });

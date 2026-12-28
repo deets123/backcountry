@@ -1,5 +1,7 @@
 import { candidateColor } from "../basemaps";
+import type { SavedTrip } from "../offline/db";
 import { tripId } from "../offline/save";
+import { savedLike } from "../sametrip";
 import type { State, Store } from "../store";
 import { startName, tripName } from "../tripname";
 import type { Candidate, Run, Trailhead } from "../types";
@@ -38,10 +40,14 @@ function start(s: State, run: Run): string {
   return (c && startName(c)) ?? startLabel(id, s.trailheads);  // its area may not be the open one
 }
 
+/** The phone's copy of one of the results: saved from here, or from an earlier search that found it too. */
+export function savedAs(s: State, run: Run, c: Candidate): SavedTrip | undefined {
+  return s.saved.find((t) => t.id === tripId(run, c.index)) ?? savedLike(s.saved, run.region, c);
+}
 function cardState(s: State, run: Run, c: Candidate): CardState {
   const id = tripId(run, c.index), now = s.saving?.id === id ? s.saving : null;
   return { canOpen: !run.partial, mark: candidateColor(c.index), chips: chipsHtml(c.notices),
-    save: run.partial ? undefined : now ? { state: "saving", pct: now.total ? Math.round((100 * now.done) / now.total) : 0 } : { state: s.saved.some((t) => t.id === id) ? "saved" : "no" } };
+    save: run.partial ? undefined : now ? { state: "saving", pct: now.total ? Math.round((100 * now.done) / now.total) : 0 } : { state: savedAs(s, run, c) ? "saved" : "no" } };
 }
 
 const say = (s: State) => (s.status || s.error ? `<div class="x-message${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>` : "");

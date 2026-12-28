@@ -1,5 +1,5 @@
 import { acceptFriend, ApiError, areaStatus, cancelPlan, cancelRequest, chat, copyFriendTrip, declineFriend, deleteMyTrip, difficulty, getFinishes,
-  deleteHike, putHike, getFriends, getFriendTrip, getFriendTrips, getMe, getMyTrips, getRun, putMyTrip, requestFriend, setTripVisible, unfriend, getHikes, getPlan, getRegionNotices, getRegions, getRunNotices, getTrailheads, getTrails,
+  deleteHike, putHike, getFriends, getFriendTrip, getFriendTrips, getMe, getMyTrips, getRun, putMyTrip, requestFriend, setTripVisible, unfriend, getHikes, getPlan, getRegionNotices, getRegions, getRunNotices, getWebNotices, refreshWebNotices, getTrailheads, getTrails,
   getFeedPage, openArea, openFeedTrip, search, startFeed, startPlan, updateCheck, updateTrip } from "./api";
 import { BASEMAPS } from "./basemaps";
 import { evidenceHtml } from "./evidence";
@@ -9,19 +9,19 @@ import { initBeta, recordDelete, recordReplace, recordSave, storedDeletes, visib
 import type { Fix } from "./gps";
 import { editRecord, finishHike, hikedText, hikeStore, startHike, walked, type Hike, type HikeEnd } from "./hike";
 import { createLog } from "./hikelog";
-import { createMap, type TripMap } from "./map";
-import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent } from "./offline/db";
+import { aroundPlace, createMap, type TripMap } from "./map";
+import { cleanOrphans, deleteTrip, getTrip, listTrips, putTrip, type SavedTrip, tilesPresent, changeTrip } from "./offline/db";
 import { refreshLevels } from "./offline/levels";
 import { keepLog, readLog } from "./offline/logcopy";
 import { saveTrip, tripId } from "./offline/save";
 import { createNav, openRoute, parseRoute } from "./nav";
 import { afterFailedPlan, runPlanJob, startInPlace } from "./planjob";
 import { coverageNote } from "./offline/tiles";
-import { bindBefore, renderBefore } from "./panels/before";
+import { bindBefore, patchBefore, renderBefore } from "./panels/before";
 import { foundText, historyFor } from "./chatlog";
 import { bindChat, patchChat, renderChatPage } from "./panels/chat";
-import { bindCompare, patchCompare, renderCompare, startLabel } from "./panels/compare";
-import { bindExplore, patchExplore, renderExplore } from "./panels/explore";
+import { bindCompare, patchCompare, renderCompare, savedAs, startLabel } from "./panels/compare";
+import { bindExplore, patchExplore, renderExplore, savedFor } from "./panels/explore";
 import { refreshNotices, whilePreparing } from "./panels/notices";
 import { esc } from "./panels/common";
 import { bindPlan, patchPlan, plainRefusal, renderPlan, tapMessage } from "./panels/plan";
@@ -29,24 +29,25 @@ import { bindSaved, renderSaved } from "./panels/saved";
 import { bindStats, patchStats, renderStats } from "./panels/stats";
 import { bindFriends, bindFriendTrip, friendRoutes, friendTitle, openFriendTripPatch, renderFriends, renderFriendTrip, routeKey, tripOnMap } from "./panels/friends";
 import { knownAreas, openSearchResult, type Target } from "./panels/search";
-import { sameControl } from "./panels/parts";
+import { sameControl, setPart } from "./panels/parts";
 import { bindSearchPage, patchSearchPage, renderSearchPage } from "./panels/searchpage";
 import { acceptUpdate, checkForUpdate, declineUpdate, reviewUpdate } from "./panels/update";
 import { lastLogin, removeHike, syncHikes, type HikeSync } from "./hikesync";
 import { cardMap } from "./panels/tripcard";
 import { layoutOf, renderTabs, showTabs } from "./panels/tabs";
-import { bindTrip, patchTrip, renderTrip } from "./panels/trip";
+import { bindTrip, patchBeforeRow, patchTrip, renderTrip } from "./panels/trip";
 import { bindHike, isOld, patchHike, renderHike } from "./panels/hike";
 import { fromRun, toRequest, type FormState } from "./request";
 import { campsOf, moveCamp } from "./resplit";
 import { RouteLine } from "./routeline";
-import { areaName, currentCandidate, dayBox, hikesNow, onPlanner, sameHikes, onTrip, openTripId, planRegion, resultsBox, runBox, trailNamesOf } from "./selectors";
+import { areaName, currentCandidate, dayBox, hikesNow, onlyWeb, onPlanner, sameHikes, onTrip, openTripId, planRegion, resultsBox, runBox, trailNamesOf } from "./selectors";
 import { nextSheet } from "./sheet";
 import { createStore, loadPersisted, persist, type Asked, type Basemap, type State, type Store, type View } from "./store";
 import type { Box } from "./offline/tiles";
 import { track } from "./track";
 import { startName, tripName } from "./tripname";
 import { createWakeLock } from "./wakelock";
+import { createOnWeb, monthsAhead } from "./webnotices";
 import { M_PER_MI } from "./format";
 import type { ChatMessage, Destination, GenerateRequest, Me, RecentArea, Region, Run, TrailFeatureCollection, Trailhead } from "./types";
 
@@ -56,11 +57,11 @@ const DRAG_SNAP_M = 150; // a dropped camp must land this close to the route lin
 const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", "selected", "trailheads", "regions", "recentAreas",
   "saved", "savedId", "campsM", "gps", "saving", "offline", "updateReady", "mapNote", "tilesMissing", "junctions",
   "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination",
-  "me", "myTrips", "friends", "friendTrips", "friendTrip", "day",
+  "me", "myTrips", "friends", "friendTrips", "friendTrip", "day", "web",
   "savedFilter", "cardOpen", "hikedForm", "hikes", "log", "logState", "logProblem", "who", "editHike", "ending", "awake", "following",
   "feed", "filters", "asked", "savingCard", "planNote", "pickingArea", "areaBusy", "trailNames", "parkNotices", "finishes"];
 // These draw only the pages that show them: an answer or a sent hike arriving must not touch a form elsewhere.
-const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { chat: ["chat"], chatBusy: ["chat"], chatError: ["chat"], hikes: ["saved", "trip", "stats"], log: ["saved", "trip", "stats"], who: ["saved", "trip", "stats"], logState: ["stats"], logProblem: ["stats"], editHike: ["stats"],
+const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { web: ["before"], chat: ["chat"], chatBusy: ["chat"], chatError: ["chat"], hikes: ["saved", "trip", "stats"], log: ["saved", "trip", "stats"], who: ["saved", "trip", "stats"], logState: ["stats"], logProblem: ["stats"], editHike: ["stats"],
   feed: ["explore"], asked: ["explore"], savingCard: ["explore"], planNote: ["explore", "search", "plan"], filters: ["search"], pickingArea: ["search"], trailNames: ["search"], areaBusy: ["search", "plan"], parkNotices: ["plan"], finishes: ["plan"] };
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving", "awake", "following"]); // updated in place (patchTrip, patchHike)
 const HIKE_KEYS = new Set<keyof State>(["hikes", "log", "who"]);  // on Saved and a trip's page these matter only when they'd say something else
@@ -96,7 +97,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   let planning = false;  // a trip search is running
   let openSeq = 0;  // the latest area open or region pick; slower earlier ones change nothing when they land
 
-  const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, putTrip, listTrips, getTrip, deletes: storedDeletes(storage) };
+  const sync: SyncDeps = { put: putMyTrip, del: deleteMyTrip, changeTrip, listTrips, deletes: storedDeletes(storage) };
 
   const signedIn = (): string | null | undefined => { const { me } = store.get(); return me ? me.login : undefined; };
   const hikeSync: HikeSync = { hikes, put: putHike, del: deleteHike, login: signedIn,
@@ -230,7 +231,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       let out, waited = false;
       try {
         // a friend's trip whose area was removed to make room: it's being set up again; ask until it's back
-        ({ value: out, waited } = await whilePreparing(() => refreshNotices(cur.run!, n, rec, { getRunNotices, put: putTrip, get: getTrip }), {
+        ({ value: out, waited } = await whilePreparing(() => refreshNotices(cur.run!, n, rec, { getRunNotices, update: changeTrip }), {
           wait: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now(),
           onWait: (message) => { if (ask === noticesRefreshAsk) store.set({ status: message }); },
         }, NOTICES_POLL_MS, NOTICES_GIVE_UP_MS));
@@ -249,6 +250,22 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     }
   }
 
+  /** What web pages say about the open trip's area: asked for when Before you go is open, and once after a save, so the
+   * copy on the phone has it. Each check uses the month's searches, so no other page asks. */
+  const onWeb = createOnWeb({ get: () => store.get().web, set: (web) => store.set({ web }), ask: getWebNotices, refresh: refreshWebNotices, thisMonth: () => monthsAhead(new Date(), 1)[0]!,
+    keep: async (id, web) => {
+      const rec = store.get().saved.find((t) => t.id === id);
+      if (!rec || JSON.stringify(rec.web) === JSON.stringify(web)) return;
+      // only this is new in the list: nothing that shows it is drawn again (onlyWeb below)
+      try { if (await changeTrip(id, (t) => ({ ...t, web }))) store.set((x) => ({ saved: x.saved.map((t) => (t.id === id ? { ...t, web } : t)) })); } catch { /* it's on the page all the same, and is asked for again next time */ }
+    } });
+  function lookOnWeb() {
+    const s = store.get(), id = openTripId(s);
+    if (s.view !== "before" || !id || !s.run || s.offline || win?.navigator.onLine === false) return;
+    void onWeb.open(id, s.run.region, s.saved.find((t) => t.id === id)?.web ?? null);
+  }
+  win?.addEventListener("online", lookOnWeb);
+
   /** Offer newer trail data for an open saved trip, if the server has it. */
   async function offerUpdate(rec: SavedTrip) {
     if (store.get().hike?.tripId === rec.id) return;  // not under someone walking it
@@ -262,7 +279,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
 
   /** Online: give trips saved before levels existed their levels (offline/levels.ts), then show them. */
   async function refreshTripLevels() {
-    const done = await refreshLevels(store.get().saved, { difficulty, put: putTrip, get: getTrip, now: () => new Date().toISOString() });
+    const done = await refreshLevels(store.get().saved, { difficulty, change: changeTrip, now: () => new Date().toISOString() });
     if (done.length) await refreshSaved();
   }
 
@@ -272,8 +289,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     const id = store.get().savedId;
     if (id) {
       try {
-        const rec = await getTrip(id);
-        if (rec) await putTrip({ ...rec, campsM });
+        await changeTrip(id, (rec) => ({ ...rec, campsM }));
       } catch (e) {
         store.set({ error: `Couldn't store the camp change on this phone: ${(e as Error).message}` });
         syncMap(store.get()); // markers go back to the stored camps
@@ -420,11 +436,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const seq = ++openSeq;
       const moved = id !== s0.region;  // a start and the picked trails belong to their area: another area begins with none
       const here = usesArea(s0.view), said = here && s0.view !== "explore";  // else they're elsewhere: nothing moves or speaks there
-      store.set({ region: id, trailheads: [], ...(said ? { status: "Loading trails…", error: null } : {}), areaBusy: false,
+      store.set({ region: id, trailheads: [], ...(said ? { status: "Loading trails…", ...(bbox || destination !== undefined ? { error: null } : {}) } : {}), areaBusy: false,  // loaded by itself: it says nothing about an error they haven't read
         ...(s0.pickingArea ? {} : { searchQuery: "", searchResults: null, searchError: null }),  // they may be typing the next one
         elevationPending: false, canRetryOpen: false, finishes: null, ...(moved ? cleared(s0) : {}), ...(destination === undefined ? {} : { destination }) });
       loadingRegion = id;
-      if (here) { map?.setInset(panelCovers()); map?.fitBounds([b.west, b.south, b.east, b.north]); }
+      if (here) { map?.setInset(panelCovers()); map?.fitBounds(destination ? aroundPlace(destination.center) : [b.west, b.south, b.east, b.north]); }
       void loadParkNotices(id);
       try {
         let dest = store.get().destination;
@@ -451,9 +467,9 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       store.set({ searchQuery: q, searchError: null });
       if (!q.trim()) return store.set({ searchResults: null });
       try {
-        const results = await search(q.trim());
-        if (store.get().searchQuery === q) store.set({ searchResults: results });  // a later keystroke wins
-      } catch (e) { store.set({ searchResults: [], searchError: (e as Error).message }); }  // inside the results: the keyboard stays
+        const { results, close } = await search(q.trim());
+        if (store.get().searchQuery === q) store.set({ searchResults: results, searchedFor: q.trim(), searchClose: close === true });  // a later keystroke wins
+      } catch (e) { if (store.get().searchQuery === q) store.set({ searchResults: null, searchError: (e as Error).message }); }  // inside the results: the keyboard stays
     },
     openTarget(t: Target) {
       lastTarget = t;
@@ -492,7 +508,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (a && a.region === s.region) store.set({ filters: a.filters, destination: a.destination });
       actions.showSearch();
     },
-    showSearch() { store.set((s) => ({ view: "search", pickingArea: false, error: null, ...(s.areaBusy || loadingRegion ? {} : { status: "" }) })); },
+    showSearch() { store.set((s) => ({ view: "search", pickingArea: s.view === "search" && s.pickingArea, error: null, ...(s.areaBusy || loadingRegion ? {} : { status: "" }) })); },
     showTrips() {
       const s = store.get();
       if (!s.region) return;
@@ -530,7 +546,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     },
     showFeedPage(n: number) { tapped = null; void feed.show(n); },
     async openFeedTrip(id: string) {
-      const s = store.get(), run = s.feed?.opened[id], saved = s.saved.find((t) => run && t.id === `${run}-1`);
+      const s = store.get(), card = s.feed?.pages[s.feed.page]?.trips.find((t) => t.trip_id === id), saved = card && savedFor(s, card);
       tapped = id;
       if (saved) return actions.openSaved(saved.id);  // it's on this phone: no list or signal is needed
       store.set({ status: "Opening the trip…", error: null });
@@ -541,8 +557,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       } catch (e) { if (still()) store.set({ status: "", error: (e as Error).message }); }
     },
     async saveFeedTrip(id: string) {
-      const s = store.get(), run = s.feed?.opened[id], key = run && `${run}-1`;
-      if (key && s.saved.some((t) => t.id === key)) return actions.deleteSaved(key);
+      const s = store.get(), card = s.feed?.pages[s.feed.page]?.trips.find((t) => t.trip_id === id), saved = card && savedFor(s, card);
+      if (saved) return actions.deleteSaved(saved.id);
       if (s.saving || s.savingCard) return store.set({ status: "One trip is being saved already.", error: null });
       store.set({ savingCard: id, status: "", error: null });
       try { await actions.saveRun(await feed.open(id), 1); } catch (e) { store.set({ error: `Couldn't save this trip: ${(e as Error).message}` }); }
@@ -612,6 +628,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         store.set(onTrip(view) || view === "explore" ? { busy: false, ...(run?.partial ? { run: s.run } : {}) } : onPlanner(view) ? afterFailedPlan(run, s.run, msg) : { ...afterFailedPlan(run, s.run, msg), view });
       } finally { clearTimeout(timer); if (abort === mine) planning = false; if (live === mine) live = null; }
     },
+    /** One of the planner's results: this phone's copy when it's saved, with its camps where they were moved. */
+    openFound(i: number) {
+      const s = store.get(), c = s.run?.candidates[i - 1], saved = s.run && c && savedAs(s, s.run, c);
+      if (saved && saved.id !== tripId(s.run!, i)) void actions.openSaved(saved.id); else actions.openTrip(i);
+    },
     openTrip(i: number, from?: Run) {
       const s = store.get(), run = from ?? s.run;
       const rec = run ? s.saved.find((t) => t.id === tripId(run, i)) : undefined;
@@ -630,6 +651,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         if (s.run && s.run.run_id === store.get().results?.run_id) actions.backToCompare(); else void actions.showFeed();
       });
     },
+    /** The planner's results at an address: these, whatever search is running or came after. */
+    showResults(run?: Run) {
+      if (run && store.get().run?.run_id !== run.run_id) store.set({ run, selected: 1, savedId: null, campsM: null, day: null });
+      actions.backToCompare();
+    },
     backToCompare() {
       // by id: a refresh of its notices replaces the run, and the picked trip stays picked
       const { run: now, results } = store.get();
@@ -639,6 +665,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     /** A trip from a run already in hand (an address, or one from another device). */
     openRun(run: Run, n: number) { actions.openTrip(n, run); },
     openBefore() { store.set({ view: "before" }); },
+    webMonth(month: string) { void onWeb.pick(month); },
+    webAgain() { void onWeb.again(); },
     closeBefore() { nav.back(() => nav.replace(() => store.set({ view: "trip" }))); },  // replaced: else the two pages lead only to each other
     pickDay(day: number | null) {
       store.set({ day });
@@ -746,29 +774,33 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const name = before?.startName ?? (known ? null : startName(c)) ?? startLabel(run.request.trailhead, s.trailheads);
       store.set({ saving: { id, done: 0, total: 0, failed: 0 }, error: null, status: "" });
       try {
-        let rec = await saveTrip(run, n, name, (p) => store.set({ saving: { id, ...p } }), saveAbort.signal, undefined, before?.campsM ?? null);
+        let rec: SavedTrip | null = await saveTrip(run, n, name, (p) => store.set({ saving: { id, ...p } }), saveAbort.signal, undefined, before?.campsM ?? null);
         if (inBeta()) { rec = await recordSave(rec, sync); await refreshMyTrips(); }
         await refreshSaved();
+        if (!rec) return store.set({ saving: null });  // deleted meanwhile
+        void onWeb.fetchFor(rec.id, run.region, rec.web ?? null);
         // The save took a while: only mark the trip on screen as saved if it is still this one.
         const open = openTripId(store.get()) === rec.id;
         store.set(open ? { saving: null, savedId: rec.id, campsM: rec.campsM, tilesMissing: false, status: rec.complete ? "Saved for offline." : "" }
           : { saving: null, status: rec.complete ? `Saved ${tripName(run, c)} for offline.` : "Saved, but some of its map is missing. Saved has it." });
       } catch (e) {
+        const deleted = before && !(await getTrip(id).catch(() => before));  // that ended the save: they know
         store.set((e as Error).name === "AbortError"
-          ? { saving: null, status: before ? "Save cancelled; the copy you had is unchanged." : "Save cancelled; nothing was kept." }
+          ? { saving: null, status: deleted ? "" : before ? "Save cancelled; the copy you had is unchanged." : "Save cancelled; nothing was kept." }
           : { saving: null, error: `Couldn't save this trip: ${(e as Error).message}` });
       } finally { saveAbort = null; }
     },
     /** Save on one of the planner's results; tapped again, it's deleted, after asking. */
     async saveFound(i: number) {
-      const s = store.get(), id = s.run && tripId(s.run, i);
-      if (!s.run || !id) return;
-      if (s.saved.some((t) => t.id === id)) return actions.deleteSaved(id);
+      const s = store.get(), c = s.run?.candidates[i - 1], saved = s.run && c && savedAs(s, s.run, c);
+      if (!s.run || !c) return;
+      if (saved) return actions.deleteSaved(saved.id);
       if (s.saving) return store.set({ status: "One trip is being saved already.", error: null });
       await actions.saveRun(s.run, i);
     },
     cancelSave() { saveAbort?.abort(); },
-    async showSaved() { await refreshSaved(); if (store.get().savedFilter === "friends") void refreshFriends(); void refreshMyTrips(); void hikeLog.load(); store.set({ view: "saved", status: "", error: null }); },
+    /** The page first, then its list: a tab tapped while the list is read must not be undone by it. */
+    async showSaved() { store.set({ view: "saved", status: "", error: null }); if (store.get().savedFilter === "friends") void refreshFriends(); void refreshMyTrips(); void hikeLog.load(); await refreshSaved(); },
     // --- stats ---
     showStats() { store.set((s) => ({ view: "stats", status: "", error: null, editHike: s.view === "stats" ? s.editHike : null })); void hikeLog.load(); },
     askLog() { void hikeLog.load(); },
@@ -864,7 +896,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     async declineUpdate() {
       const s = store.get(), u = s.tripUpdate, rec = s.saved.find((t) => t.id === s.savedId);
       if (!rec || !u || (u.phase !== "offer" && u.phase !== "review")) return;
-      await declineUpdate(await getTrip(rec.id) ?? rec, u.latest, { put: putTrip });
+      await declineUpdate(rec.id, u.latest, { change: changeTrip });
       await refreshSaved();
       store.set({ tripUpdate: null, status: "Kept your trip as it was." });
     },
@@ -891,14 +923,18 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
         store.set({ saving: null, tripUpdate: null, hikes: hikes.records() });
         await actions.openSaved(saved.id);
         store.set({ status: "Updated to the newer trail data." });
+        void onWeb.fetchFor(saved.id, saved.run.region, rec.web ?? null);
       } catch (e) {
         store.set({ saving: null, tripUpdate: { id: rec.id, phase: "failed", message: `Couldn't save the updated trip: ${(e as Error).message} Your trip is unchanged.` } });
       }
     },
     async deleteSaved(id: string) {
       if (store.get().hike?.tripId === id) return store.set({ error: HIKING });
+      const u = store.get().tripUpdate;
+      if (u?.id === id && u.phase === "busy") return store.set({ error: "This trip is being updated. Delete it when that's done." });  // else its new version would come back
       if (!win?.confirm("Delete this saved trip and its offline map?")) return;
       await deleteTrip(id);
+      if (store.get().saving?.id === id) saveAbort?.abort();  // being saved again: that must not bring it back
       // me unknown (the app started offline): it may be the beta, so tell the server, or remember to
       if (store.get().me?.beta !== false) {
         const told = await recordDelete(id, sync);
@@ -1066,7 +1102,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     explore: (root) => bindExplore(root, { ...actions, openFeedTrip: (id) => void actions.openFeedTrip(id), saveFeedTrip: (id) => void actions.saveFeedTrip(id), showSaved: () => void actions.showSaved() }),
     search: (root) => bindSearchPage(root, store.get, actions),
     plan: (root) => bindPlan(root, store, actions),
-    compare: (root) => bindCompare(root, store, { ...actions, saveFound: (i) => void actions.saveFound(i), replan: () => void actions.replan() }),
+    compare: (root) => bindCompare(root, store, { ...actions, openTrip: actions.openFound, saveFound: (i) => void actions.saveFound(i), replan: () => void actions.replan() }),
     trip: (root) => bindTrip(root, store, actions),
     chat: (root) => bindChat(root, store.get, actions),
     hike: (root) => bindHike(root, actions),
@@ -1148,7 +1184,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     doc.body.dataset.layout = layoutOf(s.view);
     doc.body.dataset.view = s.view;
     tabs.hidden = !showTabs(s.view);
-    tabs.innerHTML = renderTabs(s);
+    setPart(tabs, renderTabs(s));  // only when it changes, and the tab with the keyboard keeps it
     if (sky !== null) panel.querySelector(".sky")!.scrollLeft = sky;
     if (strip) panel.querySelector(".day-nav")!.scrollLeft = strip;
     else if (s.view !== shownView) showPickedDay();
@@ -1159,7 +1195,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
   // Before the render below: it notes how far down the old page was scrolled, for coming back to it.
   const nav = createNav(win ?? window, store, (r) => openRoute(r, {
     store, results: () => { const s = store.get(); return s.results ?? (s.run?.partial ? s.run : null); }, getRun, openSaved: actions.openSaved, openRun: actions.openRun, openFriendTrip: actions.openFriendTrip,
-    showExplore: actions.showFeed, showSearch: actions.showSearch, showPlanner: actions.toPlan, showResults: actions.backToCompare, showSaved: actions.showSaved, showStats: actions.showStats, showFriends: actions.showFriends,
+    showExplore: actions.showFeed, showSearch: actions.showSearch, showPlanner: actions.toPlan, showResults: actions.showResults, showSaved: actions.showSaved, showStats: actions.showStats, showFriends: actions.showFriends,
     inBeta: async () => (store.get().me ?? await getMe().catch(() => null))?.beta === true,
     resumeHike: actions.resumeHike,
     refreshNotices: () => void refreshTripNotices(),
@@ -1210,11 +1246,11 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       map?.setTrip(c, evidenceHtml);
     } else {
       map?.setTrip(null); map?.setJunctions(null, false);
-      map?.setCandidates(s.run.candidates, 0, (i) => { if (!store.get().run?.partial) actions.openTrip(i); });
+      map?.setCandidates(s.run.candidates, 0, (i) => { if (!store.get().run?.partial) actions.openFound(i); });
     }
   }
   store.subscribe((s, prev) => {
-    const changed = RENDER_KEYS.filter((k) => s[k] !== prev[k] && (PAGE_KEYS[k]?.includes(s.view) ?? true) && !(s.view === "stats" ? LIVE_KEYS.has(k) : HIKE_KEYS.has(k) && sameHikes(prev, s)));
+    const changed = RENDER_KEYS.filter((k) => s[k] !== prev[k] && (PAGE_KEYS[k]?.includes(s.view) ?? true) && !(k === "saved" && s.view !== "before" && onlyWeb(prev.saved, s.saved)) && !(s.view === "stats" ? LIVE_KEYS.has(k) : HIKE_KEYS.has(k) && sameHikes(prev, s)));
     const formChanged = s.form !== prev.form && !editingInPanel;
     // on the chat page nothing but the banners and another trip draws the page again: someone may be typing
     const inChat = s.view === "chat" && prev.view === "chat" && openTripId(s) === openTripId(prev) && !changed.includes("offline") && !changed.includes("updateReady");
@@ -1223,10 +1259,10 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     // don't touch other views, so buttons and form fields aren't replaced under the user's finger.
     // Explore and Search are updated in place while they stay open: trips and areas arrive at any moment
     const inPlace = s.view === prev.view && !changed.includes("offline") && !changed.includes("updateReady") && (changed.length > 0 || formChanged)
-      && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : s.view === "compare" ? patchCompare(panel, s) : s.view === "stats" ? patchStats(panel, s) : s.view === "plan" && !formChanged ? patchPlan(panel, s) : false);
+      && (s.view === "explore" ? patchExplore(panel, s) : s.view === "search" ? patchSearchPage(panel, s, store.get, actions) : s.view === "compare" ? patchCompare(panel, s) : s.view === "before" ? patchBefore(panel, s) : s.view === "stats" ? patchStats(panel, s) : s.view === "plan" && !formChanged ? patchPlan(panel, s) : false);
     if (s.sheet !== prev.sheet) handle.parentElement!.className = `sheet sheet-${s.sheet}`;  // never a redraw: a drag mid-typing keeps the text
     if (s.view !== "explore") tapped = null;
-    if (inPlace) { if (s.me !== prev.me) tabs.innerHTML = renderTabs(s); }  // Friends is only there in the beta
+    if (inPlace) { if (s.me !== prev.me) setPart(tabs, renderTabs(s)); }  // Friends is only there in the beta
     else if (live && (s.view === "hike" ? patchHike(panel, s) : s.view === "chat" ? patchChatPage(s, prev) : s.view !== "trip" || patchTrip(panel, prev, s))) { /* nothing else to redraw */ }
     else if (changed.length || formChanged) {
       render();
@@ -1238,6 +1274,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (usesArea(s.view) || (s.view === "trip" && !s.savedId && s.run?.region === s.region)) needArea();  // a trip's map shows the trails around it
     }
     if (s.run !== prev.run || s.selected !== prev.selected || s.view !== prev.view || s.campsM !== prev.campsM || s.savedId !== prev.savedId || s.friendTrip !== prev.friendTrip) syncMap(s);
+    if (s.view === "trip" && (s.web !== prev.web || s.saved !== prev.saved)) patchBeforeRow(panel, s);
+    if (s.view === "before" && (prev.view !== "before" || openTripId(s) !== openTripId(prev) || s.offline !== prev.offline)) lookOnWeb();
     if (s.day !== prev.day && s.view !== "hike") map?.setDay(s.day);
     const wasOpen = openTripId(prev), isOpen = openTripId(s);
     if (wide() && s.view === "compare" && s.run && (prev.view !== "compare" || s.run !== prev.run)) { const box = resultsBox(s.run); if (box) { map?.setInset(0); map?.fitBounds(box); } }
@@ -1324,7 +1362,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const saved = store.get().region;
       const known = (id: string) => regions.some((r) => r.id === id) || recentAreas.some((r) => r.id === id);
       const id = saved && known(saved) ? saved : regions[0]?.id;
-      if (id && id !== saved) store.set((s) => ({ ...cleared(s), region: id }));
+      const typing = store.get().view === "search" && !saved && (!!store.get().searchQuery || doc.activeElement?.id === "area-search");  // where they want to go: the box stays theirs
+      if (id && id !== saved) store.set((s) => ({ ...cleared(s), region: id, pickingArea: s.pickingArea || typing }));
       if (opened) { if (usesArea(store.get().view)) needArea(); return; }  // else the area is loaded when a page needs it
       if (kept) store.set({ error: kept });
       if (addressed) { if (store.get().view === "explore") void actions.showFeed(store.get().feed?.page); }  // tried again

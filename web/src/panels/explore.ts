@@ -2,6 +2,8 @@
 // under someone reading or about to tap: new trips go below, and only words that changed are changed.
 import { chips, filterToDrop, summary } from "../filters";
 import type { Feed } from "../feed";
+import type { SavedTrip } from "../offline/db";
+import { savedLike } from "../sametrip";
 import type { State } from "../store";
 import type { FeedTrip } from "../types";
 import { esc, notesHtml, planNoteRow } from "./common";
@@ -14,8 +16,8 @@ const page = (f: Feed | null) => f?.pages[f.page];
 
 function head(s: State): string {
   const a = s.asked;
-  const words = a ? [...(a.destination ? [`To ${a.destination.name}`] : []), ...chips(a.filters)] : [];
-  return `<h1 class="hidden-title">Explore</h1><button type="button" class="search-bar" id="to-search">${LENS}<span><b>${esc(a?.regionName ?? "Where to?")}</b>${a ? `<span class="note">${esc(summary(a.filters))}</span>` : ""}</span></button>${
+  const words = a ? chips(a.filters) : [], place = a?.destination;
+  return `<h1 class="hidden-title">Explore</h1><button type="button" class="search-bar" id="to-search">${LENS}<span><b>${esc(place?.name ?? a?.regionName ?? "Where to?")}</b>${a ? `<span class="note">${place ? `In ${esc(a.regionName)}. ` : ""}${esc(summary(a.filters))}</span>` : ""}</span></button>${
     words.length ? `<div class="ask x-chips">${words.map((w) => `<button type="button" class="chip-button" data-search>${esc(w)}</button>`).join("")}</div>` : ""}`;
 }
 
@@ -40,7 +42,7 @@ function state(s: State): string {
   if (p.status === "searching") return says(`Looking for trips. Searched ${p.starts.searched.toLocaleString("en-US")} of ${starts(p.starts.total)}.`);
   if (p.more !== "no") return "";
   const drop = filterToDrop(a.filters), nothing = !p.trips.length && f.page === 1;
-  return says(nothing ? `No trips fit these settings in ${f.regionName}. We searched from ${starts(p.starts.searched)}.` : `That's every trip we found, from ${starts(p.starts.searched)}.`,
+  return says(nothing ? `${a.destination ? `No trips to or near ${a.destination.name} fit these settings` : `No trips fit these settings in ${f.regionName}`}. We searched from ${starts(p.starts.searched)}.` : `That's every trip we found, from ${starts(p.starts.searched)}.`,
     drop ? `<button type="button" class="primary quiet" id="drop-filter">Search without "${esc(drop.label)}"</button>` : change);
 }
 
@@ -67,17 +69,30 @@ function say(s: State): string {
   return s.status || s.error ? `<div class="x-message${s.error ? " error" : ""}" id="status">${esc([s.status, s.error].filter(Boolean).join(" "))}</div>` : "";
 }
 
+/** The phone's copy of a trip on the list: saved from here, or from an earlier search that found it too. */
+export function savedFor(s: State, t: FeedTrip): SavedTrip | undefined {
+  const run = s.feed?.opened[t.trip_id];
+  return (run && s.saved.find((r) => r.id === `${run}-1`)) || (s.asked ? savedLike(s.saved, s.asked.region, t) : undefined);
+}
 function saveState(s: State, t: FeedTrip): NonNullable<CardState["save"]> {
   const run = s.feed?.opened[t.trip_id], id = run ? `${run}-1` : null, now = id && s.saving?.id === id ? s.saving : null;
   if (now || s.savingCard === t.trip_id) return { state: "saving", pct: now?.total ? Math.round((100 * now.done) / now.total) : 0 };
-  return { state: id && s.saved.some((r) => r.id === id) ? "saved" : "no" };
+  return { state: savedFor(s, t) ? "saved" : "no" };
 }
 
+/** In a list for a place, what goes before the first of its nearby trips. The server has put every trip to the place before them. */
+function nearHeading(s: State): string {
+  const place = s.asked?.destination, trips = page(s.feed)?.trips ?? [];
+  if (!place) return "";
+  const none = s.feed!.page === 1 && trips[0]?.nearby;
+  return `<div class="x-near">${none ? `<p>We found no trip to ${esc(place.name)} itself that fits these settings.</p>` : ""}<h2>Trails near ${esc(place.name)}</h2></div>`;
+}
 const listOf = (s: State) => `${s.feed?.key ?? ""}|${s.feed?.id ?? ""}|${s.feed?.page ?? 1}`;
 const PARTS: Part[] = [["x-head", head], ["x-state", state], ["x-pager", (s) => pager(s.feed)], ["x-end", (s) => end(s.feed)], ["x-say", message]];
 
 export function renderExplore(s: State): string {
-  const cards = page(s.feed)?.trips.map((t) => feedCard(ofFeed(t, s.asked!.filters), { canOpen: true, save: saveState(s, t) })).join("") ?? "";
+  const trips = page(s.feed)?.trips ?? [], near = trips.findIndex((t) => t.nearby);
+  const cards = trips.map((t, i) => (i === near ? nearHeading(s) : "") + feedCard(ofFeed(t, s.asked!.filters), { canOpen: true, save: saveState(s, t) })).join("");
   const part = (cls: string) => `<div class="${cls}"${cls === "x-state" || cls === "x-say" ? ' role="status"' : ""}>${PARTS.find(([c]) => c === cls)![1](s)}</div>`;
   return `<div id="explore" data-list="${esc(listOf(s))}">${part("x-head")}<div class="x-cards">${cards}</div>${part("x-state")}${part("x-pager")}${part("x-end")}${part("x-say")}</div>`;
 }
@@ -88,7 +103,8 @@ export function patchExplore(root: ParentNode, s: State): boolean {
   if (!box || !list || box.dataset.list !== listOf(s)) return false;
   for (const t of page(s.feed)?.trips ?? []) {
     const card = ofFeed(t, s.asked!.filters), o: CardState = { canOpen: true, save: saveState(s, t) }, there = [...list.children].find((c) => (c as HTMLElement).dataset.card === t.trip_id);
-    if (there) patchFeedCard(there as HTMLElement, card, o); else list.insertAdjacentHTML("beforeend", feedCard(card, o));
+    if (there) patchFeedCard(there as HTMLElement, card, o);
+    else list.insertAdjacentHTML("beforeend", (t.nearby && !list.querySelector(".x-near") ? nearHeading(s) : "") + feedCard(card, o));
   }
   patchParts(box, PARTS, s);
   return true;

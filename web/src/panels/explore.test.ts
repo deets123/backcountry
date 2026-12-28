@@ -19,8 +19,8 @@ const buttons = (d: Element) => [...d.querySelectorAll("button")].map((b) => b.t
 describe("Explore", () => {
   it("heads the list with the search, which opens Search", () => {
     const d = show(feed({ trips: trips(2) }), { asked: { ...asked({ levels: ["hard"] })!, destination: { ref: "node/1", name: "Angels Landing", center: [0, 0] } } });
-    expect(text(d.querySelector("#to-search")!)).toContain("Dolly Sods Wilderness, WV"); expect(text(d.querySelector("#to-search")!)).toContain("Backpacking, 2 nights");
-    expect([...d.querySelectorAll(".x-chips [data-search]")].map((x) => x.textContent)).toEqual(["To Angels Landing", "6 to 11 mi a day", "Hard"]); expect(d.querySelector("h1")).not.toBeNull();
+    expect(d.querySelector("#to-search b")!.textContent).toBe("Angels Landing"); expect(text(d.querySelector("#to-search")!)).toContain("In Dolly Sods Wilderness, WV. Backpacking, 2 nights");
+    expect([...d.querySelectorAll(".x-chips [data-search]")].map((x) => x.textContent)).toEqual(["6 to 11 mi a day", "Hard"]); expect(show(feed({})).querySelector("#to-search b")!.textContent).toBe("Dolly Sods Wilderness, WV"); expect(d.querySelector("h1")).not.toBeNull();
   });
   it("getting a big area ready says so, by name", () => expect(text(show(feed(null, { phase: "starting", id: null })))).toContain("Getting the trails ready in Dolly Sods Wilderness, WV"));
   it("while it searches: how far it is, and the trips so far", () => {
@@ -56,9 +56,32 @@ describe("Explore", () => {
   it("a planner search that ended elsewhere is a row to tap, over the list rather than pushing it down", () => { expect(show(feed({}), { planNote: { text: "x", results: true } }).querySelector(".x-say #plan-note")).not.toBeNull(); expect(text(show(feed({}), { planNote: { text: "Your trips from a trailhead are ready.", results: true } }).querySelector("#plan-note")!)).toContain("Your trips from a trailhead are ready."); expect(show(feed({})).querySelector("#plan-note")).toBeNull(); });
 });
 
+describe("a list for a place", () => {
+  const place = { asked: { ...asked()!, destination: { ref: "node/1", name: "Alum <b>Cave</b>", center: [0, 0] as [number, number] } } }, to = feedTrip("t1", { nearby: false }), near = (id: string) => feedTrip(id, { nearby: true });
+  const order = (d: Element) => [...d.querySelector(".x-cards")!.children].map((x) => (x as HTMLElement).dataset.card ?? x.textContent);
+  it("has the trips to it first, then the ones near it under their own heading", () => {
+    expect(order(show(feed({ trips: [to, near("t2"), near("t3")] }), place))).toEqual(["t1", "Trails near Alum <b>Cave</b>", "t2", "t3"]);
+    expect(order(show(feed({ trips: [to] }), place))).toEqual(["t1"]); expect(order(show(feed({ trips: [feedTrip("t1"), feedTrip("t2")] }), place))).toEqual(["t1", "t2"]);  // a server that doesn't say
+  });
+  it("puts the heading in once when nearby trips arrive, moving no card", () => {
+    const s = st(feed({ trips: [to] }), place), d = show(s.feed, place), first = d.querySelector(".feed-card"); expect(patchExplore(d, { ...s, feed: feed({ trips: [to, near("t2")] }) })).toBe(true); patchExplore(d, { ...s, feed: feed({ trips: [to, near("t2"), near("t3")] }) });
+    expect(order(d)).toEqual(["t1", "Trails near Alum <b>Cave</b>", "t2", "t3"]); expect(d.querySelector(".feed-card")).toBe(first);
+  });
+  it("says so when no trip goes to the place itself, but only once the list has begun with nearby ones", () => {
+    const none = "We found no trip to Alum <b>Cave</b> itself that fits these settings."; expect(text(show(feed({ trips: [near("t2")] }), place))).toContain(none); expect(text(show(feed({ trips: [to, near("t2")] }), place))).not.toContain(none); expect(text(show(feed({ trips: [] }), place))).not.toContain(none);
+    const two = { ...feed(null), page: 2, pages: { 1: feedPage({ trips: [to] }), 2: feedPage({ page: 2, trips: [near("t2")] }) } }; expect(text(show(two, place))).not.toContain(none);  // page 1 had them
+  });
+  it("nothing at all names the place", () => { expect(text(show(feed({ status: "done", more: "no", starts: { searched: 9, total: 9 } }), place))).toContain("No trips to or near Alum <b>Cave</b> fit these settings. We searched from 9 starts."); });
+});
+
 describe("Save on a card", () => {
   const c = trip(5, null), rec = { id: "r9-1", run: runOf(c, { run_id: "r9" }), index: 1 } as SavedTrip;
   const label = (over: Partial<State>, f = feed({ trips: trips(2) }, { opened: { t1: "r9" } })) => show(f, over).querySelector('[data-save-trip="t1"]')!;
+  it("is on a trip saved from an earlier search, though this one gave it another id", () => {
+    const c = trip(18, [6, 12], { gain_ft: 2023.3 }), old = { id: "old-1", index: 1, run: runOf(c, { run_id: "old" }) } as unknown as SavedTrip;
+    const again = feedTrip("t1", { kind: c.kind, length_m: c.length_m, days: c.plan!.days.map((d, i) => ({ ...feedTrip("t1").days[i]!, length_m: d.length_m, line: c.pieces[i]!.points.map(([lon, lat]) => [lon, lat] as [number, number]) })) });
+    const d = show(feed({ trips: [again, feedTrip("t2")] }), { saved: [old] }); expect([...d.querySelectorAll(".card-save")].map((b) => b.classList.contains("on"))).toEqual([true, false]);
+  });
   it("is on the trip that was saved, and counts while saving", () => {
     expect(label({}).classList.contains("on")).toBe(false); expect(label({ saved: [rec] }).classList.contains("on")).toBe(true);
     expect(label({ savingCard: "t1" }).textContent).toContain("0%"); expect(label({ savingCard: "t1", saving: { id: "r9-1", done: 30, total: 60, failed: 0 } }).textContent).toContain("50%");

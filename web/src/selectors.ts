@@ -4,6 +4,7 @@ import { hikesOf, type StatHike } from "./hikelog";
 import { withCamps } from "./resplit";
 import type { State, View } from "./store";
 import { M_PER_MI } from "./format";
+import type { SavedTrip } from "./offline/db";
 import { type Box, tripBox } from "./offline/tiles";
 import type { Candidate, Region, Run, TrailFeatureCollection } from "./types";
 
@@ -49,6 +50,11 @@ export function sameHikes(a: State, b: State): boolean {
   if (a.log === b.log && a.hikes === b.hikes && a.who === b.who) return true;
   const said = (s: State) => JSON.stringify(hikesNow(s).map((h) => [h.hike_id, h.tripId, h.started_on, h.finished_on, h.walked_m, h.note]));
   return said(a) === said(b);
+}
+
+/** Whether two lists of saved trips differ in nothing but what web pages said: only a trip's row about that changes. */
+export function onlyWeb(a: SavedTrip[], b: SavedTrip[]): boolean {
+  return a.length === b.length && a.every((t, i) => t === b[i] || [...new Set([...Object.keys(t), ...Object.keys(b[i]!)])].every((k) => k === "web" || t[k as keyof SavedTrip] === b[i]![k as keyof SavedTrip]));
 }
 
 /** The id of the trip open on the trip or Before you go page (`<run_id>-<n>`), or null. */

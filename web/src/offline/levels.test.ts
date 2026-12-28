@@ -33,9 +33,10 @@ describe("levels for saved trips", () => {
   it("online boot refreshes saved trips missing levels and stores them", async () => {
     const sent: unknown[] = [];
     const stored: SavedTrip[] = [];
-    const done = await refreshLevels([oldTrip(), { ...oldTrip("r2-1"), run: { ...oldTrip().run, difficulty_rules: rules,
-      candidates: [{ ...oldTrip().run.candidates[0]!, terrain: [] }] } }],
-      { difficulty: async (body) => { sent.push(body); return answer; }, put: async (t) => { stored.push(t); }, now: () => "2026-10-22T00:00:00Z" });
+    const all = [oldTrip(), { ...oldTrip("r2-1"), run: { ...oldTrip().run, difficulty_rules: rules,
+      candidates: [{ ...oldTrip().run.candidates[0]!, terrain: [] }] } }];
+    const done = await refreshLevels(all,
+      { difficulty: async (body) => { sent.push(body); return answer; }, change: async (id, change) => { stored.push(change(all.find((t) => t.id === id)!)); return true; }, now: () => "2026-10-22T00:00:00Z" });
     expect(done).toEqual(["r1-1"]);  // the second already has levels from these rules
     expect(sent).toEqual([{ region: "dolly_sods", cut: null, nights: 1, camps_m: [1500], profile: { d_m: [0, 1500, 3000], z_m: [1, 2, 3] },
       segments: oldTrip().run.candidates[0]!.segments, geometry: [[-79.4, 39], [-79.4, 39.03]] }]);
@@ -50,10 +51,8 @@ describe("levels for saved trips", () => {
     expect(needsLevels(stored[0]!)).toBe(false);
   });
   it("a failed refresh is left for the next boot", async () => {
-    const stored: SavedTrip[] = [];
-    const done = await refreshLevels([oldTrip()], { difficulty: async () => { throw new Error("offline"); }, put: async (t) => { stored.push(t); }, now: () => "x" });
+    const done = await refreshLevels([oldTrip()], { difficulty: async () => { throw new Error("offline"); }, change: async () => { throw new Error("nothing to store"); }, now: () => "x" });
     expect(done).toEqual([]);
-    expect(stored).toEqual([]);
   });
   it("older rules are refreshed too", () => {
     const t = oldTrip();
@@ -63,7 +62,7 @@ describe("levels for saved trips", () => {
   it("a trip from a generated area is re-rated on the data it was planned on", async () => {
     const sent: DifficultyBody[] = [];
     const trip = { ...oldTrip(), run: { ...oldTrip().run, region: "zion-national-park-r123", data_cut: "2026-10-20" } };
-    await refreshLevels([trip], { difficulty: async (body) => { sent.push(body); return answer; }, put: async () => {}, now: () => "x" });
+    await refreshLevels([trip], { difficulty: async (body) => { sent.push(body); return answer; }, change: async () => true, now: () => "x" });
     expect(sent[0]!.cut).toBe("2026-10-20");
   });
 
@@ -73,13 +72,13 @@ describe("levels written while other changes land", () => {
   it("adds the levels to the trip as it is now, keeping fields changed meanwhile", async () => {
     const stored: SavedTrip[] = [];
     const latest = { ...oldTrip(), server: "done" as const, campsM: [1200] };
-    await refreshLevels([oldTrip()], { difficulty: async () => answer, put: async (t) => { stored.push(t); }, now: () => "x", get: async () => latest });
+    await refreshLevels([oldTrip()], { difficulty: async () => answer, change: async (_id, change) => { stored.push(change(latest)); return true; }, now: () => "x" });
     expect(stored[0]!.server).toBe("done"); expect(stored[0]!.campsM).toEqual([1200]);
     expect(stored[0]!.levelsRefreshedAt).toBe("x"); expect(stored[0]!.run.candidates[0]!.level).toBe("hard");
   });
   it("skips a trip deleted meanwhile", async () => {
     const stored: SavedTrip[] = [];
-    await refreshLevels([oldTrip()], { difficulty: async () => answer, put: async (t) => { stored.push(t); }, now: () => "x", get: async () => undefined });
+    await refreshLevels([oldTrip()], { difficulty: async () => answer, change: async () => false, now: () => "x" });
     expect(stored).toEqual([]);
   });
 });

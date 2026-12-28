@@ -9,10 +9,9 @@ import type { Me, MyTrip } from "./types";
 export interface SyncDeps {
   put: (tripId: string, body: { name: string; visible?: boolean; visible_if_new?: boolean }) => Promise<unknown>;
   del: (tripId: string) => Promise<unknown>;
-  putTrip: (rec: SavedTrip) => Promise<void>;
+  /** Marks a trip as it is stored now: a camp may have moved while the server was told. False when it was deleted. */
+  changeTrip: (id: string, change: (now: SavedTrip) => SavedTrip) => Promise<boolean>;
   listTrips: () => Promise<SavedTrip[]>;
-  /** The trip as stored now (a start-up upload marks that, not the list it started from). */
-  getTrip: (id: string) => Promise<SavedTrip | undefined>;
   /** Trips deleted on this phone that the server hasn't heard about yet (kept on the phone, sent at next start). */
   deletes: { list(): string[]; add(id: string): void; remove(id: string): void };
 }
@@ -39,16 +38,18 @@ async function send(rec: SavedTrip, deps: SyncDeps, visible?: boolean, migrate =
   } catch { return false; }
 }
 
-/** After a save on this phone: tell the server (new trips are visible to friends unless `visible` says otherwise). */
-export async function recordSave(rec: SavedTrip, deps: SyncDeps, visible?: boolean): Promise<SavedTrip> {
+/** After a save on this phone: tell the server (new trips are visible to friends unless `visible` says otherwise).
+ * Null when the trip was deleted meanwhile: the server is told that too, so it can't stay shared. */
+export async function recordSave(rec: SavedTrip, deps: SyncDeps, visible?: boolean): Promise<SavedTrip | null> {
   deps.deletes.remove(rec.id);  // saved again after a delete the server missed: that delete is obsolete
   const sent = await send(rec, deps, visible);
-  const { serverVisible: _old, ...rest } = rec;
-  // a retry must ask for the same visibility: a private trip's update is never re-sent as the default (visible)
-  const out: SavedTrip = sent ? { ...rest, server: "done" }
-    : { ...rest, server: "pending", ...(visible === undefined ? {} : { serverVisible: visible }) };
-  await deps.putTrip(out);
-  return out;
+  let out: SavedTrip | null = null;
+  const there = await deps.changeTrip(rec.id, ({ serverVisible: _old, ...now }) =>
+    // a retry must ask for the same visibility: a private trip's update is never re-sent as the default (visible)
+    (out = sent ? { ...now, server: "done" } : { ...now, server: "pending", ...(visible === undefined ? {} : { serverVisible: visible }) }));
+  if (there) return out;
+  await recordDelete(rec.id, deps);
+  return null;
 }
 
 async function sendDelete(id: string, deps: SyncDeps): Promise<boolean> {
@@ -67,7 +68,7 @@ export async function recordDelete(id: string, deps: SyncDeps): Promise<boolean>
 }
 
 /** A reviewed update saved the trip under a new plan: the new one replaces the old in My trips. */
-export async function recordReplace(oldId: string, rec: SavedTrip, deps: SyncDeps, visible: boolean): Promise<SavedTrip> {
+export async function recordReplace(oldId: string, rec: SavedTrip, deps: SyncDeps, visible: boolean): Promise<SavedTrip | null> {
   const out = await recordSave(rec, deps, visible);
   if (oldId !== rec.id) await recordDelete(oldId, deps);
   return out;
@@ -81,11 +82,8 @@ export async function syncOnStart(deps: SyncDeps): Promise<number> {
   for (const rec of await deps.listTrips()) {
     if (rec.server === "done") continue;
     if (await send(rec, deps, rec.serverVisible, rec.server === undefined)) {
-      const now = await deps.getTrip(rec.id);  // changed or deleted while the upload was in flight?
-      if (!now) { await recordDelete(rec.id, deps); continue; }  // deleted: it mustn't stay shared, or come back here
-      const { serverVisible: _v, ...rest } = now;
-      await deps.putTrip({ ...rest, server: "done" });
-      sent++;
+      if (await deps.changeTrip(rec.id, ({ serverVisible: _v, ...now }) => ({ ...now, server: "done" }))) sent++;
+      else await recordDelete(rec.id, deps);  // deleted while the upload was in flight: it mustn't stay shared, or come back here
     }
   }
   return sent;

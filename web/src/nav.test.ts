@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./api";
 import { runOf, trip } from "./fixtures/trip";
 import { createNav, hashOf, openRoute, parseRoute, routeOf, type Nav, type Route } from "./nav";
 import type { Feed } from "./feed";
 import { createStore, INITIAL, type Store } from "./store";
 import type { FriendTripView } from "./types";
 
-const routes: Route[] = [{ page: "explore", n: 1 }, { page: "explore", n: 12 }, { page: "search" }, { page: "plan" }, { page: "results" }, { page: "saved" }, { page: "stats" }, { page: "friends" }, { page: "hike" }, { page: "chat", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "trip", runId: "20261202T023354Z-c1ef", n: 2 },
+const routes: Route[] = [{ page: "explore", n: 1 }, { page: "explore", n: 12 }, { page: "search" }, { page: "plan" }, { page: "results" }, { page: "results", runId: "20261223T160201Z-a_B-9xQ_z0Lk" }, { page: "saved" }, { page: "stats" }, { page: "friends" }, { page: "hike" }, { page: "chat", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "trip", runId: "20261202T023354Z-c1ef", n: 2 },
   { page: "before", runId: "20261202T023354Z-c1ef", n: 2 }, { page: "friend-trip", owner: "sam+a@x.com", tripId: "r1-2" },
   // the server's ids are URL-safe base64: they can hold _ and - anywhere
   { page: "trip", runId: "20261223T160201Z-a_B-9xQ_z0Lk", n: 1 }, { page: "before", runId: "20261223T160201Z-a_B-9xQ_z0Lk", n: 1 },
@@ -18,7 +19,7 @@ describe("addresses", () => {
   it("come from what's on screen", () => {
     const run = runOf(trip(6, null)), s = { ...INITIAL, run, selected: 1 };
     expect(hashOf(routeOf({ ...s, view: "trip" }))).toBe("#/trip/r1/1"); expect(hashOf(routeOf({ ...s, view: "before" }))).toBe("#/trip/r1/1/before");
-    expect(routeOf({ ...s, view: "compare" })).toEqual({ page: "results" }); expect(routeOf({ ...s, view: "plan" })).toEqual({ page: "plan" }); expect(routeOf({ ...s, view: "search" })).toEqual({ page: "search" }); expect(hashOf(routeOf({ ...s, view: "stats" }))).toBe("#/stats");
+    expect(routeOf({ ...s, view: "compare" })).toEqual({ page: "results", runId: "r1" }); expect(routeOf({ ...s, view: "compare", run: { ...run, run_id: "partial", partial: true } })).toEqual({ page: "results" }); expect(routeOf({ ...INITIAL, view: "compare" })).toEqual({ page: "results" }); expect(routeOf({ ...s, view: "plan" })).toEqual({ page: "plan" }); expect(routeOf({ ...s, view: "search" })).toEqual({ page: "search" }); expect(hashOf(routeOf({ ...s, view: "stats" }))).toBe("#/stats");
     expect(hashOf(routeOf({ ...s, view: "explore" }))).toBe("#/explore"); expect(hashOf(routeOf({ ...s, view: "explore", feed: { page: 3 } as Feed }))).toBe("#/explore/3");
     expect(routeOf({ ...INITIAL, view: "trip" })).toEqual({ page: "explore", n: 1 });
     const friendTrip = { owner: { login: "sam@x.com" }, trip_id: "r1-2" } as FriendTripView;
@@ -62,7 +63,7 @@ describe("the back button", () => {
     store.set({ view: "compare" });
     const n = history.length;
     store.set({ run: { ...run, run_id: "r2" } });
-    expect(history.length).toBe(n); expect(location.hash).toBe("#/results");
+    expect(history.length).toBe(n); expect(location.hash).toBe("#/results/r2");
   });
   it("another page of the list is a page to come back from, where it was scrolled", async () => {
     const feed = (page: number) => ({ page }) as Feed;
@@ -172,6 +173,24 @@ describe("opening an address", () => {
     const { store, deps } = setup(); deps.getRun = vi.fn(async () => { store.set({ view: "saved" }); return run; });
     await openRoute(at("trip"), deps);
     expect(deps.openRun).not.toHaveBeenCalled(); expect(store.get().view).toBe("saved");
+  });
+  it("a reload on the results opens those results again, from the server", async () => {
+    const { store, deps } = setup(); await openRoute({ page: "results", runId: "r1" }, deps);
+    expect(deps.getRun).toHaveBeenCalledWith("r1"); expect(store.get()).toMatchObject({ view: "compare", results: run }); expect(deps.showExplore).not.toHaveBeenCalled();
+  });
+  it("results that are here already aren't asked for", async () => {
+    const { store, deps } = setup(); deps.results = () => run; await openRoute({ page: "results", runId: "r1" }, deps); expect(deps.getRun).not.toHaveBeenCalled(); expect(store.get().view).toBe("compare");
+  });
+  it("results that aren't on the server any more, or are someone else's, are said so in plain words", async () => {
+    const { store, deps } = setup(); deps.getRun = vi.fn(async () => { throw new ApiError("No run 'gone123'", 404); }); await openRoute({ page: "results", runId: "gone123" }, deps); expect(store.get().error).toBe("Those results aren't on the server any more.");
+  });
+  it("results opened by address are the ones shown, though another search is running", async () => {
+    const { deps } = setup(); deps.results = () => run; await openRoute({ page: "results", runId: "r1" }, deps); expect(deps.showResults).toHaveBeenCalledWith(run);
+  });
+  it("results that are gone say so, on Explore, or over the last ones there are", async () => {
+    const a = setup(); a.deps.getRun = vi.fn(async () => { throw new Error("No run 'r7'"); }); await openRoute({ page: "results", runId: "r7" }, a.deps); expect(a.store.get()).toMatchObject({ view: "plan", error: "No run 'r7'" });
+    const b = setup(); b.deps.getRun = a.deps.getRun; b.deps.results = () => run; await openRoute({ page: "results", runId: "r7" }, b.deps); expect(b.store.get()).toMatchObject({ view: "compare", error: "No run 'r7'" });
+    const c = setup(); c.deps.getRun = vi.fn(async () => { c.store.set({ view: "saved" }); throw new Error("x"); }); await openRoute({ page: "results", runId: "r7" }, c.deps); expect(c.store.get()).toMatchObject({ view: "saved", error: null });
   });
   it("results with nothing found yet, and friends outside the beta, show Explore", async () => {
     const { store, deps } = setup(); deps.inBeta = async () => false;
