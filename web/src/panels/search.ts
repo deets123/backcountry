@@ -29,9 +29,10 @@ export function renderResults(s: State): string {
     return known.length ? `<ul class="results">${known.map((r) => row(`data-known="${esc(r.id)}"`, r.name, r.meta, r.id === s.region)).join("")}</ul>` : "";
   }
   if (s.searchError) return `<p class="status error">${esc(s.searchError)}</p>`;
-  if (s.searchResults === null) return "";
-  if (!s.searchResults.length) return `<p class="note">No places match “${esc(s.searchedFor)}”.</p>`;
-  return `${s.searchClose ? `<p class="note">Nothing is called “${esc(s.searchedFor)}”. The closest names:</p>` : ""}<ul class="results">${s.searchResults.map((r, i) => row(`data-result="${i}"`, r.name, meta(r))).join("")}</ul>`;
+  const wait = s.searching ? `<p class="note" role="status">Searching for “${esc(s.searching)}”…</p>` : "";
+  if (s.searchResults === null) return wait;
+  if (!s.searchResults.length) return wait || `<p class="note">No places match “${esc(s.searchedFor)}”.</p>`;
+  return `${wait}${s.searchClose ? `<p class="note">Nothing is called “${esc(s.searchedFor)}”. The closest names:</p>` : ""}<ul class="results">${s.searchResults.map((r, i) => row(`data-result="${i}"`, r.name, meta(r))).join("")}</ul>`;
 }
 
 /** The box and its list. */
@@ -49,6 +50,8 @@ export interface SearchActions {
   openKnown(id: string): Promise<void>;
 }
 
+const SLOW_SEARCH_MS = 400;  // most answers are back sooner: a line that only flickers says nothing
+
 export function bindSearch(root: ParentNode, get: () => State, actions: SearchActions, debounceMs = 250): void {
   const input = root.querySelector<HTMLInputElement>("#area-search");
   if (!input) return;
@@ -61,10 +64,11 @@ export function bindSearch(root: ParentNode, get: () => State, actions: SearchAc
   input.addEventListener("input", () => {
     actions.setQuery(input.value);
     if (timer) clearTimeout(timer);
+    const draw = () => { const list = root.querySelector<HTMLElement>("#search-results"); if (list) list.innerHTML = renderResults(get()); };  // in place: re-rendering the panel would drop the keyboard
     timer = setTimeout(async () => {
+      const slow = setTimeout(draw, SLOW_SEARCH_MS);
       await actions.searchAreas(get().searchQuery);  // the latest text, even if typed in a redrawn box
-      const list = root.querySelector<HTMLElement>("#search-results");
-      if (list) list.innerHTML = renderResults(get());  // in place: re-rendering the panel would drop the keyboard
+      clearTimeout(slow); draw();
     }, debounceMs);
   });
 }

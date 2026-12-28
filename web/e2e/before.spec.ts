@@ -115,3 +115,13 @@ test("typing on: what's said is about the text that was looked for, and an older
   const failed = page.waitForResponse((r) => r.status() === 503); reply["alum cave"]!(); await failed; await page.waitForTimeout(100); await expect(list).toContainText("Nothing is called “alum cav”."); await expect(list).not.toContainText("busy");
   reply["alum cave trail"]!(); await expect(list.locator("[data-result]")).toHaveText([/Alum Cave Trail/]); await expect(list).not.toContainText("Nothing is called");
 });
+
+test("a slow search says it's searching, keeps the earlier results, and stops saying so when it's answered, fails or is left", async ({ page }) => {
+  const cave = { kind: "place", ref: "node/7", name: "Alum Cave", type_label: "Cliff", state: "Tennessee", bbox: [-79.4, 39, -79.35, 39.05], center: [-79.37, 39.02] }; let reply = (_: { status?: number; json: object }) => {};
+  await page.route("**/api/search?q=*", async (route) => { const quick = new URL(route.request().url()).searchParams.get("q") === "alum cave"; await route.fulfill(quick ? { json: { results: [cave] } } : await new Promise((r) => { reply = r; })); });
+  await page.goto("/#/search"); const list = page.locator("#search-results"), box = page.locator("#area-search"), slow = list.getByText("Searching for"); await page.click("#change-area"); await box.click(); await page.keyboard.type("alum cave"); await expect(list.locator("[data-result]")).toHaveCount(1); await expect(slow).toHaveCount(0);
+  await page.keyboard.type(" bluffs"); await expect(list).toContainText("Searching for “alum cave bluffs”…"); await expect(list.locator("[data-result]")).toHaveCount(1); await expect(box).toBeFocused();
+  reply({ json: { results: [cave], close: true } }); await expect(list).toContainText("Nothing is called “alum cave bluffs”."); await expect(slow).toHaveCount(0);
+  await page.keyboard.type("x"); await expect(slow).toHaveCount(1); reply({ status: 503, json: { error: "The search is busy." } }); await expect(list).toContainText("The search is busy."); await expect(slow).toHaveCount(0);
+  await page.keyboard.type("y"); await expect(slow).toHaveCount(1); await box.fill(""); await expect(slow).toHaveCount(0); await expect(list.locator("[data-known]").first()).toBeVisible();
+});
