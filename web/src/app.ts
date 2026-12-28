@@ -468,8 +468,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!q.trim()) return store.set({ searchResults: null });
       try {
         const { results, close } = await search(q.trim());
-        if (store.get().searchQuery === q) store.set({ searchResults: results, searchClose: close === true });  // a later keystroke wins
-      } catch (e) { store.set({ searchResults: [], searchError: (e as Error).message }); }  // inside the results: the keyboard stays
+        if (store.get().searchQuery === q) store.set({ searchResults: results, searchedFor: q.trim(), searchClose: close === true });  // a later keystroke wins
+      } catch (e) { if (store.get().searchQuery === q) store.set({ searchResults: null, searchError: (e as Error).message }); }  // inside the results: the keyboard stays
     },
     openTarget(t: Target) {
       lastTarget = t;

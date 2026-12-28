@@ -205,7 +205,11 @@ it("a tapped result opens, and so does an area from the list", async () => {
 describe("names that only come close", () => {
   const cave = { kind: "place", ref: "node/1", name: "Alum Cave", type_label: "Cliff", state: "Tennessee", bbox: [0, 0, 0, 0], center: [0, 0] } as unknown as SearchResult;
   it("are said to be that, so nobody takes one for what they typed", () => {
-    const s = { ...INITIAL, searchQuery: "alum cave <bluffs>", searchResults: [cave], searchClose: true }; expect(renderResults(s)).toContain("Nothing is called “alum cave &lt;bluffs&gt;”. The closest names:"); expect(renderResults(s)).toContain("Alum Cave");
+    const s = { ...INITIAL, searchQuery: "alum cave <bluffs>", searchedFor: "alum cave <bluffs>", searchResults: [cave], searchClose: true }; expect(renderResults(s)).toContain("Nothing is called “alum cave &lt;bluffs&gt;”. The closest names:"); expect(renderResults(s)).toContain("Alum Cave");
     expect(renderResults({ ...s, searchClose: false })).not.toContain("closest"); expect(renderResults({ ...s, searchResults: [] })).toContain("No places match");
+  });
+  it("typing on never says it about the new text, which nobody has looked for yet", () => {
+    const s = { ...INITIAL, searchQuery: "alum cave trail", searchedFor: "alum cav", searchResults: [cave], searchClose: true };
+    expect(renderResults(s)).toContain("Nothing is called “alum cav”."); expect(renderResults({ ...s, searchResults: [] })).toContain("No places match “alum cav”.");
   });
 });

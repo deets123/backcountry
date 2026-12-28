@@ -36,7 +36,7 @@ export async function followCheck(ask: () => Promise<WebNotices>, on: (a: WebNot
 }
 
 /** What the open trip's page knows. `looking`: a check is going; `slow`: it was still going when we stopped asking. */
-export interface WebAsk { tripId: string; region: string; month: string; answer: WebNotices | null; state: "looking" | "slow" | null; problem: string | null }
+export interface WebAsk { tripId: string; region: string; month: string; answer: WebNotices | null; state: "looking" | "slow" | null; problem: string | null; /** This look was asked for with "Check again". */ again?: boolean }
 
 export interface OnWebDeps {
   get(): WebAsk | null; set(w: WebAsk): void;
@@ -106,7 +106,7 @@ export function createOnWeb(d: OnWebDeps): OnWeb {
       const w = d.get();
       if (!w || w.month === month) return;
       picked.set(w.tripId, month);
-      d.set({ ...w, month, answer: null, state: "looking", problem: null });
+      d.set({ ...w, month, answer: null, state: "looking", problem: null, again: false });
       const mine = ++turn;
       await wait(PICK_MS);  // a keyboard steps through the months, and each one asked for uses the month's searches
       if (mine === turn) await follow(d.ask);
@@ -115,7 +115,7 @@ export function createOnWeb(d: OnWebDeps): OnWeb {
       const w = d.get();
       if (!w || w.state === "looking") return;
       const has = w.answer && w.answer.status !== "pending" && !unreached;  // else see first what the server already has
-      change({ state: "looking", problem: null });
+      change({ state: "looking", problem: null, again: true });
       await follow(has ? d.refresh : d.ask);
     },
     async fetchFor(tripId, region, kept) {

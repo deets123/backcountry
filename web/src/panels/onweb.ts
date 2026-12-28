@@ -40,12 +40,12 @@ export function webWhen(s: State): string {
   const months = monthsAhead(), all = months.includes(ask.month) ? months : [ask.month, ...months];
   return `<label for="web-month">Going in</label> <select id="web-month">${all.map((m) => `<option value="${m}"${m === ask.month ? " selected" : ""}>${monthName(m)}</option>`).join("")}</select>`;
 }
-/** While a check runs it says it can't be used, without being disabled: that would drop the keyboard. */
+/** Not there during a first look. While a check it started runs it says it can't be used, but stays and isn't disabled: that would drop the keyboard. */
 export function webAgain(s: State): string {
   const { ask } = known(s);
   if (s.offline || !ask || off(ask.answer)) return "";
   const wait = ask.state === "looking" || (!ask.answer && !ask.problem);
-  return wait && !ask.answer?.checked_at ? "" : `<button type="button" class="link" id="web-again"${wait ? ' aria-disabled="true"' : ""}>Check again</button>`;
+  return wait && !ask.answer?.checked_at && !ask.again ? "" : `<button type="button" class="link" id="web-again"${wait ? ' aria-disabled="true"' : ""}>Check again</button>`;
 }
 
 /** What the check is doing, or why there's no newer answer. */

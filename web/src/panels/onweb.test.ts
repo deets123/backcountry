@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api";
 import { runOf, trip } from "../fixtures/trip";
 import type { SavedTrip } from "../offline/db";
 import { createStore, INITIAL, type State, type Store } from "../store";
 import type { Notice, WebItem, WebNotices } from "../types";
-import type { WebAsk } from "../webnotices";
+import { createOnWeb, type WebAsk } from "../webnotices";
 import { bindBefore, patchBefore, renderBefore } from "./before";
 import { onWebSummary } from "./onweb";
 import { renderTrip } from "./trip";
@@ -110,6 +111,14 @@ describe("the month and Check again", () => {
   it("Check again keeps the keyboard while it checks", () => {
     root.querySelector<HTMLElement>("#web-again")!.focus(); store.set({ web: ask({ state: "looking", answer: answer([RULE]) }) }); expect(document.activeElement?.id).toBe("web-again"); expect(document.activeElement?.getAttribute("aria-disabled")).toBe("true");
     store.set({ web: ask({ answer: answer([RULE, CLOSED]) }) }); expect(document.activeElement?.id).toBe("web-again"); expect(root.querySelector(".b-said")!.textContent).toBe("2 lines found.");  // said aloud when it lands
+  });
+  it.each<[string, () => WebNotices]>([["the server couldn't be reached", () => { throw new ApiError("x", 0); }], ["the check failed", () => answer([], { status: "failed", checked_at: null })], ["it was taking long", () => answer([], { status: "pending", checked_at: null, checking: true })]])("and keeps it when no check has worked yet: %s", async (_, first) => {
+    let say = first, t = 0; const focus: (string | undefined)[] = [], load = async () => say(), on = () => root.querySelector<HTMLElement>("#web-again");
+    const web = createOnWeb({ get: () => store.get().web, set: (w) => store.set({ web: w }), ask: load, refresh: load, keep: async () => {}, thisMonth: () => "2026-12", waiting: { now: () => t, wait: async (ms) => { t += ms * 10; focus.push(document.activeElement?.id); } } });
+    store.set({ web: null }); await web.open("r1-1", run.region, null); expect(on()).not.toBeNull(); on()!.focus(); focus.length = 0; let n = 0;
+    say = () => (n++ ? answer([RULE]) : answer([], { status: "pending", checked_at: null, checking: true })); await web.again();
+    expect(focus).toEqual(["web-again"]); expect(document.activeElement?.id).toBe("web-again"); expect(root.textContent).toContain("Dogs must be leashed.");
+    void web.pick("2027-01"); expect(on()).toBeNull();  // a first look again: nothing to check again yet
   });
   it("another trip draws the page afresh", () => { expect(patchBefore(root, { ...store.get(), selected: 2 })).toBe(false); });
 });

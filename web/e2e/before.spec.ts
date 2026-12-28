@@ -103,3 +103,15 @@ test("a tab tapped while Saved is still reading its list isn't undone by it", as
   });
   await page.goto("/#/saved"); await expect(page).toHaveURL(/#\/stats$/); await page.waitForTimeout(500); await expect(page).toHaveURL(/#\/stats$/); await expect(page.locator('[data-tab="stats"]')).toHaveAttribute("aria-current", "page");
 });
+
+test("typing on: what's said is about the text that was looked for, and an older search that failed doesn't hide the newer answer", async ({ page }) => {
+  const place = (name: string) => ({ kind: "place", ref: `node/${name.length}`, name, type_label: "Cliff", state: "Tennessee", bbox: [-79.4, 39, -79.35, 39.05], center: [-79.37, 39.02] }), reply: Record<string, () => void> = {};
+  await page.route("**/api/search?q=*", async (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q")!; if (q !== "alum cav") await new Promise<void>((done) => { reply[q] = done; });
+    await route.fulfill(q === "alum cave" ? { status: 503, json: { error: "The search is busy." } } : { json: q === "alum cav" ? { results: [place("Alum Cave")], close: true } : { results: [place("Alum Cave Trail")] } });
+  });
+  await page.goto("/#/search"); const list = page.locator("#search-results"); await page.click("#change-area"); await page.click("#area-search"); await page.keyboard.type("alum cav"); await expect(list).toContainText("Nothing is called “alum cav”.");
+  await page.keyboard.type("e"); await expect.poll(() => !!reply["alum cave"]).toBe(true); await page.keyboard.type(" trail"); await expect.poll(() => !!reply["alum cave trail"]).toBe(true);
+  const failed = page.waitForResponse((r) => r.status() === 503); reply["alum cave"]!(); await failed; await page.waitForTimeout(100); await expect(list).toContainText("Nothing is called “alum cav”."); await expect(list).not.toContainText("busy");
+  reply["alum cave trail"]!(); await expect(list.locator("[data-result]")).toHaveText([/Alum Cave Trail/]); await expect(list).not.toContainText("Nothing is called");
+});

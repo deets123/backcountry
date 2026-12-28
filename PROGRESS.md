@@ -1985,6 +1985,9 @@ Plan: `docs/superpowers/plans/2026-12-26-redesign-m6-connect.md`. The last miles
 area they cover were compared. Fixed test-first: every point of each line must now lie on the other, and the camps must be the
 same places (two loops walked in the other order have the same ground and miles, but other camps). No two of 48 stored real
 trips were confused before. On 74 trips from feeds in Dolly Sods, the Smokies and Zion, each is found by its own card only.
+The second reviewer tried 183 real trips and couldn't make that happen either, and found two small things: typing on while an
+answer was on its way could say "Nothing is called ..." about the new text, and "Check again" lost the keyboard focus when no
+check had worked yet. Both fixed. Found next to the first one: an older search that failed hid the newer one's answer.
 
 **Known gaps**
 - Not tried on a real phone.
