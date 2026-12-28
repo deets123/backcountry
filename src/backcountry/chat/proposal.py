@@ -268,7 +268,7 @@ _LEVEL_WORDS = {"easy": "easy", "light": "easy", "chill": "easy", "relaxed": "ea
 # two runs of spaces in a row to try against each other on a long message
 _SET_LEVEL = re.compile(
     r"^(?:make|set|change|turn|keep) "
-    r"(?:(?:all of )?(?:the )?days? (?P<days>\d+(?:(?:, and |, | and | & |-| to )\d+)*)"
+    r"(?:(?:all of )?(?:the )?days? (?P<days>\d{1,3}(?:(?:, and |, | and | & |-| to )\d{1,3}){0,9})"
     r"|(?:the )?(?P<end>first|last) day"
     r"|(?P<trip>(?:the )?(?:whole |entire )?(?:trip|hike|route|thing)|this (?:trip|hike|route))"
     r"|(?P<every>every day|each day|all (?:the )?days))"
@@ -287,13 +287,16 @@ def _plain(message: str) -> str:
     return text
 
 
-def _day_numbers(spec: str) -> list[int]:
-    """"2", "2, 3 and 4", "2-3", "1 to 3"."""
-    out: list[int] = []
+def _day_numbers(spec: str, days: int) -> list[int] | None:
+    """"2", "2, 3 and 4", "2-3", "1 to 3": the days named, or None when one isn't a day of the trip. Each end is
+    checked against the trip's days before a range is filled in ("days 1-1000000000" builds nothing)."""
+    out: set[int] = set()
     for part in re.split(r", and |, | and | & ", spec):
         ends = [int(x) for x in re.split(r"-| to ", part)]
-        out += list(range(ends[0], ends[-1] + 1)) if len(ends) == 2 else ends
-    return sorted(set(out))
+        if any(not 1 <= e <= days for e in ends) or ends != sorted(ends):
+            return None
+        out |= set(range(ends[0], ends[-1] + 1)) if len(ends) == 2 else set(ends)
+    return sorted(out)
 
 
 def plain_level_ask(message: str, days: int) -> dict | None:
@@ -311,7 +314,7 @@ def plain_level_ask(message: str, days: int) -> dict | None:
         return {"level": level}
     if m["every"]:  # every day: the trip's level, and no day of its own left at another one
         return {"level": level, "days": []}
-    wanted = [1 if m["end"] == "first" else days] if m["end"] else _day_numbers(m["days"])
-    if not wanted or wanted[0] < 1 or wanted[-1] > days:
+    wanted = [1 if m["end"] == "first" else days] if m["end"] else _day_numbers(m["days"], days)
+    if not wanted:
         return None
     return {"days": [{"day": d, "level": level} for d in wanted]}

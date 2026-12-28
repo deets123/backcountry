@@ -37,8 +37,8 @@ def chat_turn(model: ChatModel, run: dict, n: int, message: str, history: list[d
         note = "No setting change was proposed; try saying what to change."
     elif kind == "change":
         proposal, note = _propose(run, changes, trails, starts, camps)
-    asked = plain_level_ask(message, (run["request"].get("nights") or 0) + 1)
-    if asked is not None and proposal is None:  # the model said levels can't be changed (they can), or its change failed
+    asked = None if proposal is not None else plain_level_ask(message, (run["request"].get("nights") or 0) + 1)
+    if asked is not None:  # the model said levels can't be changed (they can), or its change failed
         level_proposal, level_note = _propose(run, asked, trails, starts, camps)
         if level_proposal is not None:
             kind, changes, reply, proposal, note = "change", asked, _level_reply(asked), level_proposal, None

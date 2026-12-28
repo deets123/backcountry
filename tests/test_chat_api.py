@@ -261,3 +261,25 @@ def test_a_long_message_is_read_quickly():
         t = time.perf_counter()
         assert plain_level_ask(text, 3) is None
         assert time.perf_counter() - t < 0.05, text[:20]
+
+
+def test_a_huge_day_range_is_refused_before_it_is_built():
+    # Codex (PR 36): "make days 1-1000000000 easy" built a billion-day list before checking the trip had those days
+    import time
+
+    from backcountry.chat.proposal import plain_level_ask
+
+    for text in ("make days 1-1000000000 easy", "make days 1 to 999999999999999999999 easy", "make day 99999999999 easy",
+                 "make days 3-1 easy"):
+        t = time.perf_counter()
+        assert plain_level_ask(text, 3) is None, text
+        assert time.perf_counter() - t < 0.05, text
+
+
+def test_the_level_parser_runs_only_when_the_model_has_no_usable_change(setup, monkeypatch):
+    from backcountry.chat import service
+
+    client, model, run = setup
+    monkeypatch.setattr(service, "plain_level_ask", lambda *a: (_ for _ in ()).throw(AssertionError("parsed")))
+    model.answers.append({"reply": "This lowers the most miles allowed in a day.", "kind": "change", "changes": {"daily": [0.5, 3]}})
+    assert ask(client, run).json()["proposal"] is not None
