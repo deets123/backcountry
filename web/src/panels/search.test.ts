@@ -231,4 +231,15 @@ describe("a slow search", () => {
       type("testp"); await vi.advanceTimersByTimeAsync(1000); expect(list()).toContain("Searching for “testp”…"); expect(list()).toContain("Testpark"); answer(); await vi.advanceTimersByTimeAsync(0); expect(list()).not.toContain("Searching");
     } finally { vi.useRealTimers(); }
   });
+  it("ordinary typing with quick answers never says it, though each search is overtaken by the next key", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = createStore({ ...INITIAL, searchResults: [park], searchedFor: "t" }), root = document.createElement("div"), said: string[] = [];
+      const searchAreas = async (q: string) => { store.set({ searchQuery: q, searching: q }); await new Promise((r) => setTimeout(r, 100)); if (store.get().searchQuery === q) store.set({ searching: null, searchResults: [park], searchedFor: q }); };
+      root.innerHTML = renderSearch(store.get()); bindSearch(root, store.get, { setQuery: (q) => store.set({ searchQuery: q }), searchAreas, async openTarget() {}, async openKnown() {} }, 250);
+      const input = root.querySelector<HTMLInputElement>("#area-search")!, look = () => { const t = root.querySelector("#search-results")!.textContent!; if (t.includes("Searching")) said.push(t); };
+      for (const q of ["te", "tes", "test", "testp"]) { input.value = q; input.dispatchEvent(new Event("input")); for (let i = 0; i < 30; i++) { await vi.advanceTimersByTimeAsync(10); look(); } }
+      await vi.advanceTimersByTimeAsync(1000); look(); expect(said).toEqual([]); expect(root.textContent).toContain("Testpark");
+    } finally { vi.useRealTimers(); }
+  });
 });

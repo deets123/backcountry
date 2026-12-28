@@ -468,8 +468,8 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       if (!q.trim()) return store.set({ searchResults: null });
       try {
         const { results, close } = await search(q.trim());
-        if (store.get().searchQuery === q) store.set({ searchResults: results, searchedFor: q.trim(), searching: null, searchClose: close === true });  // a later keystroke wins
-      } catch (e) { if (store.get().searchQuery === q) store.set({ searchResults: null, searching: null, searchError: (e as Error).message }); }  // inside the results: the keyboard stays
+        if (store.get().searchQuery === q) store.set({ searchResults: results, searchedFor: q.trim(), searching: null, searchError: null, searchClose: close === true });  // a later keystroke wins
+      } catch (e) { if (store.get().searchQuery === q && store.get().searching) store.set({ searchResults: null, searching: null, searchError: (e as Error).message }); }  // inside the results: the keyboard stays. The same text can be on its way twice: an answer that came is kept
     },
     openTarget(t: Target) {
       lastTarget = t;

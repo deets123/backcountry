@@ -69,7 +69,8 @@ export function bindSearch(root: ParentNode, get: () => State, actions: SearchAc
     timer = setTimeout(async () => {
       const slow = setTimeout(draw, SLOW_SEARCH_MS);
       await actions.searchAreas(get().searchQuery);  // the latest text, even if typed in a redrawn box
-      clearTimeout(slow); draw();
+      clearTimeout(slow);
+      if (!get().searching) draw();  // overtaken by the next key: that search says so itself, once it's slow
     }, debounceMs);
   });
 }
