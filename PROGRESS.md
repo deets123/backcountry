@@ -1989,6 +1989,9 @@ The second reviewer tried 183 real trips and couldn't make that happen either, a
 answer was on its way could say "Nothing is called ..." about the new text, and "Check again" lost the keyboard focus when no
 check had worked yet. Both fixed. Found next to the first one: an older search that failed hid the newer one's answer.
 
+**After the first try on a phone.** Searches took 9 to 12 s once, with nothing on screen to say so. A search that takes longer than
+half a second now says "Searching for ...", over the earlier results. The slowness itself is the server's part (`search-fixes`).
+
 **Known gaps**
 - Not tried on a real phone.
 - Some Zion lines are for commercial guides, or have the wrong subject (a fine for hiking without a permit is under "Fee"). The

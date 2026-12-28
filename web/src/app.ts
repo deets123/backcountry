@@ -59,10 +59,10 @@ const RENDER_KEYS: (keyof State)[] = ["view", "status", "error", "busy", "run", 
   "chat", "chatBusy", "chatError", "tripUpdate", "elevationPending", "canRetryOpen", "destination",
   "me", "myTrips", "friends", "friendTrips", "friendTrip", "day", "web",
   "savedFilter", "cardOpen", "hikedForm", "hikes", "log", "logState", "logProblem", "who", "editHike", "ending", "awake", "following",
-  "feed", "filters", "asked", "savingCard", "planNote", "pickingArea", "areaBusy", "trailNames", "parkNotices", "finishes"];
+  "feed", "filters", "asked", "savingCard", "planNote", "pickingArea", "areaBusy", "trailNames", "parkNotices", "finishes", "searching", "searchResults", "searchError"];
 // These draw only the pages that show them: an answer or a sent hike arriving must not touch a form elsewhere.
 const PAGE_KEYS: Partial<Record<keyof State, View[]>> = { web: ["before"], chat: ["chat"], chatBusy: ["chat"], chatError: ["chat"], hikes: ["saved", "trip", "stats"], log: ["saved", "trip", "stats"], who: ["saved", "trip", "stats"], logState: ["stats"], logProblem: ["stats"], editHike: ["stats"],
-  feed: ["explore"], asked: ["explore"], savingCard: ["explore"], planNote: ["explore", "search", "plan"], filters: ["search"], pickingArea: ["search"], trailNames: ["search"], areaBusy: ["search", "plan"], parkNotices: ["plan"], finishes: ["plan"] };
+  feed: ["explore"], asked: ["explore"], savingCard: ["explore"], planNote: ["explore", "search", "plan"], filters: ["search"], pickingArea: ["search"], trailNames: ["search"], areaBusy: ["search", "plan"], parkNotices: ["plan"], finishes: ["plan"], searching: ["search"], searchResults: ["search"], searchError: ["search"] };
 const LIVE_KEYS = new Set<keyof State>(["gps", "saving", "awake", "following"]); // updated in place (patchTrip, patchHike)
 const HIKE_KEYS = new Set<keyof State>(["hikes", "log", "who"]);  // on Saved and a trip's page these matter only when they'd say something else
 const HIKE_TICK_MS = 20_000; // how old the last position is, while the hike page is open
@@ -437,7 +437,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
       const moved = id !== s0.region;  // a start and the picked trails belong to their area: another area begins with none
       const here = usesArea(s0.view), said = here && s0.view !== "explore";  // else they're elsewhere: nothing moves or speaks there
       store.set({ region: id, trailheads: [], ...(said ? { status: "Loading trails…", ...(bbox || destination !== undefined ? { error: null } : {}) } : {}), areaBusy: false,  // loaded by itself: it says nothing about an error they haven't read
-        ...(s0.pickingArea ? {} : { searchQuery: "", searchResults: null, searchError: null }),  // they may be typing the next one
+        ...(s0.pickingArea ? {} : { searchQuery: "", searchResults: null, searching: null, searchError: null }),  // they may be typing the next one
         elevationPending: false, canRetryOpen: false, finishes: null, ...(moved ? cleared(s0) : {}), ...(destination === undefined ? {} : { destination }) });
       loadingRegion = id;
       if (here) { map?.setInset(panelCovers()); map?.fitBounds(destination ? aroundPlace(destination.center) : [b.west, b.south, b.east, b.north]); }
@@ -464,12 +464,12 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     },
     setQuery(q: string) { store.set({ searchQuery: q }); },
     async searchAreas(q: string) {
-      store.set({ searchQuery: q, searchError: null });
+      store.set({ searchQuery: q, searching: q.trim() || null, searchError: null });
       if (!q.trim()) return store.set({ searchResults: null });
       try {
         const { results, close } = await search(q.trim());
-        if (store.get().searchQuery === q) store.set({ searchResults: results, searchedFor: q.trim(), searchClose: close === true });  // a later keystroke wins
-      } catch (e) { if (store.get().searchQuery === q) store.set({ searchResults: null, searchError: (e as Error).message }); }  // inside the results: the keyboard stays
+        if (store.get().searchQuery === q) store.set({ searchResults: results, searchedFor: q.trim(), searching: null, searchError: null, searchClose: close === true });  // a later keystroke wins
+      } catch (e) { if (store.get().searchQuery === q && store.get().searching) store.set({ searchResults: null, searching: null, searchError: (e as Error).message }); }  // inside the results: the keyboard stays. The same text can be on its way twice: an answer that came is kept
     },
     openTarget(t: Target) {
       lastTarget = t;
@@ -501,7 +501,7 @@ export function startApp(doc: Document, mapEl: HTMLElement, panel: HTMLElement, 
     clearPlace() { store.set({ destination: null, finishes: null }); map?.setDestination(null); },
     // --- Search and Explore ---
     setFilters(filters: Filters) { store.set({ filters, picked: true }); },
-    pickArea(on: boolean) { store.set({ pickingArea: on, searchQuery: "", searchResults: null, searchError: null }); },
+    pickArea(on: boolean) { store.set({ pickingArea: on, searchQuery: "", searchResults: null, searching: null, searchError: null }); },
     /** Search, from Explore: with the choices its list was made from, unless another area has been picked since. */
     toSearch() {
       const s = store.get(), a = s.asked;
