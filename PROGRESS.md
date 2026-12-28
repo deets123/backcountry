@@ -1981,6 +1981,11 @@ Plan: `docs/superpowers/plans/2026-12-26-redesign-m6-connect.md`. The last miles
 - Found while fixing those: a tab tapped while Saved was still reading its list was undone; a message said on opening an address
   was wiped when the area's trails loaded. Both older than this milestone, both fixed.
 
+**PR 33 review.** Codex found that two different walks from one start could be taken for one saved trip: only the edges of the
+area they cover were compared. Fixed test-first: every point of each line must now lie on the other, and the camps must be the
+same places (two loops walked in the other order have the same ground and miles, but other camps). No two of 48 stored real
+trips were confused before. On 74 trips from feeds in Dolly Sods, the Smokies and Zion, each is found by its own card only.
+
 **Known gaps**
 - Not tried on a real phone.
 - Some Zion lines are for commercial guides, or have the wrong subject (a fine for hiking without a permit is under "Fee"). The
