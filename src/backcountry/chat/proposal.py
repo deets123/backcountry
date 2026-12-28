@@ -4,6 +4,7 @@ Proposed changes are merged into the current settings and validated by the engin
 chat can never ask for anything the form couldn't. The user sees the before/after lines and decides to run it.
 """
 
+import re
 from difflib import get_close_matches
 
 from backcountry.chat.facts import place_text
@@ -42,8 +43,13 @@ SYSTEM_PROMPT = """You help plan a backpacking trip in a trip-planning app. You 
    A level for one day ("day 1 easy, days 2 and 3 hard", "keep the last day light") goes in days (not daily),
    one entry per day: {"day": 1, "level": "easy"}. "We start late on day 1" is {"day": 1, "miles": [2, 5]}.
    Light, chill or relaxed mean easy; brutal or punishing mean strenuous. Leave camps out when you set days.
-   When the user names a level for the whole trip ("find me something hard", "I want a moderate trip"), set
-   level to that word now. "Make it easier" or "make it harder" names no level and no day: ask which.
+   When the user names a level for the whole trip ("find me something hard", "I want a moderate trip", "make the
+   whole trip easy", "make every day easy"), set level to that word now. "Make it easier" or "make it harder"
+   names no level and no day: ask which.
+   A level the user names (easy, moderate, hard or strenuous) is what the app searches for, so it is a change
+   you can make, also when asked as a question: "Can you make day 3 easy?" is days [{"day": 3, "level":
+   "easy"}]. Never answer that levels can't be changed. Without a level word ("easier", "harder") it stays
+   unclear: ask which. "Is day 3 easy?" asks about the current trip: explain from the FACTS.
 2. Answer questions about this trip from the FACTS below only (kind "explain", changes {}).
 If a request is unclear, ask one short question (kind "unclear", changes {}).
 Rules:
@@ -250,3 +256,40 @@ def describe_changes(before: dict, after: dict, starts: list[dict]) -> list[str]
         show = lambda v: v.capitalize() if v else "any"  # noqa: E731
         lines.append(f"Trip level: {show(before.get('level'))} → {show(after.get('level'))}")
     return lines
+
+
+# A message that only asks for a level: "Can you make all of day 3 easy", "Make the whole trip easy". The model
+# sometimes answers these as if levels couldn't be changed (a level is the target the search aims for, not an edit
+# of the route), so they are read here too. Anything more ("shorter and easy", "is day 3 easy?") is left to it.
+_LEVEL_WORDS = {"easy": "easy", "easier": None, "light": "easy", "chill": "easy", "relaxed": "easy",
+                "moderate": "moderate", "hard": "hard", "strenuous": "strenuous", "brutal": "strenuous"}
+_PLAIN_LEVEL = re.compile(
+    r"^\s*(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:make|set|change|turn|keep)\s+"
+    r"(?P<what>(?:all\s+of\s+)?days?\s+(?P<days>\d+(?:\s*(?:,|and|&)\s*\d+)*)"
+    r"|(?:the\s+)?(?:whole\s+|entire\s+)?(?:trip|hike|route)|this\s+(?:trip|hike|route)|it(?:\s+all)?|everything"
+    r"|every\s+day|each\s+day|all\s+(?:the\s+)?days|all\s+of\s+it)"
+    r"\s+(?:to\s+(?:be\s+)?|be\s+)?(?:all\s+)?(?P<level>[a-z]+)\s*(?:please)?\s*[.!?]*\s*$", re.IGNORECASE)
+
+
+_KIND_OF_TRIP = re.compile(  # "find me something hard instead", "I want a moderate trip", "give me an easy hike"
+    r"^\s*(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:(?:find|give|show|get)\s+me|i\s+want|i'?d\s+like)\s+"
+    r"(?:something|one|an?)\s+(?:(?:that'?s|that\s+is)\s+)?(?:more\s+)?(?P<level>[a-z]+)"
+    r"(?:\s+(?:one|trip|hike|route|loop))?(?:\s+instead)?\s*(?:please)?\s*[.!?]*\s*$", re.IGNORECASE)
+
+
+def plain_level_ask(message: str, days: int) -> dict | None:
+    """The changes a message asking only for a level means ({"days": [...]} or {"level": ...}), or None."""
+    m = _PLAIN_LEVEL.match(message or "")
+    if not m:
+        k = _KIND_OF_TRIP.match(message or "")
+        level = _LEVEL_WORDS.get(k["level"].lower()) if k else None
+        return {"level": level} if level else None
+    level = _LEVEL_WORDS.get(m["level"].lower())
+    if level is None:
+        return None
+    if m["days"] is None:
+        return {"level": level}
+    wanted = sorted({int(d) for d in re.findall(r"\d+", m["days"])})
+    if not wanted or wanted[0] < 1 or wanted[-1] > days:
+        return None
+    return {"days": [{"day": d, "level": level} for d in wanted]}

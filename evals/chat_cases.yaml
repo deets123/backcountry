@@ -128,3 +128,21 @@
 - id: trip-level
   message: find me something hard instead
   expect: {kind: change, request: {level: hard}}
+- id: polite-day-easy
+  message: Can you make all of day 3 easy
+  expect: {kind: change, days_include: [{day: 3, level: easy}]}
+- id: whole-trip-easy
+  message: Make the whole trip easy
+  expect: {kind: change, request: {level: easy}}
+- id: day-2-easier-level
+  message: please make day 2 easy
+  expect: {kind: change, days_include: [{day: 2, level: easy}]}
+- id: trip-moderate-polite
+  message: could you make this trip moderate?
+  expect: {kind: change, request: {level: moderate}}
+- id: every-day-easy
+  message: make every day easy
+  expect: {kind: change, request: {level: easy}}
+- id: is-day-3-easy
+  message: is day 3 easy?
+  expect: {kind: explain, no_proposal: true}

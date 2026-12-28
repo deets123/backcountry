@@ -2060,3 +2060,24 @@ From the owner's phone test of the Alum Cave search (five findings; the "Searchi
 - When more than 5,000 names have every word, places are looked up unranked: "trail" alone gives the first matches.
 - Area names are split into words in Python, close to the name index's own rules; letters it folds and Python doesn't
   (ø, ł) differ: "bodker" no longer finds an area "Bødker".
+
+## Chat: asking for an easy day or trip is a change (2026-12-28; branch `chat-levels`)
+
+From a friend's phone: "Can you make all of day 3 easy" and then "Make the whole trip easy" both got "I can't change
+the difficulty ... levels are determined by the route's characteristics". The chat can do both (per-day level targets
+and the trip level, since the per-day difficulty work); the local model (qwen3:14b) refused.
+
+- `plain_level_ask` reads a message that only asks for a level; when the model's answer has no usable proposal (it
+  refused, asked "would you like me to?", or proposed per-day easy targets that didn't fit the trip's miles), the chat
+  proposes the level change itself. Questions and mixed requests stay with the model.
+- The prompt now says a named level is always a change it can make, also asked as a question, while "make it easier"
+  (no level) is still a question back.
+- 6 new chat eval cases (the phone's two wordings, "could you make this trip moderate?", "make every day easy", "please
+  make day 2 easy", and "is day 3 easy?" staying an explanation).
+
+**Checks** (qwen3:14b, the live model): the level cases 30/30 over three runs (were 3/6 on the first try). Full eval
+41/47; its 6 failures (shorter/longer day by camps, one night, a misspelled trail, less climbing) fail on main too
+(main: 34/41, 7 failures, including trip-level).
+
+**Known limits**: the app's own words for these replies are fixed, not the model's; per-day easy targets on a long
+trip can still conflict with the trip's total miles when asked for one day (the proposal then says why).

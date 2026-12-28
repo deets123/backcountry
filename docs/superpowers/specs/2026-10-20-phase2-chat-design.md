@@ -80,6 +80,13 @@ No raw OSM ids. `facts_numbers(sheet) -> set` returns the numbers it contains (f
   Red Creek Trail?" via difflib), validates with `GenerateRequest.from_dict`, and returns the before/after lines
   ("Nights: 2 → 3", "Camps: placed for mileage → pinned at mile 6.3 and 11.0"). Raises `ProposalError(message)`
   with the reason when anything fails; a change that changes nothing returns no lines and is said plainly.
+- `plain_level_ask(message, days)` (added 2026-12-28): a message that only asks for a level ("Can you make all of day
+  3 easy", "Make the whole trip easy", "make every day easy", "find me something hard instead") means `days` level
+  targets or the trip `level`. The local model sometimes answered these as if levels couldn't be changed. When the
+  model's answer has no usable proposal, `chat_turn` proposes this change itself, with its own reply ("This looks
+  for a route with day 3 at an easy level. Running it searches for one."). Anything more, or a question ("is day 3
+  easy?", "make day 1 shorter and easy", "make it easier"), is left to the model. A day the trip doesn't have gets
+  no proposal.
 
 ### `src/backcountry/chat/grounding.py`
 `check_reply(reply: str, sheet: str, allowed_names: set[str]) -> (ok: bool, reasons: list[str])`:
