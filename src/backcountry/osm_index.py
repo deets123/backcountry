@@ -315,10 +315,11 @@ _STATES: dict[tuple, tuple[list[str], list, object]] = {}  # index file -> (name
 
 
 def _index_key(con) -> tuple:
-    """The index file, as (path, inode, modified): a rebuild replacing the file at the same path is a new key."""
+    """The database this connection reads, as (path, built_at), read through the connection itself: a rebuild
+    replacing the file at the same path is a new key, and a connection opened before it keeps the old one."""
     path = con.execute("PRAGMA database_list").fetchone()[2]
-    st = os.stat(path)
-    return (path, st.st_ino, st.st_mtime_ns)
+    row = con.execute("SELECT value FROM meta WHERE key = 'built_at'").fetchone()
+    return (path, row[0] if row else None)
 
 
 def _cached(cache: dict, key: tuple, build):
@@ -595,7 +596,7 @@ def search_with_close(con, text: str, limit: int = 10) -> tuple[list[dict], bool
         found = _respelled(con, words, limit)
         if found:
             return found, True
-    return [r for _, r in close[:limit]], bool(close)
+    return _close_order(close)[:limit], bool(close)
 
 
 def _where_words(con, recs: list[dict], words: list[str]) -> dict[int, list[str]]:
@@ -698,8 +699,9 @@ def _search(con, text: str, limit: int | None, any_word: bool) -> list[dict]:
 
     def order(item):
         kind, r = item
-        park = kind == "a" and _area_kind(json.loads(r["tags"]))[1]
-        return (kind != "a", not park, not exact(r["name"]), -(r["area_km2"] if kind == "a" else 0.0), r["name"])
+        return _result_order(kind, park=kind == "a" and _area_kind(json.loads(r["tags"]))[1], exact=exact(r["name"]),
+                             km2=r["area_km2"] if kind == "a" else 0.0, name=r["name"],
+                             label=None if kind == "a" else r["type_label"])
 
     # each shape step is one call over every name, too, for the same reason
     found.sort(key=order)  # stable: the index's own order among equals
@@ -816,6 +818,30 @@ def _place_refs(con, words: list[str], any_word: bool) -> list[str]:
                                                + (" ORDER BY rank" if ranked else "") + " LIMIT ?",
                                                (query, PLACE_CANDIDATES))]
     return list(dict.fromkeys(refs))
+
+
+def _result_order(kind: str, park: bool, exact: bool, km2: float, name: str, label: str | None) -> tuple:
+    """Parks first, then a trail, peak or other feature with exactly the name typed ("alum cave" is the cliff, not
+    Alum Cave Hollow Nature Preserve), then other areas, larger first, then other places (exact names first: a town
+    named "Zion" comes after the park and its wilderness)."""
+    feature = kind == "p" and exact and label != "Place"
+    tier = 0 if park else 1 if feature else 2 if kind == "a" else 3
+    return (tier, not exact, -km2, name)
+
+
+def _close_order(scored: list) -> list[dict]:
+    """Close names, most words matched first, then most in the name; among those tied, the ones within NEAR_BEST_DEG
+    of the best match first ("alum cave bluffs": Alum Cave Trail, beside Alum Cave, before Alum Bluff in Oklahoma),
+    then fewest words left over."""
+    if not scored:
+        return []
+    ranked = sorted(scored, key=lambda x: (-x[0][0], -x[0][1], x[0][2]))  # stable: the usual order among equals
+    bx, by = ranked[0][1]["center"]
+    far = lambda r: abs(r["center"][0] - bx) > NEAR_BEST_DEG or abs(r["center"][1] - by) > NEAR_BEST_DEG  # noqa: E731
+    return [r for _, r in sorted(ranked, key=lambda x: (-x[0][0], -x[0][1], far(x[1]), x[0][2]))]
+
+
+NEAR_BEST_DEG = 0.2  # about 20 km
 
 
 def _rows_by_id(con, table: str, ids: list[int]) -> dict:

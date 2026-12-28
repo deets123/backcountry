@@ -2039,10 +2039,16 @@ From the owner's phone test of the Alum Cave search (five findings; the "Searchi
   per place): the split copy now answers for its own places, and transformers are kept per thread.
 - A trailhead searched for several spots and the trail was counted once per search in "N trailheads ran out of search
   time" and the like, which could name more trailheads than the area has: counted once per trailhead now.
-- The search caches were keyed by file path only, so an index rebuilt at the same path kept the old area ids: keyed
-  by path, inode and modified time now.
+- The search caches were keyed by file path only, so an index rebuilt at the same path kept the old area ids. Keyed
+  now by the database the connection reads (path and its build stamp, read through the connection), so a connection
+  opened before the rebuild keeps the old key (Codex, PR 35).
 - A full match of common words ("bear creek trail") is ranked again when at most 5,000 names have every word (it was
   judged by the commonest single word).
+
+- From the web session's run of the branch: "alum cave bluffs" put Alum Cave Trail 6th, after Alum Bluff in Oklahoma
+  and Florida (close names tied on words now put those within about 20 km of the best match first: 2nd); "alum cave"
+  put Alum Cave Hollow Nature Preserve above the cliff named exactly Alum Cave (an exact-name trail, peak or other
+  feature now comes after parks but before other areas; towns and hamlets still come after the areas).
 
 **Known limits**
 - "mt leconte" finds Mount LeConte in California: OpenStreetMap names the Smokies peak "Mount Le Conte".

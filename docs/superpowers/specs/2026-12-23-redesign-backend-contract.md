@@ -156,6 +156,9 @@ Looser wording (added 2026-12-27; the answer's shape is unchanged, and all of th
 - a plural matches its singular ("caves", "bluffs");
 - a place's kind counts as a word ("bluffs" or "ledge" for a cliff, "overlook" for a viewpoint, "mount" for a peak);
 - words naming where it is count: its state, or a park or wilderness it lies in ("alum cave bluffs smoky mountains");
+- among close names tied on words, those within about 20 km of the best match come first;
+- an exact-name trail, peak or other feature comes after parks but before other areas ("alum cave" is the cliff, not
+  Alum Cave Hollow Nature Preserve); towns and hamlets still come after the areas ("Zion" is the park);
 - "Mt" and "Mount" find each other, and "Mtn" and "Mountain", either way round (OpenStreetMap keeps "Mt" in many
   names) and as a full match.
 

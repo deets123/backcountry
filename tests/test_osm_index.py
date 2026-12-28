@@ -343,18 +343,26 @@ def test_mt_finds_names_written_either_way(index):
 
 
 def test_caches_follow_an_index_rebuilt_at_the_same_path(index_path, tmp_path):
+    """A rebuild replaces the file at the same path; a connection opened before it still reads the old database, so
+    the cache key is the database the connection reads (its build stamp), not whatever file the path names now."""
     import os
     import shutil
+    import sqlite3
 
-    path = tmp_path / index_path.name
+    path, newer = tmp_path / index_path.name, tmp_path / "newer.sqlite"
     shutil.copy(index_path, path)
-    con = osm_index.open_index(path)
-    key = osm_index._index_key(con)
-    con.close()
-    os.utime(path, ns=(1, 1))  # replaced by a rebuild: the same path, a new file
-    con = osm_index.open_index(path)
-    assert osm_index._index_key(con) != key
-    con.close()
+    shutil.copy(index_path, newer)
+    with sqlite3.connect(newer) as w:
+        w.execute("UPDATE meta SET value = '2099-01-01T00:00:00Z' WHERE key = 'built_at'")
+    w.close()
+    old = osm_index.open_index(path)
+    before = osm_index._index_key(old)
+    os.replace(newer, path)  # the rebuild, while `old` is still open
+    new = osm_index.open_index(path)
+    assert osm_index._index_key(old) == before  # still the old database
+    assert osm_index._index_key(new) != before
+    old.close()
+    new.close()
 
 
 def test_a_common_words_full_match_is_ranked_when_few_names_have_them_all(index, monkeypatch):
@@ -362,3 +370,26 @@ def test_a_common_words_full_match_is_ranked_when_few_names_have_them_all(index,
     monkeypatch.setattr(osm_index, "RANK_MAX_DOCS", 2)  # "creek" is in 3 names, but only Creek Trail has both
     sql = _sql(index, lambda: osm_index.search(index, "Creek Trail"))
     assert [s for s in sql if "ORDER BY rank" in s]
+
+
+def test_close_names_tied_on_words_put_the_ones_near_the_best_first():
+    # "alum cave bluffs": Alum Cave Trail, beside Alum Cave, came after Alum Bluff in Oklahoma and Florida
+    rec = lambda name, lon, lat: {"name": name, "center": [lon, lat]}  # noqa: E731
+    best, far1, far2, near = (rec("Alum Cave", -83.44, 35.63), rec("Alum Bluff", -95.0, 35.0),
+                              rec("Cave Bluff", -84.9, 36.2), rec("Alum Cave Trail", -83.45, 35.63))
+    scored = [((3, 2, 0), best), ((2, 2, 0), far1), ((2, 2, 0), far2), ((2, 2, 1), near)]
+    assert [r["name"] for r in osm_index._close_order(scored)] == ["Alum Cave", "Alum Cave Trail", "Alum Bluff",
+                                                                    "Cave Bluff"]
+
+
+def test_an_exact_name_on_the_trail_beats_an_area_that_only_contains_it(index):
+    # "alum cave": the cliff Alum Cave came after Alum Cave Hollow Nature Preserve. A park still comes first, and a
+    # town or hamlet named exactly so still comes after the areas ("Zion")
+    key = osm_index._result_order
+    preserve = key("a", park=False, exact=False, km2=1.0, name="Alum Cave Hollow Nature Preserve", label="Nature Preserve")
+    cliff = key("p", park=False, exact=True, km2=0.0, name="Alum Cave", label="Cliff")
+    park = key("a", park=True, exact=False, km2=900.0, name="Alum Cave National Park", label="National Park")
+    hamlet = key("p", park=False, exact=True, km2=0.0, name="Alum Cave", label="Place")
+    assert sorted([preserve, cliff, park, hamlet]) == [park, cliff, preserve, hamlet]
+    t = osm_index.search(index, "Testpark")
+    assert [x["type_label"] for x in t[:2]] == ["National Park", "Protected Area"]
