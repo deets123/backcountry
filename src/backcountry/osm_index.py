@@ -423,6 +423,15 @@ def area_by_osm(con, osm: str) -> dict | None:
     return _area_record(r) | {"state": state_at(con, *wkb.loads(r["wkb"]).representative_point().coords[0])} if r else None
 
 
+def places_in(con, bbox: tuple, labels: tuple[str, ...]) -> list[dict]:
+    """Places of these kinds (type labels) inside a lon/lat box, in one statement."""
+    w, s, e, n = bbox
+    rows = con.execute(f"SELECT * FROM places WHERE lon BETWEEN ? AND ? AND lat BETWEEN ? AND ? AND type_label IN "
+                       f"({','.join('?' * len(labels))}) ORDER BY id", (w, e, s, n, *labels)).fetchall()
+    states = _states(con)
+    return [_place_record(con, r, states) for r in rows]
+
+
 def place_by_osm(con, osm: str) -> dict | None:
     r = con.execute("SELECT * FROM places WHERE osm = ?", (osm,)).fetchone()
     return _place_record(con, r) if r else None

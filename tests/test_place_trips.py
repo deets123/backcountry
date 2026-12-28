@@ -63,7 +63,7 @@ def test_a_place_at_a_junction_or_on_no_trail_leaves_the_graph_alone(index, park
 
     tg = park[2]
     assert with_stop(tg, index, "node/1060") is tg  # Spur Top: its nearest junction is nearer than any vertex
-    assert with_stop(tg, index, "way/2005") is tg  # a trail is reached by walking it
+    assert with_stop(tg, index, "node/1017") is tg  # Lone Peak: on no trail
 
 
 def test_the_stop_is_built_once_per_place(index, park):
@@ -335,3 +335,69 @@ def test_a_filtered_feed_doesnt_say_no_trip_reaches_the_place(client):
     assert not [t for t in trips if not t["nearby"]]
     assert not any("reaches it" in n for n in out["notes"])
     assert "No trip to Rim Bluff that fits your settings was found within 5–8 mi." in out["notes"]
+
+
+# --- a picked trail turns around at the named places on it -----------------------------------------
+
+
+def test_a_trails_spots_are_the_named_places_on_it(index, park):
+    from backcountry.destination import resolve, trail_spots
+
+    tg = park[2]
+    spots = trail_spots(tg, index, resolve(index, tg, "way/2005"))
+    assert [(s["ref"], s["name"]) for s in spots] == [(RIM_BLUFF, "Rim Bluff"), ("node/1026", "Rim Overlook")]
+    assert "Lone Peak" not in [s["name"] for s in spots]  # off the trail
+    assert trail_spots(tg, index, resolve(index, tg, "way/2007")) == []  # nothing named on the Canyon Trail
+
+
+def test_a_picked_trail_is_split_at_its_spots(index, park):
+    from backcountry.destination import with_stop
+
+    tg = park[2]
+    split = with_stop(tg, index, "way/2005")
+    assert 1025 in split.graph and 1025 not in tg.graph
+    assert with_stop(tg, index, "way/2005") is split  # kept, like a single place's
+
+
+def test_a_feed_to_a_trail_has_trips_turning_at_its_spots(client):
+    out, trips = feed(client, destination="way/2005", total=[5, 8])
+    to_it = [t for t in trips if not t["nearby"]]
+    assert any("Rim Bluff" in t["name"] for t in to_it)
+    assert all(5 * M_PER_MI <= t["length_m"] <= 8 * M_PER_MI for t in to_it)
+    assert out["destination"]["name"] == "Rim Trail"
+
+
+# --- when nothing fits, say what does exist -----------------------------------------------------------
+
+
+def test_no_trip_note_says_the_shortest_way_there_and_back(client):
+    out, _ = feed(client, total=[1, 3])  # no start is within 1.5 mi of the bluff, so none is searched
+    assert "No trip to Rim Bluff that fits your settings was found within 1–3 mi." in out["notes"]
+    assert "The shortest way there and back from a trailhead is 6.8 mi." in out["notes"]
+
+
+def test_no_trip_note_says_the_shortest_trip_the_search_found(client, monkeypatch):
+    from backcountry.api import feeds
+
+    monkeypatch.setattr(feeds, "starts_to", lambda tg, starts, dest, hi_m: starts[:1])  # searched, but too long
+    out, _ = feed(client, total=[1, 3])
+    assert "The shortest trip to Rim Bluff the search found is 6.8 mi." in out["notes"]
+
+
+def test_a_shorter_trip_to_one_spot_isnt_a_copy_of_a_longer_one_to_another(client):
+    # Arch Rock's 2.6 mi is all inside Alum Cave's 4.6 mi on the same trail: both are offered
+    _, trips = feed(client, destination="way/2005", total=[5, 22])  # the overlook is 20 mi there and back
+    names = [t["name"] for t in trips if not t["nearby"]]
+    assert any("Rim Bluff" in n for n in names) and any("Rim Overlook" in n for n in names)
+
+
+def test_a_trip_that_goes_past_a_spot_isnt_kept_once_per_spot(client):
+    """5-10 mi on the Alum Cave Trail: every spot is too near, so each one's search walked on to the same 9.8 mi
+    turnaround, and that one trip showed three times under three names. A trip counts as one to a spot only when it
+    turns around there; otherwise it is a trip on the trail, and copies of it are dropped as usual."""
+    c, _ = client
+    out, _ = feed(client, destination="way/2005", total=[8, 22])  # the bluff (6.8 mi) is too near: 13.6 mi
+    kept = c.app.state.feeds._feeds[out["feed_id"]].kept
+    bluff = [t for t in kept if "Rim Bluff" in t["card"]["name"]]
+    assert bluff and all(t["to"] is None for t in bluff)
+    assert any(t["to"] == "node/1026" for t in kept)  # the overlook's 20.5 mi does turn there

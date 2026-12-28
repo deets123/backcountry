@@ -245,8 +245,8 @@ def _close(con, text):
 
 def test_close_names_count_the_kind_of_place(index):
     # "cliff" names no word of "Rim Bluff", but Rim Bluff is a cliff; "bluffs" counts for a cliff too
-    assert _close(index, "rim cliff overlook") == (["Rim Bluff"], True)
-    assert _close(index, "rim bluffs overlook")[0][:1] == ["Rim Bluff"]
+    assert _close(index, "rim cliff ledges") == (["Rim Bluff"], True)
+    assert _close(index, "rim bluffs ledge")[0][:1] == ["Rim Bluff"]
 
 
 def test_close_names_count_where_the_place_is(index):

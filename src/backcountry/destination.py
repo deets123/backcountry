@@ -45,6 +45,7 @@ class Destination:
     center_utm: tuple[float, float] | None = None
     bbox_utm: tuple[float, float, float, float] | None = None
     graph: object = field(default=None, repr=False, compare=False)  # the graph it was resolved on (with_stop's)
+    spots: list = field(default_factory=list, repr=False, compare=False)  # a trail's named places (feeds)
 
     def summary(self) -> dict:
         return {"name": self.name, "kind": self.kind, "center": list(self.center), "note": self.note,
@@ -99,13 +100,17 @@ def with_stop(tg, con, ref: str):
             tg.stops[ref] = tg.stops.pop(ref)  # most recently used last
             return tg.stops[ref]
     place = osm_index.place_by_osm(con, check_ref(ref))
-    if place is None or place["type_label"] in ("Trail", "Place"):
+    if place is None or place["type_label"] == "Place":
         return tg
-    x, y = Transformer.from_crs("EPSG:4326", tg.crs, always_xy=True).transform(*place["center"])
-    hit = _stop_vertex(tg, x, y)
-    if hit is None:
+    if place["type_label"] == "Trail":  # split at each named place on it (Arch Rock on the Alum Cave Trail)
+        spots = trail_spots(tg, con, resolve(con, tg, ref))
+        hits = [h for h in (_stop_vertex(tg, *_utm(tg, s["center"])) for s in spots) if h is not None]
+    else:
+        hit = _stop_vertex(tg, *_utm(tg, place["center"]))
+        hits = [hit] if hit is not None else []
+    if not hits:
         return tg  # only real splits are kept: other refs can't push one out
-    out = _split(tg, *hit[:2])  # outside the lock: it copies the graph
+    out = _split_all(tg, [h[:2] for h in hits])  # outside the lock: it copies the graph
     with _STOPS_LOCK:
         if ref in tg.stops:  # another thread built it meanwhile
             return tg.stops[ref]
@@ -115,13 +120,50 @@ def with_stop(tg, con, ref: str):
     return out
 
 
-def _split(tg, edge, i: int):
-    """A copy of `tg` with `edge` cut in two at its i-th vertex (an OSM node of the way)."""
+def _utm(tg, center) -> tuple[float, float]:
+    return Transformer.from_crs("EPSG:4326", tg.crs, always_xy=True).transform(*center)
+
+
+def _split_all(tg, cuts):
+    """A copy of `tg` with each (edge, i) cut in two at the edge's i-th vertex (an OSM node of the way). Cuts are
+    found on `tg`, so after one cut the next is looked up by its OSM node in the edge's halves."""
     from dataclasses import replace
 
     G = tg.graph.copy()
-    _cut(G, edge, i)
+    for (u, v, k), i in cuts:
+        node = tg.graph.edges[u, v, k]["osm_nodes"][i]
+        for a, b, key, d in list(G.edges(keys=True, data=True)):
+            if d["way_id"] == tg.graph.edges[u, v, k]["way_id"] and node in d["osm_nodes"][1:-1]:
+                _cut(G, (a, b, key), d["osm_nodes"].index(node))
+                break
     return replace(tg, graph=G, stops={})
+
+
+ON_TRAIL_M = 50.0  # a named place this close to a trail's line is on it
+SPOT_LABELS = ("Cliff", "Viewpoint", "Arch", "Peak", "Saddle", "Valley")
+MAX_SPOTS = 5
+
+
+def trail_spots(tg, con, dest) -> list[dict]:
+    """The named places (a cliff, a viewpoint, an arch) within ON_TRAIL_M of a picked trail's own line, from the
+    index: places to turn around at short of the trail's first junction. At most MAX_SPOTS, one per name."""
+    if dest.kind != "trail" or not dest.trail_name:
+        return []
+    lines = [d for _, _, d in tg.graph.edges(data=True) if (d["name"] or "").lower() == dest.trail_name.lower()]
+    if not lines:
+        return []
+    from shapely.ops import unary_union
+
+    utm = unary_union([d["geom_utm"] for d in lines])
+    w, s, e, n = unary_union([d["geom_wgs84"] for d in lines]).bounds
+    pad = 0.001  # about 100 m
+    out, names = [], set()
+    for p in osm_index.places_in(con, (w - pad, s - pad, e + pad, n + pad), SPOT_LABELS):
+        if p["name"].lower() in names or utm.distance(Point(*_utm(tg, p["center"]))) > ON_TRAIL_M:
+            continue
+        names.add(p["name"].lower())
+        out.append({"ref": p["osm"], "name": p["name"], "type_label": p["type_label"], "center": p["center"]})
+    return out[:MAX_SPOTS]
 
 
 def with_route_nodes(tg, nodes, keys):
