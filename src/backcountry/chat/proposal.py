@@ -4,6 +4,7 @@ Proposed changes are merged into the current settings and validated by the engin
 chat can never ask for anything the form couldn't. The user sees the before/after lines and decides to run it.
 """
 
+import re
 from difflib import get_close_matches
 
 from backcountry.chat.facts import place_text
@@ -42,8 +43,13 @@ SYSTEM_PROMPT = """You help plan a backpacking trip in a trip-planning app. You 
    A level for one day ("day 1 easy, days 2 and 3 hard", "keep the last day light") goes in days (not daily),
    one entry per day: {"day": 1, "level": "easy"}. "We start late on day 1" is {"day": 1, "miles": [2, 5]}.
    Light, chill or relaxed mean easy; brutal or punishing mean strenuous. Leave camps out when you set days.
-   When the user names a level for the whole trip ("find me something hard", "I want a moderate trip"), set
-   level to that word now. "Make it easier" or "make it harder" names no level and no day: ask which.
+   When the user names a level for the whole trip ("find me something hard", "I want a moderate trip", "make the
+   whole trip easy", "make every day easy"), set level to that word now. "Make it easier" or "make it harder"
+   names no level and no day: ask which.
+   A level the user names (easy, moderate, hard or strenuous) is what the app searches for, so it is a change
+   you can make, also when asked as a question: "Can you make day 3 easy?" is days [{"day": 3, "level":
+   "easy"}]. Never answer that levels can't be changed. Without a level word ("easier", "harder") it stays
+   unclear: ask which. "Is day 3 easy?" asks about the current trip: explain from the FACTS.
 2. Answer questions about this trip from the FACTS below only (kind "explain", changes {}).
 If a request is unclear, ask one short question (kind "unclear", changes {}).
 Rules:
@@ -250,3 +256,65 @@ def describe_changes(before: dict, after: dict, starts: list[dict]) -> list[str]
         show = lambda v: v.capitalize() if v else "any"  # noqa: E731
         lines.append(f"Trip level: {show(before.get('level'))} → {show(after.get('level'))}")
     return lines
+
+
+# A message that only asks for a level: "Can you make all of day 3 easy", "Make the whole trip easy". The model
+# sometimes answers these as if levels couldn't be changed (a level is the target the search aims for, not an edit
+# of the route), so they are read here too. Anything more ("shorter and easy", "is day 3 easy?") is left to it, and
+# so is "it" ("make it easy" may be the day just talked about).
+_LEVEL_WORDS = {"easy": "easy", "light": "easy", "chill": "easy", "relaxed": "easy", "moderate": "moderate",
+                "hard": "hard", "strenuous": "strenuous", "brutal": "strenuous"}
+# matched on the message with its spaces collapsed, and its asking and closing words taken off, so no pattern has
+# two runs of spaces in a row to try against each other on a long message
+_SET_LEVEL = re.compile(
+    r"^(?:make|set|change|turn|keep) "
+    r"(?:(?:all of )?(?:the )?days? (?P<days>\d{1,3}(?:(?:, and |, | and | & |-| to )\d{1,3}){0,9})"
+    r"|(?:the )?(?P<end>first|last) day"
+    r"|(?P<trip>(?:the )?(?:whole |entire )?(?:trip|hike|route|thing)|this (?:trip|hike|route))"
+    r"|(?P<every>every day|each day|all (?:the )?days))"
+    r" (?:to be |be |to )?(?:all )?(?P<level>[a-z]+)$")
+_KIND_OF_TRIP = re.compile(  # "find me something hard instead", "I want a moderate trip", "give me an easy hike"
+    r"^(?:(?:find|give|show|get) me|i want|i'?d like) (?:something|one|an?) (?:(?:that'?s|that is) )?(?:more )?"
+    r"(?P<level>[a-z]+)(?: (?:one|trip|hike|route|loop))?(?: instead)?$")
+
+
+def _plain(message: str) -> str:
+    text = " ".join((message or "").lower().split())
+    text = re.sub(r"^(?:(?:can|could|would|will) you )?(?:please )?", "", text)
+    text = text.rstrip(" .!?")
+    if text.endswith("please"):
+        text = text[:-len("please")].rstrip(" ,")
+    return text
+
+
+def _day_numbers(spec: str, days: int) -> list[int] | None:
+    """"2", "2, 3 and 4", "2-3", "1 to 3": the days named, or None when one isn't a day of the trip. Each end is
+    checked against the trip's days before a range is filled in ("days 1-1000000000" builds nothing)."""
+    out: set[int] = set()
+    for part in re.split(r", and |, | and | & ", spec):
+        ends = [int(x) for x in re.split(r"-| to ", part)]
+        if any(not 1 <= e <= days for e in ends) or ends != sorted(ends):
+            return None
+        out |= set(range(ends[0], ends[-1] + 1)) if len(ends) == 2 else set(ends)
+    return sorted(out)
+
+
+def plain_level_ask(message: str, days: int) -> dict | None:
+    """The changes a message asking only for a level means ({"days": [...]} or {"level": ...}), or None."""
+    text = _plain(message)
+    k = _KIND_OF_TRIP.match(text)
+    if k:
+        level = _LEVEL_WORDS.get(k["level"])
+        return {"level": level} if level else None
+    m = _SET_LEVEL.match(text)
+    level = _LEVEL_WORDS.get(m["level"]) if m else None
+    if level is None:
+        return None
+    if m["trip"]:
+        return {"level": level}
+    if m["every"]:  # every day: the trip's level, and no day of its own left at another one
+        return {"level": level, "days": []}
+    wanted = [1 if m["end"] == "first" else days] if m["end"] else _day_numbers(m["days"], days)
+    if not wanted:
+        return None
+    return {"days": [{"day": d, "level": level} for d in wanted]}

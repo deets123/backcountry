@@ -167,3 +167,132 @@ def test_chat_runs_at_most_two_at_once(tmp_path, grid):
     for t in threads:
         t.join(5)
     assert results == [200, 200]
+
+
+REFUSAL = {"reply": "I can't change the difficulty of a day; levels are determined by the route.", "kind": "explain",
+           "changes": {}}
+
+
+def test_a_plain_ask_for_a_days_level_is_a_change_even_when_the_model_refuses(setup):
+    # from a phone: "Can you make all of day 3 easy" got "I can't change the difficulty of a day"
+    client, model, run = setup
+    model.answers.append(dict(REFUSAL))
+    body = ask(client, run, "Can you make all of day 2 easy").json()
+    assert body["kind"] == "change" and body["proposal"] is not None
+    assert [(d["day"], d["level"]) for d in body["proposal"]["request"]["days"]] == [(2, "easy")]
+    assert "can't" not in body["reply"] and body["reply"] and body["withheld"] is None  # its own words pass the checks
+
+
+def test_a_plain_ask_for_the_trips_level_is_a_change_even_when_the_model_refuses(setup):
+    client, model, run = setup
+    for message, level in (("Make the whole trip easy", "easy"), ("could you make this trip moderate?", "moderate"),
+                           ("make every day easy", "easy"), ("make the whole thing easy, please", "easy")):
+        model.answers.append(dict(REFUSAL))
+        body = ask(client, run, message).json()
+        assert body["proposal"] is not None and body["proposal"]["request"]["level"] == level, message
+
+
+def test_a_question_about_a_level_isnt_turned_into_a_change(setup):
+    client, model, run = setup
+    for message in ("is day 2 easy?", "how easy is the trip", "what makes day 1 hard?", "make day 1 shorter and easy"):
+        model.answers.append({"reply": "Okay.", "kind": "explain", "changes": {}})
+        body = ask(client, run, message).json()
+        assert body["proposal"] is None, message
+
+
+def test_a_day_the_trip_doesnt_have_gets_no_proposal(setup):
+    client, model, run = setup
+    model.answers.append(dict(REFUSAL))
+    body = ask(client, run, "make day 9 easy").json()  # a one-night trip has two days
+    assert body["proposal"] is None
+
+
+def test_a_plain_level_ask_is_used_when_the_models_own_change_cant_be(setup):
+    # "make every day easy": the model set each day easy, whose targets didn't fit the trip's miles; the trip level does
+    client, model, run = setup
+    model.answers.append({"reply": "Setting each day to easy.", "kind": "change",
+                          "changes": {"days": [{"day": 1, "level": "easy"}, {"day": 2, "level": "easy"}],
+                                      "trailhead": "No Such Trailhead"}})
+    body = ask(client, run, "make every day easy").json()
+    assert body["proposal"] is not None and body["proposal"]["request"]["level"] == "easy"
+
+
+def test_asking_for_a_kind_of_trip_by_level_is_a_change(setup):
+    client, model, run = setup
+    for message, level in (("find me something hard instead", "hard"), ("I want a moderate trip", "moderate"),
+                           ("give me an easy hike", "easy")):
+        model.answers.append({"reply": "I can change the trip level. Would you like me to do that?", "kind": "unclear",
+                              "changes": {}})
+        body = ask(client, run, message).json()
+        assert body["proposal"] is not None and body["proposal"]["request"]["level"] == level, message
+
+
+def test_it_alone_is_left_to_the_model(setup):
+    # "make day 3 easier" -> "Easy or moderate?" -> "make it easy": "it" may be the day, so it isn't read as the trip
+    client, model, run = setup
+    for message in ("make it easy", "make it all hard", "make everything easy"):
+        model.answers.append({"reply": "Which day do you mean?", "kind": "unclear", "changes": {}})
+        assert ask(client, run, message).json()["proposal"] is None, message
+
+
+def test_every_day_clears_the_days_own_targets(setup):
+    from backcountry.chat.proposal import plain_level_ask
+
+    assert plain_level_ask("make every day easy", 3) == {"level": "easy", "days": []}
+    assert plain_level_ask("make the whole trip easy", 3) == {"level": "easy"}
+
+
+def test_last_day_and_day_ranges(setup):
+    from backcountry.chat.proposal import plain_level_ask
+
+    assert plain_level_ask("make the last day easy", 3) == {"days": [{"day": 3, "level": "easy"}]}
+    assert plain_level_ask("keep the last day light", 2) == {"days": [{"day": 2, "level": "easy"}]}
+    assert plain_level_ask("make days 2-3 hard", 3) == {"days": [{"day": 2, "level": "hard"}, {"day": 3, "level": "hard"}]}
+    assert plain_level_ask("make days 1 to 2 moderate", 3)["days"][1] == {"day": 2, "level": "moderate"}
+
+
+def test_a_long_message_is_read_quickly():
+    import time
+
+    from backcountry.chat.proposal import plain_level_ask
+
+    for text in ("make day 1 easy" + " " * 990 + "x", "I want something easy" + " " * 980 + "x",
+                 "make " + " ".join(["day"] * 300) + " easy x"):
+        t = time.perf_counter()
+        assert plain_level_ask(text, 3) is None
+        assert time.perf_counter() - t < 0.05, text[:20]
+
+
+def test_a_huge_day_range_is_refused_before_it_is_built():
+    # Codex (PR 36): "make days 1-1000000000 easy" built a billion-day list before checking the trip had those days
+    import time
+
+    from backcountry.chat.proposal import plain_level_ask
+
+    for text in ("make days 1-1000000000 easy", "make days 1 to 999999999999999999999 easy", "make day 99999999999 easy",
+                 "make days 3-1 easy"):
+        t = time.perf_counter()
+        assert plain_level_ask(text, 3) is None, text
+        assert time.perf_counter() - t < 0.05, text
+
+
+def test_the_level_parser_runs_only_when_the_model_has_no_usable_change(setup, monkeypatch):
+    from backcountry.chat import service
+
+    client, model, run = setup
+    monkeypatch.setattr(service, "plain_level_ask", lambda *a: (_ for _ in ()).throw(AssertionError("parsed")))
+    model.answers.append({"reply": "This lowers the most miles allowed in a day.", "kind": "change", "changes": {"daily": [0.5, 3]}})
+    assert ask(client, run).json()["proposal"] is not None
+
+
+def test_a_level_that_doesnt_fit_the_trip_says_why_instead_of_the_refusal(setup, monkeypatch):
+    # Codex (PR 36): the reason a level couldn't be searched for (it didn't fit the miles) never reached the person
+    from backcountry.chat import service
+
+    client, model, run = setup
+    monkeypatch.setattr(service, "_propose", lambda run, changes, *a: (None, "That change doesn't work: the day "
+                                                                            "targets add up to 6-15 mi."))
+    model.answers.append(dict(REFUSAL))
+    body = ask(client, run, "make day 2 easy").json()
+    assert body["proposal"] is None and body["note"] == "That change doesn't work: the day targets add up to 6-15 mi."
+    assert "determined by the route" not in body["reply"]
