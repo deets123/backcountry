@@ -283,3 +283,16 @@ def test_the_level_parser_runs_only_when_the_model_has_no_usable_change(setup, m
     monkeypatch.setattr(service, "plain_level_ask", lambda *a: (_ for _ in ()).throw(AssertionError("parsed")))
     model.answers.append({"reply": "This lowers the most miles allowed in a day.", "kind": "change", "changes": {"daily": [0.5, 3]}})
     assert ask(client, run).json()["proposal"] is not None
+
+
+def test_a_level_that_doesnt_fit_the_trip_says_why_instead_of_the_refusal(setup, monkeypatch):
+    # Codex (PR 36): the reason a level couldn't be searched for (it didn't fit the miles) never reached the person
+    from backcountry.chat import service
+
+    client, model, run = setup
+    monkeypatch.setattr(service, "_propose", lambda run, changes, *a: (None, "That change doesn't work: the day "
+                                                                            "targets add up to 6-15 mi."))
+    model.answers.append(dict(REFUSAL))
+    body = ask(client, run, "make day 2 easy").json()
+    assert body["proposal"] is None and body["note"] == "That change doesn't work: the day targets add up to 6-15 mi."
+    assert "determined by the route" not in body["reply"]

@@ -8,6 +8,7 @@ from backcountry.chat.models import ChatModel
 from backcountry.chat.proposal import RESPONSE_SCHEMA, SYSTEM_PROMPT, ProposalError, apply_changes, plain_level_ask
 from backcountry.scoring import M_PER_MI
 
+NO_CHANGE = "That wouldn't change any setting."
 HISTORY = 6  # earlier messages sent along with the new one
 HISTORY_ITEM_CHARS = 2000  # ...each cut to this (a phone can't type more; a flood shouldn't fill the model's window)
 
@@ -42,6 +43,9 @@ def chat_turn(model: ChatModel, run: dict, n: int, message: str, history: list[d
         level_proposal, level_note = _propose(run, asked, trails, starts, camps)
         if level_proposal is not None:
             kind, changes, reply, proposal, note = "change", asked, _level_reply(asked), level_proposal, None
+        elif level_note != NO_CHANGE:  # it can't be searched for as the trip is set: say why, not that levels can't change
+            kind, changes, note = "change", asked, level_note
+            reply = "That level can't be searched for with the trip's other settings as they are."
     ok, reasons = check_reply(reply, f"{facts}\n{json.dumps(changes)}",  # numbers in the proposal may be quoted
                               check_levels=kind != "change")  # a change reply names target levels, not computed ones
     withheld = None
@@ -57,7 +61,7 @@ def _propose(run: dict, changes: dict, trails: list[str], starts: list[dict], ca
         request, lines = apply_changes(run["request"], changes, trails, starts, current_camps=camps)
     except ProposalError as e:
         return None, str(e)
-    return ({"request": request, "changes": lines}, None) if lines else (None, "That wouldn't change any setting.")
+    return ({"request": request, "changes": lines}, None) if lines else (None, NO_CHANGE)
 
 
 def _level_reply(changes: dict) -> str:
