@@ -217,3 +217,126 @@ def test_state_at_decodes_each_state_outline_once(index, monkeypatch):
     for _ in range(5):
         osm_index.state_at(index, -149.8, 10.3)
     assert len(calls) == n  # the outlines are kept, not decoded again per point
+
+
+def _statements(con, fn):
+    n = [0]
+    con.set_trace_callback(lambda s: s.startswith("--") or n.__setitem__(0, n[0] + 1))  # not fts5's own steps
+    try:
+        fn()
+    finally:
+        con.set_trace_callback(None)
+    return n[0]
+
+
+def test_search_takes_a_few_statements_however_many_names_match(index):
+    """Each sqlite call lets a planning thread hold the interpreter for a while, so a search that made one call per
+    matching name took seconds while a feed or an area build ran (4,085 calls for "alum cave bluffs")."""
+    assert len(osm_index.search(index, "Testpark")) >= 3
+    assert _statements(index, lambda: osm_index.search(index, "Testpark")) <= 8  # a word count per word, then rows
+    # close names: the misspelling check per word, and the parks around the best few (WHERE_CANDIDATES)
+    assert _statements(index, lambda: osm_index.search_with_close(index, "Testpark Lone Nothing")) <= 35
+
+
+def _close(con, text):
+    found, close = osm_index.search_with_close(con, text)
+    return [x["name"] for x in found], close
+
+
+def test_close_names_count_the_kind_of_place(index):
+    # "cliff" names no word of "Rim Bluff", but Rim Bluff is a cliff; "bluffs" counts for a cliff too
+    assert _close(index, "rim cliff overlook") == (["Rim Bluff"], True)
+    assert _close(index, "rim bluffs overlook")[0][:1] == ["Rim Bluff"]
+
+
+def test_close_names_count_where_the_place_is(index):
+    # the wilderness and the park Lone Peak is in, and its state: "alum cave bluffs smoky mountains"
+    names, close = _close(index, "Lone Peak Testpark Wilderness Statea")
+    assert names[:1] == ["Lone Peak"] and close
+
+
+def test_close_names_forgive_a_plural(index):
+    assert _close(index, "lone peaks wilderness overlook")[0][:1] == ["Lone Peak"]
+
+
+def test_a_misspelled_word_is_read_as_the_nearest_name_word(index):
+    # both words wrong, so neither matches as typed: swapped, extra, missing and wrong letters
+    for text in ("Lnoe Paek", "Lonne Peeak", "Lne Pak", "Lome Peax"):
+        names, close = _close(index, text)
+        assert names[:1] == ["Lone Peak"] and close, text
+    assert _close(index, "Qqqqq Zzzzz") == ([], False)  # nothing near: still nothing
+
+
+def test_names_that_match_every_word_are_not_close(index):
+    assert _close(index, "Lone Peak") == (["Lone Peak"], False)
+
+
+def _sql(con, fn):
+    seen = []
+    con.set_trace_callback(seen.append)
+    try:
+        fn()
+    finally:
+        con.set_trace_callback(None)
+    return seen
+
+
+def test_a_common_word_is_not_ranked_across_every_name(index, monkeypatch):
+    """Ranking scores every name with the word first: "trail" is in 200,000 names (seconds when the index isn't in
+    memory yet). A word in more than RANK_MAX_DOCS names is looked up unranked; the results are still the matches."""
+    monkeypatch.setattr(osm_index, "RANK_MAX_DOCS", 0)
+    sql = _sql(index, lambda: osm_index.search_with_close(index, "Bear Creek"))
+    assert not [s for s in sql if "ORDER BY rank" in s]
+    assert sorted(x["state"] for x in osm_index.search(index, "Bear Creek")) == ["Statea", "Stateb"]
+    assert _close(index, "Lone Peak Testpark Wilderness Statea")[0][:1] == ["Lone Peak"]
+
+
+def test_areas_are_matched_without_reading_every_name(index):
+    # the areas' names are read once per index file; a search then asks the name index for places only
+    osm_index.search(index, "Testpark")
+    sql = _sql(index, lambda: osm_index.search(index, "Testpark"))
+    assert not [s for s in sql if "LIKE 'a:%'" in s]
+    assert [x["osm"] for x in osm_index.search(index, "Testpark")[:2]] == ["relation/3003", "relation/3004"]
+    assert osm_index.search(index, "testp")[0]["osm"] == "relation/3003"  # the last word may still be being typed
+    assert not [x for x in osm_index.search(index, "testp national") if x["kind"] == "area"]  # "testp" isn't a word
+
+
+def test_name_groups_load_outlines_only_of_areas_whose_boxes_touch(index, monkeypatch):
+    """"big" matched 40 areas named "Big ..." across the US, and every outline was read (1.4 s)."""
+    loaded = []
+    real_shape, real_search = osm_index.area_shape, osm_index.search
+    far = {"kind": "area", "osm": "relation/999999", "name": "Testpark Far Lake", "type_label": "Protected Area",
+           "park": False, "area_km2": 1.0, "bbox": [-120.0, 40.0, -119.9, 40.1], "center": [-119.95, 40.05],
+           "state": "Statea"}
+    monkeypatch.setattr(osm_index, "search", lambda con, text, limit=10: real_search(con, text, limit) + [far])
+    monkeypatch.setattr(osm_index, "area_shape", lambda con, osm: loaded.append(osm) or real_shape(con, osm))
+    group = osm_index.name_group(index, "Testpark")
+    assert group is not None and [a["osm"] for a in group["areas"]] == ["relation/3003", "relation/3004"]
+    assert "relation/999999" not in loaded
+
+
+def test_close_names_look_up_each_rare_word_on_its_own(index, monkeypatch):
+    # one ranked query for "alum OR cliff OR bluffs" filled its 200 with cliffs and bluffs, and lost Alum Cliffs
+    monkeypatch.setattr(osm_index, "PLACE_CANDIDATES", 1)
+    refs = osm_index._place_refs(index, ["lone", "bear"], any_word=True)
+    names = {index.execute("SELECT name FROM places WHERE id = ?", (int(r[2:]),)).fetchone()[0] for r in refs}
+    assert names == {"Lone Peak", "Bear Creek"}
+
+
+def test_a_real_word_typed_for_another_is_respelled_when_that_matches_every_word(index):
+    # "angles" is a word in the names ("Angles Corner"), but "Angels" makes every word match: "Angles Landing"
+    assert _close(index, "angles overlook")[0][:1] == ["Overlook of Angels"]
+    assert _close(index, "angles corner") == (["Angles Corner"], False)  # a full match is left alone
+
+
+def test_where_the_place_is_counts_for_every_close_name(index, monkeypatch):
+    # looked up for all the close names at once, not one statement per name for the first few
+    monkeypatch.setattr(osm_index, "_areas_at", lambda *a, **k: (_ for _ in ()).throw(AssertionError("per name")))
+    assert _close(index, "Lone Peak Testpark Wilderness Statea")[0][:1] == ["Lone Peak"]
+
+
+def test_mt_reads_as_mount_anywhere():
+    from backcountry.osm_index import expand_abbreviations
+
+    assert expand_abbreviations("Mt LeConte") == "Mount LeConte"
+    assert expand_abbreviations("lone mtn") == "lone Mountain"
